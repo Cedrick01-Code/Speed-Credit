@@ -1,0 +1,13 @@
+Speed Credit major changes
+
+we are going to add loan application page in client portal which will be have this inputs 
+Jean Claude Habimana
+National ID
+1199080012345678
+Phone Number
++250 788 000 000
+Email Address
+you@example.rw
+Address
+KG 10 Ave, Kigali
+ in order to verify if it meet with those used in signup and it will request him to upload id image to verify if inputed id number meets with that one on the card but first of all it will verify if its national id image or order thing after that it will send loan application request to admin portal on loans in pending so admin will do his task like setting Interest Rate , Interest Method , Repayment Period,Start date and enddate and approve it then client will be notified and directly it will count everthing for user and in case client pays to months or before time you will put steps to trace it so it can not make mistakes in schedule plans and we do not have way we can 
