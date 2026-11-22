@@ -1,50 +1,214 @@
-import { Shield, Lock, Eye, EyeOff } from "lucide-react";
-import { useState } from "react";
+import { useState } from "react"
+import { Shield, Lock, Eye, EyeOff, AlertCircle, CheckCircle, Loader2, Clock } from "lucide-react"
+import { useAction } from "../../hooks/useApi"
+import { api } from "../../services/api"
+import { useAuth } from "../../contexts/AuthContext"
+
+type ChangePasswordResult = {
+  changed?: boolean
+  pendingApproval?: boolean
+  requestId?: string
+}
 
 export default function ClientSecurity() {
-  const [showCurrent, setShowCurrent] = useState(false);
-  const [showNew, setShowNew] = useState(false);
+  const { user, signedOutReason, idleLimitMs, clearSignedOutReason } = useAuth()
+  const [currentPassword, setCurrentPassword] = useState("")
+  const [newPassword, setNewPassword] = useState("")
+  const [confirmPassword, setConfirmPassword] = useState("")
+  const [showCurrent, setShowCurrent] = useState(false)
+  const [showNew, setShowNew] = useState(false)
+  const [mismatch, setMismatch] = useState("")
+  const [result, setResult] = useState<ChangePasswordResult | null>(null)
+
+  const changePassword = useAction<
+    { currentPassword: string; newPassword: string },
+    ChangePasswordResult
+  >((body) =>
+    api.post<ChangePasswordResult>("/api/v1/auth/change-password", body),
+  )
+
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault()
+    setMismatch("")
+    setResult(null)
+
+    if (newPassword !== confirmPassword) {
+      setMismatch("The two new passwords do not match.")
+      return
+    }
+
+    const response = await changePassword.execute({
+      currentPassword,
+      newPassword,
+    })
+    if (response) {
+      setResult(response)
+      setCurrentPassword("")
+      setNewPassword("")
+      setConfirmPassword("")
+    }
+  }
+
+  const idleMinutes = Math.max(1, Math.round(idleLimitMs / 60_000))
 
   return (
     <div className="p-6 md:p-8 max-w-2xl mx-auto">
       <div className="mb-8">
         <h1 className="font-display text-3xl text-slate-100 mb-1">Security</h1>
-        <p className="text-slate-500 text-sm">Manage your password and account security.</p>
+        <p className="text-slate-500 text-sm">
+          Manage your password and account security.
+        </p>
       </div>
 
-      <div className="bg-[#111827] border border-[#1e2d45] rounded-2xl p-6 mb-5">
+      {signedOutReason && (
+        <div className="mb-5 flex items-start gap-3 p-4 bg-amber-500/10 border border-amber-500/30 rounded-xl text-sm text-amber-300">
+          <Clock size={16} className="flex-shrink-0 mt-0.5" />
+          <div className="flex-1">
+            <p className="font-medium">
+              {signedOutReason === "idle"
+                ? `Your previous session was ended after ${idleMinutes} minutes of inactivity.`
+                : "You were signed out of your previous session."}
+            </p>
+            <p className="text-xs text-amber-200/80 mt-1">
+              The server revokes idle sessions on its own — nothing you left
+              unsent was saved.
+            </p>
+          </div>
+          <button
+            onClick={clearSignedOutReason}
+            className="text-xs text-amber-300 hover:text-amber-200 underline flex-shrink-0"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      <form
+        onSubmit={handleSubmit}
+        className="bg-[#111827] border border-[#1e2d45] rounded-2xl p-6 mb-5"
+      >
         <div className="flex items-center gap-3 mb-5">
           <div className="w-9 h-9 rounded-xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center">
             <Lock size={16} className="text-indigo-400" />
           </div>
           <h2 className="text-slate-200 font-semibold">Change Password</h2>
         </div>
+
+        {changePassword.error && (
+          <div className="mb-4 flex items-center gap-2.5 px-4 py-3 bg-red-500/10 border border-red-500/30 rounded-xl text-sm text-red-400">
+            <AlertCircle size={15} className="flex-shrink-0" />
+            {changePassword.error}
+          </div>
+        )}
+
+        {result?.pendingApproval && (
+          <div className="mb-4 flex items-start gap-3 p-4 bg-blue-500/10 border border-blue-500/30 rounded-xl text-sm text-blue-300">
+            <Clock size={16} className="flex-shrink-0 mt-0.5" />
+            <div>
+              <p className="font-medium text-slate-200">
+                Awaiting security approval
+              </p>
+              <p className="mt-1 text-slate-400">
+                Password changes on privileged accounts are not applied
+                directly. A security administrator has been notified and must
+                approve request{" "}
+                <span className="font-mono text-xs">
+                  {result.requestId ?? "—" }
+                </span>{" "}
+                before your password changes.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {result && !result.pendingApproval && result.changed && (
+          <div className="mb-4 flex items-start gap-3 p-4 bg-emerald-500/10 border border-emerald-500/30 rounded-xl text-sm text-emerald-400">
+            <CheckCircle size={16} className="flex-shrink-0 mt-0.5" />
+            <p>Your password has been updated.</p>
+          </div>
+        )}
+
+        {mismatch && (
+          <div className="mb-4 flex items-center gap-2.5 px-4 py-3 bg-red-500/10 border border-red-500/30 rounded-xl text-sm text-red-400">
+            <AlertCircle size={15} className="flex-shrink-0" />
+            {mismatch}
+          </div>
+        )}
+
         <div className="space-y-4">
           <div>
-            <label className="text-xs text-slate-500 uppercase tracking-wider block mb-1.5">Current Password</label>
+            <label className="text-xs text-slate-500 uppercase tracking-wider block mb-1.5">
+              Current Password
+            </label>
             <div className="relative">
-              <input type={showCurrent ? "text" : "password"} placeholder="••••••••" className="w-full bg-[#0d1626] border border-[#1e2d45] focus:border-indigo-500/50 rounded-xl px-4 py-2.5 pr-10 text-sm text-slate-200 placeholder-slate-600 focus:outline-none transition-colors" />
-              <button type="button" onClick={() => setShowCurrent(!showCurrent)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300">
+              <input
+                type={showCurrent ? "text" : "password"}
+                autoComplete="current-password"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                placeholder="••••••••"
+                className="w-full bg-[#0d1626] border border-[#1e2d45] focus:border-indigo-500/50 rounded-xl px-4 py-2.5 pr-10 text-sm text-slate-200 placeholder-slate-600 focus:outline-none transition-colors"
+                required
+              />
+              <button
+                type="button"
+                onClick={() => setShowCurrent(!showCurrent)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300"
+              >
                 {showCurrent ? <EyeOff size={14} /> : <Eye size={14} />}
               </button>
             </div>
           </div>
           <div>
-            <label className="text-xs text-slate-500 uppercase tracking-wider block mb-1.5">New Password</label>
+            <label className="text-xs text-slate-500 uppercase tracking-wider block mb-1.5">
+              New Password
+            </label>
             <div className="relative">
-              <input type={showNew ? "text" : "password"} placeholder="Min 8 characters" className="w-full bg-[#0d1626] border border-[#1e2d45] focus:border-indigo-500/50 rounded-xl px-4 py-2.5 pr-10 text-sm text-slate-200 placeholder-slate-600 focus:outline-none transition-colors" />
-              <button type="button" onClick={() => setShowNew(!showNew)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300">
+              <input
+                type={showNew ? "text" : "password"}
+                autoComplete="new-password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="Min 8 characters"
+                minLength={8}
+                className="w-full bg-[#0d1626] border border-[#1e2d45] focus:border-indigo-500/50 rounded-xl px-4 py-2.5 pr-10 text-sm text-slate-200 placeholder-slate-600 focus:outline-none transition-colors"
+                required
+              />
+              <button
+                type="button"
+                onClick={() => setShowNew(!showNew)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300"
+              >
                 {showNew ? <EyeOff size={14} /> : <Eye size={14} />}
               </button>
             </div>
           </div>
           <div>
-            <label className="text-xs text-slate-500 uppercase tracking-wider block mb-1.5">Confirm New Password</label>
-            <input type="password" placeholder="Repeat new password" className="w-full bg-[#0d1626] border border-[#1e2d45] focus:border-indigo-500/50 rounded-xl px-4 py-2.5 text-sm text-slate-200 placeholder-slate-600 focus:outline-none transition-colors" />
+            <label className="text-xs text-slate-500 uppercase tracking-wider block mb-1.5">
+              Confirm New Password
+            </label>
+            <input
+              type="password"
+              autoComplete="new-password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              placeholder="Repeat new password"
+              className="w-full bg-[#0d1626] border border-[#1e2d45] focus:border-indigo-500/50 rounded-xl px-4 py-2.5 text-sm text-slate-200 placeholder-slate-600 focus:outline-none transition-colors"
+              required
+            />
           </div>
-          <button className="bg-indigo-500 hover:bg-indigo-400 text-white px-5 py-2.5 rounded-xl text-sm font-medium transition-colors">Update Password</button>
+          <button
+            type="submit"
+            disabled={changePassword.pending}
+            className="bg-indigo-500 hover:bg-indigo-400 text-white px-5 py-2.5 rounded-xl text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+          >
+            {changePassword.pending && (
+              <Loader2 size={14} className="animate-spin" />
+            )}
+            {changePassword.pending ? "Updating…" : "Update Password"}
+          </button>
         </div>
-      </div>
+      </form>
 
       <div className="bg-[#111827] border border-[#1e2d45] rounded-2xl p-6">
         <div className="flex items-center gap-3 mb-4">
@@ -54,12 +218,20 @@ export default function ClientSecurity() {
           <h2 className="text-slate-200 font-semibold">Account Security</h2>
         </div>
         <div className="space-y-3 text-sm text-slate-400">
-          <p>• Your account uses secure authentication with session tokens.</p>
-          <p>• Passwords are encrypted and never stored in plain text.</p>
+          <p>• Your session is ended automatically after {idleMinutes} minutes without activity.</p>
+          <p>• Passwords are hashed and never stored in plain text.</p>
           <p>• Only your own data is accessible to your account.</p>
-          <p>• Contact support immediately if you suspect unauthorized access.</p>
+          {user?.role === "LOAN_ADMIN" && (
+            <p>
+              • As a loan administrator, your password change needs approval
+              from a security administrator.
+            </p>
+          )}
+          <p>
+            • Contact support immediately if you suspect unauthorized access.
+          </p>
         </div>
       </div>
     </div>
-  );
+  )
 }

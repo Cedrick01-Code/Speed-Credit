@@ -1,56 +1,153 @@
-import { useAuth } from "../../contexts/AuthContext";
-import { MOCK_LOANS, MOCK_PAYMENTS } from "../../data/mockData";
-import { formatRWF, formatDate } from "../../utils/format";
-import { History } from "lucide-react";
+import { useApiData } from "../../hooks/useApi"
+import { formatRWF, formatDate } from "../../utils/format"
+import { PaymentSubmissionStatusBadge } from "../../components/ui/Badge"
+import type {
+  ApiPaymentSubmission,
+  PaymentMethod,
+  RepaymentStatus,
+} from "../../types"
+import { History, AlertCircle, Loader2 } from "lucide-react"
 
-const methodLabel: Record<string, string> = { CASH: "Cash", BANK_TRANSFER: "Bank Transfer", MOBILE_MONEY: "Mobile Money", OTHER: "Other" };
+const methodLabel: Record<PaymentMethod, string> = {
+  CASH: "Cash",
+  BANK_TRANSFER: "Bank Transfer",
+  MOBILE_MONEY: "Mobile Money",
+  OTHER: "Other",
+}
+
+/** GET /client/payment-evidence joins the loan number and the installment row. */
+type PaymentRow = ApiPaymentSubmission & {
+  method: PaymentMethod
+  loan: { loanNumber: string }
+  schedule: {
+    installmentNumber: number
+    dueDate: string
+    amountDue: number
+    status: RepaymentStatus
+  }
+}
 
 export default function ClientPayments() {
-  const { user } = useAuth();
-  const myLoanIds = MOCK_LOANS.filter((l) => l.clientId === user?.id).map((l) => l.id);
-  const payments = MOCK_PAYMENTS.filter((p) => myLoanIds.includes(p.loanId));
+  const evidence = useApiData<PaymentRow[]>("/api/v1/client/payment-evidence")
+
+  if (evidence.loading && !evidence.data) {
+    return (
+      <div className="flex items-center gap-3 text-slate-400 text-sm py-16 justify-center">
+        <Loader2 size={16} className="animate-spin" /> Loading your payments…
+      </div>
+    )
+  }
+
+  if (evidence.error) {
+    return (
+      <div className="bg-[#111827] border border-red-500/30 rounded-2xl p-6 flex items-start gap-3">
+        <AlertCircle size={18} className="text-red-400 flex-shrink-0 mt-0.5" />
+        <div>
+          <p className="text-slate-200 font-medium text-sm">
+            Could not load your payments
+          </p>
+          <p className="text-slate-500 text-sm mt-1">{evidence.error}</p>
+          <button
+            onClick={() => void evidence.reload()}
+            className="mt-3 text-xs text-emerald-400 hover:text-emerald-300 transition-colors"
+          >
+            Try again
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  const payments = evidence.data ?? []
 
   return (
-    <div className="p-6 md:p-8 max-w-4xl mx-auto">
-      <div className="mb-8">
-        <h1 className="font-display text-3xl text-slate-100 mb-1">Payment History</h1>
-        <p className="text-slate-500 text-sm">{payments.length} payment{payments.length !== 1 ? "s" : ""} recorded.</p>
+    <div className="space-y-6">
+      <div>
+        <h1 className="font-display text-2xl md:text-3xl text-slate-100 mb-1">
+          Payment History
+        </h1>
+        <p className="text-slate-500 text-sm">
+          {payments.length} payment{payments.length !== 1 ? "s" : ""} submitted.
+          A payment only settles an installment once it is approved.
+        </p>
       </div>
 
       {payments.length === 0 ? (
-        <div className="bg-[#111827] border border-[#1e2d45] rounded-2xl p-12 text-center">
+        <div className="bg-[#111827] border border-[#1e2d45] rounded-2xl p-8 md:p-12 text-center">
           <History size={24} className="text-slate-600 mx-auto mb-3" />
           <p className="text-slate-400">No payments recorded yet.</p>
         </div>
       ) : (
         <div className="bg-[#111827] border border-[#1e2d45] rounded-2xl overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full text-sm min-w-[760px]">
               <thead>
                 <tr className="border-b border-[#1e2d45]">
-                  {["Date", "Loan", "Total Paid", "Principal", "Interest", "Penalty", "Method", "Reference"].map((h) => (
-                    <th key={h} className="text-left px-4 py-3 text-xs text-slate-500 uppercase tracking-wider font-medium whitespace-nowrap">{h}</th>
+                  {[
+                    "Payment Date",
+                    "Loan",
+                    "Installment",
+                    "Amount Paid",
+                    "Amount Due",
+                    "Method",
+                    "Reference",
+                    "Status",
+                  ].map((h) => (
+                    <th
+                      key={h}
+                      className="text-left px-4 py-3 text-xs text-slate-500 uppercase tracking-wider font-medium whitespace-nowrap"
+                    >
+                      {h}
+                    </th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {payments.sort((a, b) => b.paymentDate.localeCompare(a.paymentDate)).map((p) => (
-                  <tr key={p.id} className="border-b border-[#1e2d45] last:border-0 hover:bg-white/[0.02] transition-colors">
-                    <td className="px-4 py-3 text-slate-300 whitespace-nowrap">{formatDate(p.paymentDate)}</td>
-                    <td className="px-4 py-3 text-slate-500 font-mono text-xs">{p.loanNumber}</td>
-                    <td className="px-4 py-3 font-mono font-semibold text-emerald-400">{formatRWF(p.amount)}</td>
-                    <td className="px-4 py-3 font-mono text-slate-300">{formatRWF(p.principalComponent)}</td>
-                    <td className="px-4 py-3 font-mono text-amber-400/80">{formatRWF(p.interestComponent)}</td>
-                    <td className="px-4 py-3 font-mono text-red-400/80">{formatRWF(p.penaltyComponent)}</td>
-                    <td className="px-4 py-3 text-slate-400">{methodLabel[p.paymentMethod]}</td>
-                    <td className="px-4 py-3 text-slate-500 font-mono text-xs">{p.reference}</td>
-                  </tr>
-                ))}
+                {[...payments]
+                  .sort((a, b) => b.paymentDate.localeCompare(a.paymentDate))
+                  .map((p) => (
+                    <tr
+                      key={p.id}
+                      className="border-b border-[#1e2d45] last:border-0 hover:bg-white/[0.02] transition-colors"
+                    >
+                      <td className="px-4 py-3 text-slate-300 whitespace-nowrap">
+                        {formatDate(p.paymentDate)}
+                      </td>
+                      <td className="px-4 py-3 text-slate-500 font-mono text-xs">
+                        {p.loan.loanNumber}
+                      </td>
+                      <td className="px-4 py-3 text-slate-300">
+                        #{p.schedule.installmentNumber} —{" "}
+                        {formatDate(p.schedule.dueDate)}
+                      </td>
+                      <td className="px-4 py-3 font-mono font-semibold text-emerald-400">
+                        {formatRWF(p.amount)}
+                      </td>
+                      <td className="px-4 py-3 font-mono text-slate-300">
+                        {formatRWF(p.schedule.amountDue)}
+                      </td>
+                      <td className="px-4 py-3 text-slate-400">
+                        {methodLabel[p.method] ?? p.method}
+                      </td>
+                      <td className="px-4 py-3 text-slate-500 font-mono text-xs">
+                        {p.reference ?? "—"}
+                      </td>
+                      <td className="px-4 py-3">
+                        <PaymentSubmissionStatusBadge status={p.status} />
+                      </td>
+                    </tr>
+                  ))}
               </tbody>
             </table>
           </div>
+          {payments.some((p) => p.status === "REJECTED" && p.rejectionReason) && (
+            <div className="px-4 py-3 border-t border-[#1e2d45] text-xs text-slate-500">
+              Rejected submissions show their reason in Payment Evidence, where
+              they can be resubmitted.
+            </div>
+          )}
         </div>
       )}
     </div>
-  );
+  )
 }

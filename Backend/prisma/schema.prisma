@@ -1,0 +1,503 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  CLIENT
+  LOAN_ADMIN
+  SECURITY_ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  PENDING
+  SUSPENDED
+  LOCKED
+}
+
+enum LoanStatus {
+  APPLICATION
+  PENDING_REVIEW
+  APPROVED
+  ACTIVE
+  OVERDUE
+  COMPLETED
+  REJECTED
+  CANCELLED
+  DEFAULTED
+}
+
+enum RepaymentStatus {
+  UPCOMING
+  DUE
+  PAID
+  PARTIALLY_PAID
+  OVERDUE
+  PAYMENT_UNDER_REVIEW
+}
+
+enum PaymentMethod {
+  CASH
+  BANK_TRANSFER
+  MOBILE_MONEY
+  OTHER
+}
+
+enum TransactionType {
+  DISBURSEMENT
+  REPAYMENT
+  PENALTY
+  ADJUSTMENT
+  REVERSAL
+}
+
+enum PaymentSubmissionStatus {
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+  RESUBMITTED
+}
+
+enum KycStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  VERIFIED
+  FAILED
+}
+
+enum ApplicationStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+}
+
+enum CodePurpose {
+  SIGNUP_VERIFICATION
+  PASSWORD_RECOVERY
+  ADMIN_MFA
+  LOGIN_MFA
+}
+
+enum NotificationChannel {
+  IN_APP
+  EMAIL
+  SMS
+  WHATSAPP
+}
+
+enum DeliveryStatus {
+  QUEUED
+  SENT
+  FAILED
+  SKIPPED
+}
+
+enum ReminderKind {
+  PRE_DUE
+  DUE_TODAY
+  OVERDUE
+  DEFAULT_WARNING
+}
+
+enum PasswordChangeStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model User {
+  id                String     @id @default(cuid()) @map("_id")
+  // email/phone are nullable because a borrower signs up with one or the other.
+  // They must stay out of a plain unique index: MongoDB indexes absent values as null,
+  // so a second phone-less account would collide. Uniqueness is enforced by the
+  // sparse indexes created in scripts/dev-db-setup.sh plus the checks in routes/auth.ts.
+  email             String?
+  phone             String?
+  passwordHash      String
+  fullName          String?
+  nationalId        String?
+  address           String?
+  role              Role       @default(CLIENT)
+  status            UserStatus @default(PENDING)
+  mfaEnabled        Boolean    @default(false)
+  emailVerified     Boolean    @default(false)
+  phoneVerified     Boolean    @default(false)
+  failedLoginCount  Int        @default(0)
+  lockedUntil       DateTime?
+  passwordChangedAt DateTime   @default(now())
+  suspensionReason  String?
+  suspendedAt       DateTime?
+  firstLoginAt      DateTime?
+  lastLoginAt       DateTime?
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+
+  sessions           Session[]
+  auditLogs          AuditLog[]
+  securityEvents     SecurityEvent[]
+  loans              Loan[]
+  applications       LoanApplication[]
+  paymentSubmissions PaymentSubmission[]
+  notifications      Notification[]
+  recoveryContacts   RecoveryContact[]
+  passwordRequests   PasswordChangeRequest[]
+
+  @@index([status])
+  @@index([role])
+  @@index([nationalId])
+}
+
+model RecoveryContact {
+  id        String   @id @default(cuid()) @map("_id")
+  userId    String
+  type      String
+  value     String
+  verified  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, type, value])
+  @@index([value])
+}
+
+model Session {
+  id               String    @id @default(cuid()) @map("_id")
+  userId           String
+  sessionId        String    @unique
+  refreshTokenHash String?
+  device           String?
+  browser          String?
+  ipAddress        String?
+  lastActivity     DateTime  @default(now())
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  revokeReason     String?
+  createdAt        DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model VerificationCode {
+  id        String      @id @default(cuid()) @map("_id")
+  userId    String?
+  target    String
+  codeHash  String
+  purpose   CodePurpose
+  attempts  Int         @default(0)
+  maxAttempts Int       @default(5)
+  consumedAt DateTime?
+  expiresAt DateTime
+  createdAt DateTime    @default(now())
+
+  @@unique([target, purpose])
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model LoanApplication {
+  id              String            @id @default(cuid()) @map("_id")
+  reference       String            @unique
+  clientId        String
+  fullName        String
+  nationalId      String
+  phone           String?
+  email           String?
+  address         String?
+  principalAmount BigInt
+  repaymentPeriod Int
+  paymentFrequency String           @default("MONTHLY")
+  purpose         String?
+  status          ApplicationStatus @default(SUBMITTED)
+  kycStatus       KycStatus         @default(NOT_STARTED)
+  kycProvider     String?
+  kycReference    String?
+  kycMessage      String?
+  reviewNote      String?
+  reviewedBy      String?
+  reviewedAt      DateTime?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  client User   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  loan   Loan?
+
+  @@index([clientId])
+  @@index([status])
+  @@index([nationalId])
+}
+
+model Loan {
+  id                 String     @id @default(cuid()) @map("_id")
+  loanNumber         String     @unique
+  clientId           String
+  // Every loan originates from an approved application, so this is required:
+  // it keeps the one-to-one relation and avoids a nullable unique index.
+  applicationId      String     @unique
+  principalAmount    BigInt
+  interestRate       Float
+  interestMethod     String     @default("REDUCING_BALANCE")
+  repaymentPeriod    Int
+  paymentFrequency   String     @default("MONTHLY")
+  penaltyRate        Float @default(0)
+  startDate          DateTime
+  endDate            DateTime
+  status             LoanStatus @default(APPROVED)
+  totalInterest      BigInt @default(0)
+  totalPenalties     BigInt @default(0)
+  totalPaid          BigInt @default(0)
+  outstandingBalance BigInt
+  approvedBy         String?
+  approvedAt         DateTime?
+  disbursedAt        DateTime?
+  disbursedBy        String?
+  defaultedAt        DateTime?
+  notes              String?
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+
+  client             User                @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  application        LoanApplication     @relation(fields: [applicationId], references: [id])
+  schedules          LoanSchedule[]
+  payments           PaymentSubmission[]
+  transactions       LoanTransaction[]
+  notifications      Notification[]
+
+  @@index([clientId])
+  @@index([status])
+}
+
+model LoanSchedule {
+  id                String          @id @default(cuid()) @map("_id")
+  loanId            String
+  installmentNumber Int
+  dueDate           DateTime
+  amountDue         BigInt
+  principalAmount   BigInt
+  interestAmount    BigInt
+  penaltyAmount     BigInt @default(0)
+  amountPaid        BigInt @default(0)
+  remainingBalance  BigInt
+  status            RepaymentStatus @default(UPCOMING)
+  paidAt            DateTime?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  loan               Loan                @relation(fields: [loanId], references: [id], onDelete: Cascade)
+  loanTransactions   LoanTransaction[]
+  paymentSubmissions PaymentSubmission[]
+  reminders          ReminderLog[]
+
+  @@unique([loanId, installmentNumber])
+  @@index([dueDate])
+  @@index([status])
+}
+
+model PaymentSubmission {
+  id                   String                  @id @default(cuid()) @map("_id")
+  loanId               String
+  scheduleId           String
+  clientId             String
+  amount               BigInt
+  paymentDate          DateTime
+  method               PaymentMethod
+  reference            String?
+  evidenceUrl          String?
+  evidenceFileName     String?
+  evidenceMimeType     String?
+  notes                String?
+  status               PaymentSubmissionStatus @default(PENDING_REVIEW)
+  reviewedBy           String?
+  reviewedAt           DateTime?
+  rejectionReason      String?
+  previousSubmissionId String?
+  createdAt            DateTime                @default(now())
+  updatedAt            DateTime                @updatedAt
+
+  loan     Loan         @relation(fields: [loanId], references: [id], onDelete: Cascade)
+  schedule LoanSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  client   User         @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([loanId])
+  @@index([clientId])
+  @@index([status])
+}
+
+model LoanTransaction {
+  id                     String          @id @default(cuid()) @map("_id")
+  loanId                 String
+  scheduleId             String?
+  type                   TransactionType
+  amount                 BigInt
+  reference              String?
+  reason                 String?
+  idempotencyKey         String?
+  createdBy              String?
+  createdAt              DateTime        @default(now())
+
+  loan Loan @relation(fields: [loanId], references: [id], onDelete: Cascade)
+  schedule LoanSchedule? @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
+
+  @@index([loanId])
+  @@index([type])
+  @@index([createdAt])
+  @@index([idempotencyKey])
+}
+
+model Notification {
+  id        String   @id @default(cuid()) @map("_id")
+  userId    String
+  title     String
+  message   String
+  type      String
+  read      Boolean  @default(false)
+  loanId    String?
+  loan      Loan?    @relation(fields: [loanId], references: [id], onDelete: SetNull)
+  deliveries NotificationDelivery[]
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, read])
+  @@index([createdAt])
+}
+
+model NotificationDelivery {
+  id           String              @id @default(cuid()) @map("_id")
+  notificationId String
+  channel      NotificationChannel
+  target       String
+  provider     String
+  status       DeliveryStatus      @default(QUEUED)
+  attempts     Int                 @default(0)
+  error        String?
+  providerRef  String?
+  sentAt       DateTime?
+  createdAt    DateTime            @default(now())
+
+  notification Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+
+  @@index([status])
+  @@index([notificationId])
+}
+
+model ReminderLog {
+  id         String       @id @default(cuid()) @map("_id")
+  scheduleId String
+  userId     String
+  kind       ReminderKind
+  sentOn     String
+  createdAt  DateTime     @default(now())
+
+  schedule LoanSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+
+  @@unique([scheduleId, kind, sentOn])
+  @@index([userId])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid()) @map("_id")
+  userId     String?
+  actorId    String?
+  action     String
+  entityType String?
+  entityId   String?
+  metadata   Json?
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([actorId])
+  @@index([action])
+  @@index([createdAt])
+}
+
+model SecurityEvent {
+  id                String   @id @default(cuid()) @map("_id")
+  userId            String?
+  actorId           String?
+  eventType         String
+  severity          String   @default("MEDIUM")
+  ipAddress         String?
+  userAgent         String?
+  deviceFingerprint String?
+  resource          String?
+  resourceId        String?
+  metadata          Json?
+  resolvedAt        DateTime?
+  createdAt         DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([eventType])
+  @@index([severity])
+  @@index([userId])
+  @@index([createdAt])
+}
+
+model PasswordChangeRequest {
+  id          String               @id @default(cuid()) @map("_id")
+  userId      String
+  status      PasswordChangeStatus @default(PENDING)
+  reason      String?
+  requestedBy String
+  resolvedBy  String?
+  resolvedAt  DateTime?
+  createdAt   DateTime             @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([status])
+}
+
+model ClientMessage {
+  id        String   @id @default(cuid()) @map("_id")
+  name      String
+  email     String?
+  phone     String?
+  subject   String?
+  message   String
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+model IdempotencyKey {
+  id           String   @id @default(cuid()) @map("_id")
+  key          String   @unique
+  userId       String?
+  scope        String
+  requestHash  String
+  responseJson String?
+  completedAt  DateTime?
+  createdAt    DateTime @default(now())
+  expiresAt    DateTime
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model FileRecord {
+  id         String   @id @default(cuid()) @map("_id")
+  ownerId    String?
+  fileName   String
+  storageKey String   @unique
+  mimeType   String
+  sizeBytes  Int
+  createdAt  DateTime @default(now())
+
+  @@index([ownerId])
+}
