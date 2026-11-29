@@ -196,13 +196,7 @@ export default function HomePage() {
           </Link>
 
           <div className="hidden md:flex items-center gap-6 text-sm">
-            {[
-              "Home",
-              "Loan origination workflow",
-              "Loan Services",
-              "About",
-              "Contact",
-            ].map((item) => (
+            {["Home", "Loan Services", "Contact"].map((item) => (
               <a
                 key={item}
                 href={`#${item.toLowerCase().replace(/\s+/g, "-")}`}
@@ -224,7 +218,7 @@ export default function HomePage() {
               to="/signup"
               className="text-sm bg-emerald-500 hover:bg-emerald-400 text-white px-4 py-2 rounded-lg transition-colors font-medium"
             >
-              Get Started
+              Register
             </Link>
           </div>
 
@@ -238,13 +232,7 @@ export default function HomePage() {
 
         {menuOpen && (
           <div className="md:hidden border-t border-[#1e2d45] bg-[#0d1626] px-6 py-4 space-y-3">
-            {[
-              "Home",
-              "Loan origination workflow",
-              "Loan Services",
-              "About",
-              "Contact",
-            ].map((item) => (
+            {["Home", "Loan Services", "Contact"].map((item) => (
               <a
                 key={item}
                 href={`#${item.toLowerCase().replace(/\s+/g, "-")}`}
@@ -265,7 +253,7 @@ export default function HomePage() {
                 to="/signup"
                 className="flex-1 text-center text-sm bg-emerald-500 text-white px-4 py-2 rounded-lg font-medium"
               >
-                Get Started
+                Register
               </Link>
             </div>
           </div>
@@ -311,41 +299,6 @@ export default function HomePage() {
               </p>
             </div>
           </div>
-        </div>
-      </section>
-
-      {/* The loan origination process */}
-      <section
-        id="loan-origination-process"
-        className="py-20 border-t border-[#1e2d45]"
-      >
-        <div className="max-w-6xl mx-auto px-6">
-          <Link to="/loan-process">
-            <div className="text-center mb-14">
-              <h2 className="font-display text-3xl md:text-4xl text-slate-100 mb-3">
-                The loan origination process
-              </h2>
-              <p className="text-slate-500 max-w-md mx-auto">
-                A straightforward process from application to completion.
-              </p>
-            </div>
-            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
-              {steps.map(({ n, title, desc }) => (
-                <div
-                  key={n}
-                  className="bg-[#111827] border border-[#1e2d45] rounded-xl p-6 hover:border-emerald-500/30 transition-colors group"
-                >
-                  <div className="text-3xl font-bold text-emerald-500/30 font-display mb-4 group-hover:text-emerald-500/50 transition-colors">
-                    {n}
-                  </div>
-                  <h3 className="text-slate-100 font-semibold mb-2">{title}</h3>
-                  <p className="text-sm text-slate-500 leading-relaxed">
-                    {desc}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </Link>
         </div>
       </section>
 
@@ -628,7 +581,7 @@ export default function HomePage() {
               },
               {
                 title: "Help",
-                links: ["How It Works", "FAQs", "Contact Us", "Privacy Policy"],
+                links: ["FAQs", "Contact Us", "Privacy Policy"],
               },
               {
                 title: "Account",
