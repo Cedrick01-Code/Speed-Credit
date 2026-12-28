@@ -41,7 +41,7 @@ async function loadMessageState() {
 }
 
 function persistMessageState() {
-  messageStateWrite = messageStateWrite.then(async () => {
+  messageStateWrite = messageStateWrite.catch(() => undefined).then(async () => {
     await fs.mkdir(sessionPath, { recursive: true, mode: 0o700 })
     const accepted = [...acceptedMessages.entries()].slice(-2000)
     const acknowledgements = [...messageAcknowledgements.entries()].slice(-2000)
