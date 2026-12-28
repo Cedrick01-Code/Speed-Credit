@@ -23,6 +23,39 @@ let lastError = null
 let initializePromise = null
 const acceptedMessages = new Map()
 const messageAcknowledgements = new Map()
+const messageStateFile = path.join(sessionPath, 'message-state.json')
+let messageStateWrite = Promise.resolve()
+
+async function loadMessageState() {
+  try {
+    const saved = JSON.parse(await fs.readFile(messageStateFile, 'utf8'))
+    for (const [id, value] of Object.entries(saved.acceptedMessages ?? {})) {
+      if (typeof id === 'string' && value && typeof value === 'object') acceptedMessages.set(id, value)
+    }
+    for (const [id, value] of Object.entries(saved.messageAcknowledgements ?? {})) {
+      if (typeof id === 'string' && value && typeof value === 'object') messageAcknowledgements.set(id, value)
+    }
+  } catch (error) {
+    if (error?.code !== 'ENOENT') throw error
+  }
+}
+
+function persistMessageState() {
+  messageStateWrite = messageStateWrite.then(async () => {
+    await fs.mkdir(sessionPath, { recursive: true, mode: 0o700 })
+    const accepted = [...acceptedMessages.entries()].slice(-2000)
+    const acknowledgements = [...messageAcknowledgements.entries()].slice(-2000)
+    const temporary = `${messageStateFile}.tmp`
+    await fs.writeFile(temporary, JSON.stringify({
+      acceptedMessages: Object.fromEntries(accepted),
+      messageAcknowledgements: Object.fromEntries(acknowledgements),
+    }), { mode: 0o600 })
+    await fs.rename(temporary, messageStateFile)
+  })
+  return messageStateWrite
+}
+
+const messageStateReady = loadMessageState()
 
 const app = express()
 app.disable('x-powered-by')
@@ -109,7 +142,10 @@ async function connect() {
     })
     nextClient.on('message_ack', (message, ack) => {
       const id = message?.id?._serialized
-      if (id) messageAcknowledgements.set(id, { ack, updatedAt: new Date().toISOString() })
+      if (id) {
+        messageAcknowledgements.set(id, { ack, updatedAt: new Date().toISOString() })
+        void persistMessageState().catch((error) => console.error('[whatsapp-service] could not persist message acknowledgement:', error))
+      }
     })
     await nextClient.initialize()
   })().catch((error) => {
@@ -153,6 +189,7 @@ app.post('/send-message', messageLimiter, async (req, res) => {
   if (!/^\+?[1-9]\d{7,14}$/.test(phone)) return res.status(400).json({ status: 'error', message: 'Enter a valid international phone number, including country code.' })
   if (!message || message.length > 4000) return res.status(400).json({ status: 'error', message: 'Message must contain 1 to 4000 characters.' })
   if (!client || state !== 'CONNECTED') return res.status(503).json({ status: 'error', message: 'WhatsApp is not connected.' })
+  await messageStateReady
   if (requestId && acceptedMessages.has(requestId)) return res.json({ status: 'success', data: acceptedMessages.get(requestId) })
   try {
     const digits = phone.replace(/\D/g, '')
@@ -160,7 +197,10 @@ app.post('/send-message', messageLimiter, async (req, res) => {
     if (!numberId) return res.status(400).json({ status: 'error', message: 'This phone number is not registered on WhatsApp.' })
     const sent = await client.sendMessage(numberId._serialized, message)
     const result = { accepted: true, messageId: sent.id._serialized, state: 'SENT' }
-    if (requestId) acceptedMessages.set(requestId, result)
+    if (requestId) {
+      acceptedMessages.set(requestId, result)
+      await persistMessageState()
+    }
     res.json({ status: 'success', data: result })
   } catch (error) {
     const detail = error instanceof Error ? error.message : 'WhatsApp send failed.'
@@ -169,6 +209,7 @@ app.post('/send-message', messageLimiter, async (req, res) => {
 })
 
 app.get('/message-status/:id', (req, res) => {
+  await messageStateReady
   const value = messageAcknowledgements.get(req.params.id)
   if (!value) return res.json({ status: 'success', data: { state: 'SENT', acknowledgement: null } })
   const state = value.ack >= 3 ? 'READ' : value.ack >= 2 ? 'DELIVERED' : value.ack >= 1 ? 'SENT' : 'QUEUED'
@@ -179,7 +220,12 @@ const server = app.listen(port, '0.0.0.0', () => {
   if (!serviceSecret) console.error('[whatsapp-service] WHATSAPP_SERVICE_SECRET is missing; protected routes are disabled.')
   console.info(`[whatsapp-service] listening on :${port}`)
   const savedSession = path.join(sessionPath, `session-${clientId}`)
-  void fs.access(savedSession).then(() => connect()).catch(() => undefined)
+  void messageStateReady
+    .then(() => fs.access(savedSession))
+    .then(() => connect())
+    .catch((error) => {
+      if (error?.code !== 'ENOENT') console.error('[whatsapp-service] startup state restore failed:', error)
+    })
 })
 
 async function shutdown() {
