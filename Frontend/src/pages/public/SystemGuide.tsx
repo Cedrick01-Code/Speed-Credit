@@ -1,3 +1,4 @@
+import type { ReactNode } from "react"
 import { Link } from "react-router"
 import { ArrowLeft, BookOpen, ShieldCheck, CreditCard, ClipboardList, LifeBuoy, AlertTriangle } from "lucide-react"
 
@@ -8,7 +9,7 @@ function GuideSection({
 }: {
   icon: typeof BookOpen
   title: string
-  children: React.ReactNode
+  children: ReactNode
 }) {
   return (
     <section className="rounded-xl border border-[#1e2d45] bg-[#0d1626] p-4 sm:p-5">
