@@ -208,7 +208,7 @@ app.post('/send-message', messageLimiter, async (req, res) => {
   }
 })
 
-app.get('/message-status/:id', (req, res) => {
+app.get('/message-status/:id', async (req, res) => {
   await messageStateReady
   const value = messageAcknowledgements.get(req.params.id)
   if (!value) return res.json({ status: 'success', data: { state: 'SENT', acknowledgement: null } })
