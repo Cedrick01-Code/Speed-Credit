@@ -210,7 +210,7 @@ export default function AdminLoanDetail() {
             },
             {
               label: "Repayment Period",
-              value: `${loan.repaymentPeriod} months (${loan.paymentFrequency})`,
+              value: `${loan.repaymentPeriod} months · ${loan.paymentFrequency.toLowerCase()} · ${loan.schedules.length} installments`,
             },
             { label: "Penalty Rate", value: `${loan.penaltyRate}% per month` },
             { label: "Start Date", value: formatDate(loan.startDate) },
@@ -298,13 +298,13 @@ export default function AdminLoanDetail() {
                 Amount (RWF)
               </label>
               <input
-                type="number"
-                value={adjust.amount}
+                type="text"
+                inputMode="numeric"
+                value={adjust.amount ? Number(adjust.amount).toLocaleString("en-RW") : ""}
                 onChange={(e) =>
-                  setAdjust((a) => ({ ...a, amount: e.target.value }))
+                  setAdjust((a) => ({ ...a, amount: e.target.value.replace(/\D/g, "") }))
                 }
                 placeholder="75000"
-                min={1}
                 className="w-full bg-[#0d1626] border border-[#1e2d45] focus:border-emerald-500/50 rounded-xl px-3 py-2 text-sm text-slate-200 placeholder-slate-600 focus:outline-none transition-colors"
               />
             </div>

@@ -18,6 +18,21 @@ export function ok(res: Response, data: unknown, status = 200): void {
 
 export type AuthedRequest = Request & {
   user?: { sub: string; role: string; email: string; sessionId: string }
+  securityContext?: SecurityContext
+}
+
+export type SecurityContext = {
+  ipAddress: string
+  country: string | null
+  region: string | null
+  city: string | null
+  latitude: number | null
+  longitude: number | null
+  timezone: string | null
+  userAgent: string
+  deviceInfo: string
+  isPwaInstalled: boolean
+  isOfflineSync: boolean
 }
 
 type Handler = (req: any, res: Response, next: NextFunction) => Promise<unknown> | unknown

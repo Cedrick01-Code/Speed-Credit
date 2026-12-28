@@ -5,6 +5,7 @@ import ClientLayout from "./components/layout/ClientLayout"
 import SecurityLayout from "./components/layout/SecurityLayout"
 
 import HomePage from "./pages/public/HomePage"
+import SystemGuide from "./pages/public/SystemGuide"
 import LoginPage from "./pages/auth/LoginPage"
 import SignupPage from "./pages/auth/SignupPage"
 
@@ -31,12 +32,13 @@ import AdminOverdue from "./pages/admin/AdminOverdue"
 import AdminReports from "./pages/admin/AdminReports"
 import AdminSettings from "./pages/admin/AdminSettings"
 import AdminNotifications from "./pages/admin/AdminNotifications"
-import AdminAuditLogs from "./pages/admin/AdminAuditLogs"
+import AdminMessages from "./pages/admin/AdminMessages"
 
 import SecurityDashboard from "./pages/security/SecurityDashboard"
 
 export const router = createBrowserRouter([
   { path: "/", Component: HomePage },
+  { path: "/guide", Component: SystemGuide },
   { path: "/login", Component: LoginPage },
   { path: "/signup", Component: SignupPage },
   { path: "/forgot-password", Component: LoginPage },
@@ -79,8 +81,8 @@ export const router = createBrowserRouter([
       { path: "overdue", Component: AdminOverdue },
       { path: "reports", Component: AdminReports },
       { path: "notifications", Component: AdminNotifications },
+      { path: "messages", Component: AdminMessages },
       { path: "settings", Component: AdminSettings },
-      { path: "audit-logs", Component: AdminAuditLogs },
     ],
   },
 
@@ -100,8 +102,8 @@ export const router = createBrowserRouter([
       { path: "overdue", Component: AdminOverdue },
       { path: "reports", Component: AdminReports },
       { path: "notifications", Component: AdminNotifications },
+      { path: "messages", Component: AdminMessages },
       { path: "settings", Component: AdminSettings },
-      { path: "audit-logs", Component: AdminAuditLogs },
     ],
   },
 
@@ -119,6 +121,9 @@ export const router = createBrowserRouter([
       { path: "sessions", Component: SecurityDashboard },
       { path: "security-events", Component: SecurityDashboard },
       { path: "security-alerts", Component: SecurityDashboard },
+      { path: "controls", Component: SecurityDashboard },
+      { path: "backups", Component: SecurityDashboard },
+      { path: "whatsapp", Component: SecurityDashboard },
     ],
   },
 

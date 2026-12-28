@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react"
 import type { ApiUser, UserRole } from "../types"
-import { api, publicApi, onSignedOut, clearSession, getAccessToken, readStoredUser, storeTokens, writeStoredUser } from "../services/api"
+import { api, publicApi, onSignedOut, clearSession, getAccessToken, readStoredUser, storeTokens, writeStoredUser, startRealtime } from "../services/api"
 
 type LoginResult = {
   success: boolean
@@ -76,7 +76,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [],
   )
 
-  const logout = async (): Promise<void> => {
+  useEffect(() => {
+    if (!user) return
+    return startRealtime((topic) => window.dispatchEvent(new CustomEvent('sc:realtime', { detail: topic })))
+  }, [user?.id])
+
+  const logout = async (reason: "idle" | "signed-out" = "signed-out"): Promise<void> => {
     try {
       await api.post("/api/v1/auth/logout")
     } catch {
@@ -84,7 +89,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
     clearSession()
     setUser(null)
-    setSignedOutReason("signed-out")
+    setSignedOutReason(reason)
   }
 
   // Activity is recorded locally; the API independently revokes an idle session,
@@ -97,7 +102,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const timer = window.setInterval(() => {
       const last = Number(localStorage.getItem(ACTIVITY_KEY) ?? 0)
-      if (last && Date.now() - last > idleLimitMs) void logout()
+      if (last && Date.now() - last > idleLimitMs) void logout("idle")
     }, IDLE_POLL_MS)
 
     return () => {

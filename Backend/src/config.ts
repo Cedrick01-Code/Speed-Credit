@@ -37,14 +37,14 @@ export const config = {
   providers: {
     email: process.env.EMAIL_PROVIDER ?? 'log',
     sms: process.env.SMS_PROVIDER ?? 'log',
-    whatsapp: process.env.WHATSAPP_PROVIDER ?? 'log',
+    whatsapp: process.env.WHATSAPP_PROVIDER ?? 'whatsapp-web',
     kyc: process.env.KYC_PROVIDER ?? 'mock',
     fileStorage: process.env.FILE_STORAGE_PROVIDER ?? 'local',
   },
   keys: {
     email: process.env.EMAIL_API_KEY ?? '',
     sms: process.env.SMS_API_KEY ?? '',
-    whatsapp: process.env.WHATSAPP_API_KEY ?? '',
+    whatsapp: process.env.AHUB_WHATSAPP_SERVICE_SECRET ?? process.env.WHATSAPP_SERVICE_SECRET ?? '',
     kyc: process.env.KYC_API_KEY ?? '',
     fileStorage: process.env.FILE_STORAGE_KEY ?? '',
   },

@@ -5,6 +5,7 @@ import {
   LoanStatusBadge,
   RepaymentStatusBadge,
 } from "../../components/ui/Badge"
+import RepaymentCountdown from "../../components/ui/RepaymentCountdown"
 import type { ApiLoanWithSchedules, ApiTransaction } from "../../types"
 import { ArrowLeft, AlertCircle, Loader2 } from "lucide-react"
 
@@ -85,8 +86,17 @@ export default function ClientLoanDetail() {
             Loan Details
           </h1>
         </div>
-        <LoanStatusBadge status={loan.status} className="flex-shrink-0" />
+        <div className="flex flex-col items-end gap-2">
+          <RepaymentCountdown schedules={loan.schedules} disbursed={Boolean(loan.disbursedAt)} compact />
+          <LoanStatusBadge status={loan.status} className="flex-shrink-0" />
+        </div>
       </div>
+
+      {loan.status === "APPROVED" && !loan.disbursedAt && (
+        <div className="mb-6 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm leading-relaxed text-amber-200">
+          Your loan is approved and waiting for funds to be released. Payment evidence will be available after disbursement.
+        </div>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mb-6">
         <div className="bg-[#111827] border border-[#1e2d45] rounded-2xl p-4 md:p-6">

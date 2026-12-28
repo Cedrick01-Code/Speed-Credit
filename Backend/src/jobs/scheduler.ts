@@ -7,6 +7,7 @@ import {
   runOverdueJob,
   runReminderJob,
   runSuspensionJob,
+  runAuditRetentionJob,
 } from './maintenance.js'
 
 type Task = { name: string; schedule: string; run: () => Promise<unknown> }
@@ -20,6 +21,7 @@ const tasks: Task[] = [
   { name: 'reminders', schedule: '10 * * * *', run: runReminderJob },
   { name: 'dormancy-suspension', schedule: '15 * * * *', run: runSuspensionJob },
   { name: 'default-escalation', schedule: '20 * * * *', run: runDefaultJob },
+  { name: 'audit-retention', schedule: '30 2 * * *', run: runAuditRetentionJob },
 ]
 
 let started: ScheduledTask[] = []

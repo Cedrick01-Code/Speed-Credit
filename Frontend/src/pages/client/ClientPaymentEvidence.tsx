@@ -13,6 +13,7 @@ import {
   RepaymentStatusBadge,
   PaymentSubmissionStatusBadge,
 } from "../../components/ui/Badge"
+import RepaymentCountdown from "../../components/ui/RepaymentCountdown"
 import {
   Upload,
   File,
@@ -56,6 +57,7 @@ type EvidenceInput = {
   paymentDate: string
   method: PaymentMethod
   reference: string
+  carrier: string
   notes: string
   file: File
 }
@@ -84,6 +86,8 @@ export default function ClientPaymentEvidence() {
   const [paymentMethod, setPaymentMethod] =
     useState<PaymentMethod>("BANK_TRANSFER")
   const [reference, setReference] = useState<string>("")
+  const [carrier, setCarrier] = useState("")
+  const [paymentMode, setPaymentMode] = useState<"FULL" | "AMOUNT">("FULL")
   const [notes, setNotes] = useState<string>("")
   const [evidenceFile, setEvidenceFile] = useState<File | null>(null)
   const [evidencePreview, setEvidencePreview] = useState<string | null>(null)
@@ -133,7 +137,8 @@ export default function ClientPaymentEvidence() {
         new Date(`${input.paymentDate}T00:00:00.000`).toISOString(),
       )
       formData.append("method", input.method)
-      formData.append("reference", input.reference)
+      if (input.reference.trim()) formData.append("reference", input.reference.trim())
+      if (input.carrier.trim()) formData.append("carrier", input.carrier.trim())
       if (input.notes.trim()) formData.append("notes", input.notes.trim())
       formData.append("evidence", input.file)
 
@@ -203,6 +208,7 @@ export default function ClientPaymentEvidence() {
       paymentDate,
       method: paymentMethod,
       reference: reference.trim(),
+      carrier: carrier.trim(),
       notes,
       file: evidenceFile,
     })
@@ -215,6 +221,7 @@ export default function ClientPaymentEvidence() {
     setAmount("")
     setPaymentDate("")
     setReference("")
+    setCarrier("")
     setNotes("")
     setEvidenceFile(null)
     if (evidencePreview && evidencePreview !== "pdf") {
@@ -280,8 +287,14 @@ export default function ClientPaymentEvidence() {
   const payableLoans = (loans.data ?? []).filter((l) =>
     ["ACTIVE", "OVERDUE", "DEFAULTED"].includes(l.status),
   )
+  const approvedAwaitingDisbursement = (loans.data ?? []).filter(
+    (loan) => loan.status === "APPROVED" && !loan.disbursedAt,
+  )
   const rows = installments.data ?? []
   const selectedSchedule = rows.find((s) => s.id === selectedScheduleId) ?? null
+  useEffect(() => {
+    if (paymentMode === "FULL" && selectedSchedule) setAmount(String(selectedSchedule.availableAmount))
+  }, [paymentMode, selectedSchedule?.id, selectedSchedule?.availableAmount])
   const allSubmissions = submissions.data ?? []
   const loanSubmissions = selectedLoanId
     ? allSubmissions.filter((s) => s.loanId === selectedLoanId)
@@ -290,7 +303,7 @@ export default function ClientPaymentEvidence() {
   const amountInvalid =
     selectedSchedule !== null &&
     amount !== "" &&
-    Number(amount) > selectedSchedule.remainingBalance
+    Number(amount) > selectedSchedule.availableAmount
 
   return (
     <div className="space-y-4 md:space-y-6 pb-8 md:pb-12">
@@ -355,9 +368,29 @@ export default function ClientPaymentEvidence() {
         )}
 
         {payableLoans.length === 0 && !loans.loading ? (
-          <p className="text-sm text-slate-400 py-6 text-center">
-            You have no loan open for payments right now.
-          </p>
+          approvedAwaitingDisbursement.length > 0 ? (
+            <div className="space-y-4 py-2">
+              <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4">
+                <p className="font-semibold text-amber-200">Your loan is approved and awaiting disbursement.</p>
+                <p className="mt-1 text-sm leading-relaxed text-slate-300">
+                  Payment evidence opens after the loan team records the funds as released. Your schedule and first payment date are already set below.
+                </p>
+              </div>
+              {approvedAwaitingDisbursement.map((loan) => (
+                <div key={loan.id} className="flex flex-col gap-3 rounded-xl border border-[#1e2d45] bg-[#0d1626] p-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <p className="font-mono text-sm font-semibold text-slate-100">{loan.loanNumber}</p>
+                    <p className="mt-1 text-xs text-slate-400">Approved · start date {formatDate(loan.startDate)} · {loan.paymentFrequency.toLowerCase()} schedule</p>
+                  </div>
+                  <RepaymentCountdown schedules={loan.schedules} disbursed={false} />
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="py-6 text-center text-sm text-slate-400">
+              You have no loan open for payments right now.
+            </p>
+          )
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
             {/* Loan & Installment Selectors */}
@@ -409,11 +442,9 @@ export default function ClientPaymentEvidence() {
                       <option
                         key={s.id}
                         value={s.id}
-                        disabled={s.hasPendingSubmission}
                       >
                         #{s.paymentNumber} — Due {formatDate(s.dueDate)} —{" "}
                         {formatRWF(s.amountDue)} — {s.status}
-                        {s.hasPendingSubmission ? " (awaiting review)" : ""}
                       </option>
                     ))}
                   </select>
@@ -459,7 +490,7 @@ export default function ClientPaymentEvidence() {
                   </div>
                   <div className="p-2 bg-[#0b1120] rounded-lg">
                     <p className="text-slate-500 text-xs">Still Owed</p>
-                    <p className="font-mono font-medium text-slate-200 truncate">{formatRWF(selectedSchedule.remainingBalance)}</p>
+                    <p className="font-mono font-medium text-slate-200 truncate">{formatRWF(selectedSchedule.availableAmount)}</p>
                   </div>
                   <div className="p-2 bg-[#0b1120] rounded-lg">
                     <p className="text-slate-500 text-xs">Status</p>
@@ -470,8 +501,7 @@ export default function ClientPaymentEvidence() {
                 </div>
                 {selectedSchedule.hasPendingSubmission && (
                   <p className="mt-3 text-xs text-amber-300 flex items-center gap-1.5">
-                    <AlertCircle size={11} /> A submission for this installment is
-                    already awaiting review.
+                    <AlertCircle size={11} /> {formatRWF(selectedSchedule.pendingAmount)} is reserved in other evidence awaiting review. You can submit another payment for the remaining available balance.
                   </p>
                 )}
               </div>
@@ -479,17 +509,28 @@ export default function ClientPaymentEvidence() {
 
             {/* Amount & Payment Date */}
             <div className="space-y-3 md:grid md:grid-cols-2 md:gap-4">
+              <div className="md:col-span-2">
+                <span className="mb-2 block text-xs md:text-sm text-slate-400">How much are you paying?</span>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <button type="button" onClick={() => { setPaymentMode("FULL"); if (selectedSchedule) setAmount(String(selectedSchedule.availableAmount)) }} className={`rounded-xl border p-3 text-left ${paymentMode === "FULL" ? "border-emerald-500/50 bg-emerald-500/10" : "border-[#1e2d45] bg-[#0d1626]"}`}>
+                    <span className="block text-sm font-medium text-slate-100">Pay full available balance</span>
+                    <span className="mt-1 block text-xs text-slate-400">{selectedSchedule ? formatRWF(selectedSchedule.availableAmount) : "Choose an installment first"}</span>
+                  </button>
+                  <button type="button" onClick={() => setPaymentMode("AMOUNT")} className={`rounded-xl border p-3 text-left ${paymentMode === "AMOUNT" ? "border-emerald-500/50 bg-emerald-500/10" : "border-[#1e2d45] bg-[#0d1626]"}`}>
+                    <span className="block text-sm font-medium text-slate-100">Pay an amount</span>
+                    <span className="mt-1 block text-xs text-slate-400">Enter the amount you paid</span>
+                  </button>
+                </div>
+              </div>
               <div>
                 <label className="block text-xs md:text-sm text-slate-400 mb-1">
                   Amount Paid (RWF) <span className="text-red-400">*</span>
                 </label>
                 <input
-                  type="number"
-                  value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
-                  min="1"
-                  step="1"
-                  max={selectedSchedule?.remainingBalance}
+                  type="text"
+                  value={amount ? Number(amount).toLocaleString("en-RW") : ""}
+                  readOnly={paymentMode === "FULL"}
+                  onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))}
                   inputMode="numeric"
                   className="w-full bg-[#0d1626] border border-[#1e2d45] rounded-xl px-4 py-2.5 md:py-3 text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-transparent transition-all text-base"
                   placeholder="Enter amount paid"
@@ -498,7 +539,7 @@ export default function ClientPaymentEvidence() {
                 {amountInvalid && (
                   <p className="mt-1.5 text-xs text-red-400 flex items-center gap-1">
                     <AlertCircle size={10} /> More than the{" "}
-                    {formatRWF(selectedSchedule?.remainingBalance ?? 0)} still owed
+                    {formatRWF(selectedSchedule?.availableAmount ?? 0)} currently available
                     on this installment.
                   </p>
                 )}
@@ -543,7 +584,7 @@ export default function ClientPaymentEvidence() {
 
               <div>
                 <label className="block text-xs md:text-sm text-slate-400 mb-1">
-                  Transaction/Reference ID <span className="text-red-400">*</span>
+                  Transaction/Reference ID (Optional)
                 </label>
                 <input
                   type="text"
@@ -551,10 +592,16 @@ export default function ClientPaymentEvidence() {
                   onChange={(e) => setReference(e.target.value)}
                   className="w-full bg-[#0d1626] border border-[#1e2d45] rounded-xl px-4 py-2.5 md:py-3 text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-transparent transition-all text-base"
                   placeholder="e.g., TRF-12345, MM-67890"
-                  required
                 />
               </div>
             </div>
+
+            {(paymentMethod === "MOBILE_MONEY" || paymentMethod === "BANK_TRANSFER") && (
+              <div>
+                <label className="block text-xs md:text-sm text-slate-400 mb-1">Carrier or bank (Optional)</label>
+                <input type="text" value={carrier} onChange={(e) => setCarrier(e.target.value)} maxLength={100} className="w-full bg-[#0d1626] border border-[#1e2d45] rounded-xl px-4 py-2.5 md:py-3 text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/50" placeholder={paymentMethod === "MOBILE_MONEY" ? "MTN, Airtel Money…" : "Bank name"} />
+              </div>
+            )}
 
             {/* File Upload */}
             <div>
@@ -722,7 +769,7 @@ export default function ClientPaymentEvidence() {
                     </div>
                     <div>
                       <p className="text-slate-500">Method</p>
-                      <p className="text-slate-300 truncate">{methodLabel[sub.method] ?? sub.method}</p>
+                      <p className="text-slate-300 truncate">{methodLabel[sub.method] ?? sub.method}{sub.carrier ? ` · ${sub.carrier}` : ""}</p>
                     </div>
                     <div className="col-span-2">
                       <p className="text-slate-500">Reference</p>
@@ -777,7 +824,7 @@ export default function ClientPaymentEvidence() {
                         {formatDate(sub.schedule.dueDate)}
                       </td>
                       <td className="px-4 py-3 font-mono font-medium text-emerald-400">{formatRWF(sub.amount)}</td>
-                      <td className="px-4 py-3 text-slate-400">{methodLabel[sub.method] ?? sub.method}</td>
+                      <td className="px-4 py-3 text-slate-400">{methodLabel[sub.method] ?? sub.method}{sub.carrier ? ` · ${sub.carrier}` : ""}</td>
                       <td className="px-4 py-3 font-mono text-xs text-slate-400">{sub.reference ?? "—"}</td>
                       <td className="px-4 py-3"><PaymentSubmissionStatusBadge status={sub.status} /></td>
                       <td className="px-4 py-3">

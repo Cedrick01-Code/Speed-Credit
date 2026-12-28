@@ -37,9 +37,18 @@ const fieldClass =
 const labelClass =
   "text-xs text-slate-500 uppercase tracking-wider block mb-1.5"
 
+function todayForDateInput(): string {
+  const date = new Date()
+  date.setMinutes(date.getMinutes() - date.getTimezoneOffset())
+  return date.toISOString().slice(0, 10)
+}
+
 export default function AdminCreateLoan() {
   const applications = useApiData<AdminApplicationRow[]>(
     "/api/v1/admin/applications",
+    undefined,
+    [],
+    15_000,
   )
   const [searchParams] = useSearchParams()
   const preselected = searchParams.get("applicationId") ?? ""
@@ -50,7 +59,7 @@ export default function AdminCreateLoan() {
     interestMethod: "REDUCING_BALANCE" as InterestMethod,
     penaltyRate: "0",
     paymentFrequency: "MONTHLY" as PaymentFrequency,
-    startDate: "",
+    startDate: todayForDateInput(),
   })
   const [rejectReason, setRejectReason] = useState("")
   const [issued, setIssued] = useState<ApiLoanWithSchedules | null>(null)
@@ -102,7 +111,7 @@ export default function AdminCreateLoan() {
         interestMethod: "REDUCING_BALANCE",
         penaltyRate: "0",
         paymentFrequency: "MONTHLY",
-        startDate: "",
+        startDate: todayForDateInput(),
       })
       void applications.reload()
     },
@@ -133,14 +142,16 @@ export default function AdminCreateLoan() {
       pushToast("Penalty rate must be between 0 and 100.", "warning")
       return
     }
+    if (!terms.startDate) {
+      pushToast("Set the repayment start date before approving this loan.", "warning")
+      return
+    }
     void approve.execute({
       interestRate,
       interestMethod: terms.interestMethod,
       penaltyRate,
       paymentFrequency: terms.paymentFrequency,
-      ...(terms.startDate
-        ? { startDate: new Date(terms.startDate).toISOString() }
-        : {}),
+      startDate: new Date(`${terms.startDate}T00:00:00.000Z`).toISOString(),
     })
   }
 
@@ -213,7 +224,7 @@ export default function AdminCreateLoan() {
               onClick={() => {
                 setIssued(null)
                 setApplicationId("")
-                setTerms((t) => ({ ...t, interestRate: "", startDate: "" }))
+                setTerms((t) => ({ ...t, interestRate: "", startDate: todayForDateInput() }))
               }}
               className="px-5 py-2.5 border border-[#1e2d45] text-slate-400 hover:text-slate-200 rounded-xl text-sm transition-colors"
             >
@@ -240,7 +251,7 @@ export default function AdminCreateLoan() {
               { label: "Penalty rate", value: `${issued.penaltyRate}% / month` },
               {
                 label: "Repayment period",
-                value: `${issued.repaymentPeriod} × ${issued.paymentFrequency}`,
+                value: `${issued.repaymentPeriod} month term · ${issued.paymentFrequency.toLowerCase()} · ${issued.schedules.length} installments`,
               },
               { label: "Total interest", value: formatRWF(issued.totalInterest) },
               { label: "Start date", value: formatDate(issued.startDate) },
@@ -507,16 +518,16 @@ export default function AdminCreateLoan() {
             </div>
 
             <div>
-              <label className={labelClass}>Start Date (optional)</label>
+              <label className={labelClass}>Repayment Start Date</label>
               <input
                 type="date"
+                required
                 value={terms.startDate}
                 onChange={set("startDate")}
                 className={fieldClass}
               />
               <p className="text-xs text-slate-600 mt-1.5">
-                Leave empty to start today. The schedule itself is generated
-                server-side.
+                The selected payment frequency determines the installment count and countdown dates. The schedule is generated server-side.
               </p>
             </div>
 

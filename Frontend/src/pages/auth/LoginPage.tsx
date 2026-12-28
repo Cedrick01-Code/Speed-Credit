@@ -304,7 +304,7 @@ export default function LoginPage() {
                 <span>
                   {notice === "idle"
                     ? "You were signed out after 5 minutes of inactivity."
-                    : "You have been signed out."}
+                    : "You were successfully logged out."}
                 </span>
               </div>
             )}

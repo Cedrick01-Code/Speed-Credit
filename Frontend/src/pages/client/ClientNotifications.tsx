@@ -12,6 +12,7 @@ import {
   Trash2,
   Loader2,
   AlertCircle,
+  Search,
 } from "lucide-react"
 
 const typeConfig: Record<ApiNotification["type"], {
@@ -32,12 +33,13 @@ export default function ClientNotifications() {
   )
   const [busyId, setBusyId] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
+  const [query, setQuery] = useState("")
 
   const markAll = useAction<{ all: true }, { read: number }>(() =>
     api.post<{ read: number }>("/api/v1/client/notifications/read-all"),
   )
 
-  const rows = notifications.data ?? []
+  const rows = (notifications.data ?? []).filter((n) => `${n.title} ${n.message} ${n.type}`.toLowerCase().includes(query.toLowerCase()))
   const unread = rows.filter((n) => !n.read).length
 
   const markOne = async (id: string) => {
@@ -128,6 +130,7 @@ export default function ClientNotifications() {
           <AlertCircle size={14} className="flex-shrink-0" /> {actionError}
         </div>
       )}
+      <label className="flex items-center gap-2 rounded-xl border border-[#1e2d45] bg-[#111827] px-3 py-2.5 text-slate-400"><Search size={16}/><input aria-label="Search notifications" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search notifications" className="w-full bg-transparent text-sm text-slate-200 outline-none placeholder:text-slate-600"/></label>
       {markAll.error && (
         <div className="flex items-center gap-2.5 px-4 py-3 bg-red-500/10 border border-red-500/30 rounded-xl text-sm text-red-400">
           <AlertCircle size={14} className="flex-shrink-0" /> {markAll.error}

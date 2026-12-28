@@ -51,6 +51,11 @@ const methodLabel: Record<string, string> = {
 
 const PAGE_SIZES = [10, 20, 50, 100]
 
+function adminEvidenceUrl(url: string): string {
+  const key = url.split("/").filter(Boolean).at(-1)
+  return key ? `/api/v1/admin/payment-evidence/file/${encodeURIComponent(key)}` : url
+}
+
 /**
  * Evidence files live behind an authenticated route, so they are pulled as a
  * blob and shown through an object URL that is revoked on unmount.
@@ -460,7 +465,7 @@ export default function AdminPaymentEvidence() {
                     </div>
                     <div>
                       <p className="text-slate-500">Method</p>
-                      <p className="text-slate-300 truncate">{methodLabel[sub.method] ?? sub.method}</p>
+                      <p className="text-slate-300 truncate">{methodLabel[sub.method] ?? sub.method}{sub.carrier ? ` · ${sub.carrier}` : ""}</p>
                     </div>
                     <div className="col-span-2">
                       <p className="text-slate-500">Reference</p>
@@ -533,7 +538,7 @@ export default function AdminPaymentEvidence() {
                       <td className="px-4 py-3.5 font-mono font-semibold text-emerald-400 whitespace-nowrap">
                         {formatRWF(sub.amount)}
                       </td>
-                      <td className="px-4 py-3.5 text-slate-400 whitespace-nowrap">{methodLabel[sub.method] ?? sub.method}</td>
+                      <td className="px-4 py-3.5 text-slate-400 whitespace-nowrap">{methodLabel[sub.method] ?? sub.method}{sub.carrier ? ` · ${sub.carrier}` : ""}</td>
                       <td className="px-4 py-3.5 font-mono text-xs text-slate-400">{sub.reference ?? "—"}</td>
                       <td className="px-4 py-3.5">
                         <PaymentSubmissionStatusBadge status={sub.status} />
@@ -680,7 +685,7 @@ export default function AdminPaymentEvidence() {
                   </div>
                   <div>
                     <p className="text-slate-500 text-xs md:text-sm">Method</p>
-                    <p className="text-slate-200 truncate">{methodLabel[selected.method] ?? selected.method}</p>
+                    <p className="text-slate-200 truncate">{methodLabel[selected.method] ?? selected.method}{selected.carrier ? ` · ${selected.carrier}` : ""}</p>
                   </div>
                   <div>
                     <p className="text-slate-500 text-xs md:text-sm">Reference</p>
@@ -735,7 +740,7 @@ export default function AdminPaymentEvidence() {
                 </h3>
                 {selected.evidenceUrl ? (
                   <EvidenceFile
-                    url={selected.evidenceUrl}
+                    url={adminEvidenceUrl(selected.evidenceUrl)}
                     fileName={selected.evidenceFileName}
                     mimeType={selected.evidenceMimeType}
                   />

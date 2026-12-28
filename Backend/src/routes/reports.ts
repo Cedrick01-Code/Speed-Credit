@@ -3,11 +3,11 @@ import { z } from 'zod'
 import { prisma } from '../prisma.js'
 import { ok, wrap, ApiError } from '../http.js'
 import { requireAuth, requireRole } from '../auth.js'
-import { toCsv, toDocx, toPdf, toXlsx, type ReportTable } from '../services/exporters.js'
+import { toPdf, type ReportTable } from '../services/exporters.js'
 import { daysBetween } from '../services/schedule.js'
 
 const router = Router()
-router.use(requireAuth(), requireRole('LOAN_ADMIN', 'SECURITY_ADMIN'))
+router.use(requireAuth(), requireRole('LOAN_ADMIN'))
 
 const rangeSchema = z.object({
   from: z.coerce.date().optional(),
@@ -242,7 +242,7 @@ router.get('/:dataset/export', wrap(async (req, res) => {
   const dataset = String(req.params.dataset) as DatasetKey
   if (!datasetSpecs[dataset]) throw new ApiError(404, 'Unknown report dataset.')
 
-  const format = String(req.query.format ?? 'csv').toLowerCase()
+  const format = String(req.query.format ?? 'pdf').toLowerCase()
   const range = resolveRange(rangeSchema.parse(req.query))
   const table = await buildTable(dataset, range)
 
@@ -254,27 +254,6 @@ router.get('/:dataset/export', wrap(async (req, res) => {
   const stamp = new Date().toISOString().slice(0, 10)
   const filename = `${dataset}-${stamp}`
 
-  if (format === 'csv') {
-    const buf = await toCsv(table)
-    res.setHeader('content-type', 'text/csv; charset=utf-8')
-    res.setHeader('content-disposition', `attachment; filename="${filename}.csv"`)
-    res.send(buf)
-    return
-  }
-  if (format === 'xlsx' || format === 'excel') {
-    const buf = await toXlsx(table)
-    res.setHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-    res.setHeader('content-disposition', `attachment; filename="${filename}.xlsx"`)
-    res.send(buf)
-    return
-  }
-  if (format === 'docx' || format === 'word') {
-    const buf = await toDocx(table)
-    res.setHeader('content-type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')
-    res.setHeader('content-disposition', `attachment; filename="${filename}.docx"`)
-    res.send(buf)
-    return
-  }
   if (format === 'pdf') {
     const buf = await toPdf(table)
     res.setHeader('content-type', 'application/pdf')
@@ -283,7 +262,7 @@ router.get('/:dataset/export', wrap(async (req, res) => {
     return
   }
 
-  throw new ApiError(400, 'Unsupported export format. Use csv, xlsx, docx or pdf.')
+  throw new ApiError(400, 'Reports are available as permission-restricted PDF files.')
 }))
 
 export default router

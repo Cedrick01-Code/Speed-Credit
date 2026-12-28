@@ -1,12 +1,15 @@
 import { Link } from "react-router"
 import { useApiData } from "../../hooks/useApi"
+import { useState } from "react"
 import { formatRWF, formatDate } from "../../utils/format"
 import { LoanStatusBadge } from "../../components/ui/Badge"
+import RepaymentCountdown from "../../components/ui/RepaymentCountdown"
 import type { ApiLoanWithSchedules } from "../../types"
-import { ArrowRight, CreditCard, AlertCircle, Loader2 } from "lucide-react"
+import { ArrowRight, CreditCard, AlertCircle, Loader2, Search } from "lucide-react"
 
 export default function ClientLoans() {
   const loans = useApiData<ApiLoanWithSchedules[]>("/api/v1/client/loans")
+  const [query, setQuery] = useState("")
 
   if (loans.loading && !loans.data) {
     return (
@@ -36,7 +39,7 @@ export default function ClientLoans() {
     )
   }
 
-  const rows = loans.data ?? []
+  const rows = (loans.data ?? []).filter(loan => `${loan.loanNumber} ${loan.status} ${loan.principalAmount}`.toLowerCase().includes(query.toLowerCase()))
 
   return (
     <div className="space-y-6">
@@ -48,6 +51,8 @@ export default function ClientLoans() {
           All your loan accounts in one place.
         </p>
       </div>
+
+      <label className="flex items-center gap-2 rounded-xl border border-[#1e2d45] bg-[#111827] px-3 py-2.5 text-slate-400"><Search size={16}/><input aria-label="Search loans" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search loans by number or status" className="w-full bg-transparent text-sm text-slate-200 outline-none placeholder:text-slate-600"/></label>
 
       {rows.length === 0 ? (
         <div className="bg-[#111827] border border-[#1e2d45] rounded-2xl p-8 md:p-12 text-center">
@@ -88,11 +93,21 @@ export default function ClientLoans() {
                       {formatRWF(loan.principalAmount)} Loan
                     </h3>
                   </div>
-                  <LoanStatusBadge
-                    status={loan.status}
-                    className="flex-shrink-0"
-                  />
+                  <div className="flex w-full flex-col items-stretch gap-2 sm:w-auto sm:items-end">
+                    <RepaymentCountdown
+                      schedules={loan.schedules}
+                      disbursed={Boolean(loan.disbursedAt)}
+                      compact
+                    />
+                    <LoanStatusBadge status={loan.status} className="self-start sm:self-end" />
+                  </div>
                 </div>
+
+                {loan.status === "APPROVED" && !loan.disbursedAt && (
+                  <p className="mb-4 rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-200">
+                    Your loan is approved and is waiting for the loan team to release the funds. Payment evidence becomes available after disbursement.
+                  </p>
+                )}
 
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
                   {[

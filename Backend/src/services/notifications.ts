@@ -8,6 +8,8 @@ type NotifyInput = {
   message: string
   type?: string
   loanId?: string
+  entityType?: string
+  entityId?: string
   /** Also push out over email/whatsapp; defaults to in-app only. */
   push?: boolean
 }
@@ -24,6 +26,8 @@ export async function notify(input: NotifyInput) {
       message: input.message,
       type: input.type ?? 'INFO',
       loanId: input.loanId,
+      entityType: input.entityType,
+      entityId: input.entityId,
     },
   })
 

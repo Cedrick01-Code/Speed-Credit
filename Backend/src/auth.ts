@@ -3,8 +3,9 @@ import jwt from 'jsonwebtoken'
 import crypto from 'node:crypto'
 import bcrypt from 'bcryptjs'
 import { config } from './config.js'
+import { getSecurityPolicy, enforceRoleIpPolicy } from './services/securityPolicy.js'
 import { prisma } from './prisma.js'
-import { ApiError, type AuthedRequest } from './http.js'
+import { ApiError, type AuthedRequest, type SecurityContext } from './http.js'
 
 export type TokenPayload = {
   sub: string
@@ -52,7 +53,7 @@ export type UserRecord = {
 
 export async function createSession(
   user: UserRecord,
-  meta: { ip?: string; userAgent?: string },
+  meta: { ip?: string; userAgent?: string; securityContext?: SecurityContext },
 ) {
   const sessionId = newSessionId()
   const refresh = signRefreshToken()
@@ -65,6 +66,15 @@ export async function createSession(
       refreshTokenHash: hashToken(refresh),
       ipAddress: meta.ip,
       browser: meta.userAgent?.slice(0, 120),
+      country: meta.securityContext?.country,
+      region: meta.securityContext?.region,
+      city: meta.securityContext?.city,
+      latitude: meta.securityContext?.latitude ?? undefined,
+      longitude: meta.securityContext?.longitude ?? undefined,
+      timezone: meta.securityContext?.timezone,
+      deviceInfo: meta.securityContext?.deviceInfo,
+      os: meta.securityContext?.deviceInfo.split(' on ').at(-1),
+      isPwaInstalled: meta.securityContext?.isPwaInstalled ?? false,
       lastActivity: new Date(),
       expiresAt,
       // An open session is stored as an explicit null, not an absent field: on
@@ -112,8 +122,10 @@ export function requireAuth(options: { touch?: boolean } = {}) {
       if (session.revokedAt) throw new ApiError(401, 'Session revoked. Please sign in again.')
       if (session.expiresAt < new Date()) throw new ApiError(401, 'Session expired. Please sign in again.')
 
+      const policy = await getSecurityPolicy()
+      const idleTimeoutMs = policy.sessionTimeoutMinutes * 60_000
       const idleMs = Date.now() - session.lastActivity.getTime()
-      if (idleMs > config.idleTimeoutMs) {
+      if (idleMs > idleTimeoutMs) {
         await prisma.session.update({
           where: { id: session.id },
           data: { revokedAt: new Date(), revokeReason: 'IDLE_TIMEOUT' },
@@ -141,6 +153,16 @@ export function requireAuth(options: { touch?: boolean } = {}) {
           data: { revokedAt: new Date(), revokeReason: 'ACCOUNT_' + user.status },
         })
         throw new ApiError(403, `Account is ${user.status.toLowerCase()}.`)
+      }
+
+      const ipDenial = await enforceRoleIpPolicy(user.role, req.securityContext)
+      if (ipDenial) {
+        await prisma.securityEvent.create({ data: {
+          userId: user.id, actorId: user.id, eventType: 'ADMIN_IP_POLICY_DENIED', severity: 'HIGH',
+          ipAddress: req.securityContext?.ipAddress ?? req.ip, userAgent: req.securityContext?.userAgent,
+          resource: req.path, metadata: { reason: ipDenial },
+        } })
+        throw new ApiError(403, ipDenial)
       }
 
       req.user = {

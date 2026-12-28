@@ -1,4 +1,5 @@
 import { config } from '../config.js'
+import { sendViaWhatsAppService } from './whatsappBridge.js'
 
 export type Channel = 'EMAIL' | 'SMS' | 'WHATSAPP'
 export type SendResult = {
@@ -9,13 +10,13 @@ export type SendResult = {
   skipped?: boolean
 }
 
-type SendArgs = { to: string; subject?: string; body: string }
+type SendArgs = { to: string; subject?: string; body: string; requestId?: string }
 
 /**
  * `log` drivers record the payload without leaving the process, which keeps the
  * full notification workflow testable before real provider accounts exist.
- * Switching EMAIL_PROVIDER / SMS_PROVIDER / WHATSAPP_PROVIDER to `http` routes
- * the same calls at a real gateway using the matching *_API_KEY.
+ * Switching EMAIL_PROVIDER / SMS_PROVIDER to `http` routes those calls to
+ * their gateways. WhatsApp uses the isolated linked-device service.
  */
 async function httpSend(name: string, key: string, args: SendArgs): Promise<SendResult> {
   const endpoint = process.env[`${name}_API_URL`]
@@ -48,6 +49,8 @@ async function dispatch(channel: Channel, args: SendArgs): Promise<SendResult> {
   const driver = config.providers[kind]
   const key = config.keys[kind]
 
+  if (channel === 'WHATSAPP' && ['whatsapp-web', 'web-session'].includes(driver)) return sendViaWhatsAppService(args.to, args.body, args.requestId)
+
   if (driver === 'http' || driver === 'twilio' || driver === 'sendgrid') {
     return httpSend(kind, key, args)
   }
@@ -58,7 +61,11 @@ async function dispatch(channel: Channel, args: SendArgs): Promise<SendResult> {
 }
 
 export async function send(channel: Channel, args: SendArgs): Promise<SendResult> {
-  // Retry once for transient gateway failures, as the spec asks for delivery retry.
+  // Do not retry WhatsApp sends here: a timeout can happen after WhatsApp accepted
+  // the message, and a blind retry would send a duplicate. The service deduplicates
+  // explicit request IDs within its lifetime.
+  if (channel === 'WHATSAPP' && ['whatsapp-web', 'web-session'].includes(config.providers.whatsapp)) return dispatch(channel, args)
+  // Retry once for transient gateway failures.
   let attempt = 0
   let result: SendResult = { ok: false, provider: 'unknown' }
   while (attempt < 2) {

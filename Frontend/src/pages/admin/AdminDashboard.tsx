@@ -47,6 +47,9 @@ export default function AdminDashboard() {
   const stats = useApiData<ApiDashboardStats>("/api/v1/admin/dashboard")
   const applications = useApiData<AdminApplicationRow[]>(
     "/api/v1/admin/applications",
+    undefined,
+    [],
+    15_000,
   )
 
   if (stats.loading) {

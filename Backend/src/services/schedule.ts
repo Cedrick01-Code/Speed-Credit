@@ -21,6 +21,15 @@ export type Installment = {
   remainingBalance: Francs
 }
 
+/** Convert the contract term in months to installments at the chosen cadence. */
+export function installmentsForTerm(termMonths: number, frequency: Frequency): number {
+  if (!Number.isInteger(termMonths) || termMonths < 1) {
+    throw new Error('Repayment term must be at least 1 month.')
+  }
+  const installmentsPerYear = frequency === 'WEEKLY' ? 52 : frequency === 'BIWEEKLY' ? 26 : 12
+  return Math.max(1, Math.round((termMonths * installmentsPerYear) / 12))
+}
+
 function addPeriods(date: Date, frequency: Frequency, count: number): Date {
   const next = new Date(date)
   if (frequency === 'WEEKLY') next.setDate(next.getDate() + 7 * count)

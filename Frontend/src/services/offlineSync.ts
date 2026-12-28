@@ -6,10 +6,10 @@ async function replay(entry: StoredRequest): Promise<void> {
   if (entry.form) {
     const form = new FormData()
     for (const [name, value] of entry.form) form.append(name, value as string | Blob)
-    await request(entry.path, { method: entry.method as "POST", form, idempotencyKey: entry.idempotencyKey })
+    await request(entry.path, { method: entry.method as "POST", form, idempotencyKey: entry.idempotencyKey, offlineSync: true, offlineQueuedAt: entry.createdAt })
     return
   }
-  await request(entry.path, { method: entry.method as "POST", body: entry.body, idempotencyKey: entry.idempotencyKey })
+  await request(entry.path, { method: entry.method as "POST", body: entry.body, idempotencyKey: entry.idempotencyKey, offlineSync: true, offlineQueuedAt: entry.createdAt })
 }
 
 export type DrainResult = { sent: number; failed: number }

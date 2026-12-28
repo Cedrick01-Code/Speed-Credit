@@ -1,7 +1,7 @@
 import { useState } from "react"
-import { Shield, Lock, Eye, EyeOff, AlertCircle, CheckCircle, Loader2, Clock } from "lucide-react"
-import { useAction } from "../../hooks/useApi"
-import { api } from "../../services/api"
+import { Shield, Lock, Eye, EyeOff, AlertCircle, CheckCircle, Loader2, Clock, Search, Download } from "lucide-react"
+import { useAction, useApiData } from "../../hooks/useApi"
+import { api, fetchBlob } from "../../services/api"
 import { useAuth } from "../../contexts/AuthContext"
 
 type ChangePasswordResult = {
@@ -9,6 +9,7 @@ type ChangePasswordResult = {
   pendingApproval?: boolean
   requestId?: string
 }
+type Activity = { action: string; category: string; severity: string; outcome: string; ipAddress?: string | null; deviceInfo?: string; createdAt: string }
 
 export default function ClientSecurity() {
   const { user, signedOutReason, idleLimitMs, clearSignedOutReason } = useAuth()
@@ -19,6 +20,14 @@ export default function ClientSecurity() {
   const [showNew, setShowNew] = useState(false)
   const [mismatch, setMismatch] = useState("")
   const [result, setResult] = useState<ChangePasswordResult | null>(null)
+  const activity = useApiData<Activity[]>('/api/v1/client/activity')
+  const [activityQuery, setActivityQuery] = useState('')
+  const exportActivity = async () => {
+    const blob = await fetchBlob('/api/v1/client/activity/export')
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a'); link.href = url; link.download = 'my-account-activity.pdf'; link.click()
+    URL.revokeObjectURL(url)
+  }
 
   const changePassword = useAction<
     { currentPassword: string; newPassword: string },
@@ -232,6 +241,15 @@ export default function ClientSecurity() {
           </p>
         </div>
       </div>
+
+      <section className="bg-[#111827] border border-[#1e2d45] rounded-2xl p-5 md:p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-slate-200 font-semibold">Account activity</h2><p className="text-xs text-slate-500 mt-1">Recent security and account events visible to you.</p></div><button onClick={() => void exportActivity()} className="inline-flex items-center gap-2 rounded-lg border border-[#1e2d45] px-3 py-2 text-sm text-slate-300 hover:border-emerald-500/50"><Download size={15}/> Export PDF</button></div>
+        <label className="flex items-center gap-2 rounded-xl border border-[#1e2d45] bg-[#0d1626] px-3 py-2.5 text-slate-400"><Search size={15}/><input value={activityQuery} onChange={e => setActivityQuery(e.target.value)} placeholder="Search activity, result, or IP" className="w-full bg-transparent text-sm text-slate-200 outline-none placeholder:text-slate-600"/></label>
+        {activity.error && <p className="text-sm text-red-400">{activity.error}</p>}
+        <div className="divide-y divide-[#1e2d45]">{(activity.data ?? []).filter(row => `${row.action} ${row.category} ${row.outcome} ${row.ipAddress ?? ''} ${row.deviceInfo ?? ''}`.toLowerCase().includes(activityQuery.toLowerCase())).map((row, i) => <div key={`${row.createdAt}-${i}`} className="grid gap-1 py-3 sm:grid-cols-[1fr_auto] sm:items-center"><div><p className="text-sm text-slate-200">{row.action.replaceAll('_', ' ')}</p><p className="text-xs text-slate-500">{row.outcome} · {row.deviceInfo || 'Device unavailable'} · {row.ipAddress || 'IP unavailable'}</p></div><time className="text-xs text-slate-500">{new Date(row.createdAt).toLocaleString()}</time></div>)}</div>
+        {activity.loading && <p className="text-sm text-slate-500">Loading activity…</p>}
+        {!activity.loading && !activity.error && activity.data?.length === 0 && <p className="text-sm text-slate-500">No account activity recorded yet.</p>}
+      </section>
     </div>
   )
 }

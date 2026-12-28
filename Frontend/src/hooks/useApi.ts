@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react"
-import { ApiError, api, type RequestOptions } from "../services/api"
+import { ApiError, api, onRealtimeChange, type RequestOptions } from "../services/api"
 
 type Query = NonNullable<RequestOptions["query"]>
 
@@ -15,7 +15,12 @@ export type ApiData<T> = {
  * GET a list or object on mount and whenever `key` changes. `path` of null
  * pauses the fetch, which is how a page waits for a route param to arrive.
  */
-export function useApiData<T>(path: string | null, query?: Query, deps: unknown[] = []): ApiData<T> {
+export function useApiData<T>(
+  path: string | null,
+  query?: Query,
+  deps: unknown[] = [],
+  refreshIntervalMs = 0,
+): ApiData<T> {
   const [data, setData] = useState<T | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(path !== null)
@@ -49,6 +54,25 @@ export function useApiData<T>(path: string | null, query?: Query, deps: unknown[
   useEffect(() => {
     void load()
   }, [load])
+
+  useEffect(() => {
+    if (path === null || refreshIntervalMs <= 0) return
+    const timer = window.setInterval(() => void load(), refreshIntervalMs)
+    return () => window.clearInterval(timer)
+  }, [load, path, refreshIntervalMs])
+
+  useEffect(() => {
+    if (path === null) return
+    let timer = 0
+    const unsubscribe = onRealtimeChange(() => {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => void load(), 120)
+    })
+    return () => {
+      window.clearTimeout(timer)
+      unsubscribe()
+    }
+  }, [load, path])
 
   return { data, error, loading, reload: load, setData }
 }

@@ -17,6 +17,7 @@ import {
 } from "lucide-react"
 
 const iconMap: Record<ApiNotification["type"], { icon: typeof Bell; color: string }> = {
+  LOAN_APPLICATION_SUBMITTED: { icon: Wallet, color: "text-sky-400" },
   LOAN_APPROVED: { icon: CheckCircle, color: "text-emerald-400" },
   PAYMENT_DUE: { icon: Clock, color: "text-amber-400" },
   PAYMENT_RECEIVED: { icon: Wallet, color: "text-emerald-400" },
@@ -39,7 +40,12 @@ export default function AdminNotifications() {
 
   // The notification routes live under /client but authorise any signed-in user
   // for their own rows.
-  const feed = useApiData<ApiNotification[]>("/api/v1/client/notifications")
+  const feed = useApiData<ApiNotification[]>(
+    "/api/v1/client/notifications",
+    undefined,
+    [],
+    15_000,
+  )
   const notifications = useMemo(() => feed.data ?? [], [feed.data])
   const visible = filter === "unread" ? notifications.filter((n) => !n.read) : notifications
   const unreadCount = notifications.filter((n) => !n.read).length

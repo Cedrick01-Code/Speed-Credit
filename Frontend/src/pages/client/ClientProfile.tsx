@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { useAuth } from "../../contexts/AuthContext"
 import { useAction, useApiData } from "../../hooks/useApi"
 import { api } from "../../services/api"
@@ -42,18 +42,6 @@ interface ApiClientProfile {
   }[]
 }
 
-type EditableProfile = {
-  fullName?: string
-  nationalId?: string
-  address?: string
-}
-
-type ProfileFormValues = {
-  fullName: string
-  nationalId: string
-  address: string
-}
-
 type ContactResult = {
   contact: { id: string; type: string; value: string; verified: boolean }
   delivered: boolean
@@ -62,25 +50,6 @@ type ContactResult = {
 export default function ClientProfile() {
   const { refreshUser } = useAuth()
   const profile = useApiData<ApiClientProfile>("/api/v1/client/profile")
-
-  const [form, setForm] = useState<ProfileFormValues>({
-    fullName: "",
-    nationalId: "",
-    address: "",
-  })
-
-  useEffect(() => {
-    if (!profile.data) return
-    setForm({
-      fullName: profile.data.fullName ?? "",
-      nationalId: profile.data.nationalId ?? "",
-      address: profile.data.address ?? "",
-    })
-  }, [profile.data])
-
-  const save = useAction<EditableProfile, ApiClientProfile>((body) =>
-    api.put<ApiClientProfile>("/api/v1/client/profile", body),
-  )
 
   const addContact = useAction<{ type: "EMAIL" | "PHONE"; value: string }, ContactResult>(
     (body) =>
@@ -101,7 +70,15 @@ export default function ClientProfile() {
   const [contactValue, setContactValue] = useState("")
   const [code, setCode] = useState("")
   const [pendingVerification, setPendingVerification] = useState<string | null>(null)
-  const [saveHint, setSaveHint] = useState<string | null>(null)
+  const [changeType, setChangeType] = useState<"EMAIL" | "PHONE">("EMAIL")
+  const [changeValue, setChangeValue] = useState("")
+  const [changeCode, setChangeCode] = useState("")
+  const [contactChangePending, setContactChangePending] = useState(false)
+  const [newContactVerificationPending, setNewContactVerificationPending] = useState(false)
+  const [newContactCode, setNewContactCode] = useState("")
+  const requestContactChange = useAction<{ type: "EMAIL" | "PHONE"; value: string }, { requested: boolean; verifiedVia: string }>((body) => api.post("/api/v1/client/profile/contact-change/request", body))
+  const confirmContactChange = useAction<{ type: "EMAIL" | "PHONE"; value: string; code: string }, { changed: boolean }>((body) => api.post("/api/v1/client/profile/contact-change/confirm", body))
+  const verifyChangedContact = useAction<{ type: "EMAIL" | "PHONE"; code: string }, { verified: boolean }>((body) => api.post("/api/v1/client/profile/contact-change/verify-new", body))
 
   if (profile.loading && !profile.data) {
     return (
@@ -136,31 +113,6 @@ export default function ClientProfile() {
   const user = profile.data
   const nameInitial = user.fullName?.trim().charAt(0) ?? user.email?.charAt(0) ?? user.phone?.charAt(0) ?? "S"
 
-  const handleSave = async (event: React.FormEvent) => {
-    event.preventDefault()
-    // The server validates each optional field with a minimum length, so blank
-    // values are left out of the request instead of being sent as empty strings.
-    const body: EditableProfile = {}
-    const fullName = form.fullName.trim()
-    const nationalId = form.nationalId.trim()
-    const address = form.address.trim()
-    if (fullName.length >= 2 && fullName !== (user.fullName ?? "")) body.fullName = fullName
-    if (nationalId.length >= 5 && nationalId !== (user.nationalId ?? "")) body.nationalId = nationalId
-    if (address.length >= 3 && address !== (user.address ?? "")) body.address = address
-
-    if (Object.keys(body).length === 0) {
-      setSaveHint("Nothing to save — make a change first.")
-      return
-    }
-
-    const updated = await save.execute(body, "Profile updated.")
-    if (updated) {
-      setSaveHint(null)
-      await profile.reload()
-      await refreshUser()
-    }
-  }
-
   const handleAddContact = async (event: React.FormEvent) => {
     event.preventDefault()
     const result = await addContact.execute(
@@ -185,6 +137,23 @@ export default function ClientProfile() {
       setPendingVerification(null)
       setCode("")
     }
+  }
+
+  const handleRequestPrimaryContactChange = async (event: React.FormEvent) => {
+    event.preventDefault()
+    const result = await requestContactChange.execute({ type: changeType, value: changeValue.trim() }, "A verification code was sent to your existing contact.")
+    if (result) { setContactChangePending(true); setChangeCode("") }
+  }
+  const handleConfirmPrimaryContactChange = async (event: React.FormEvent) => {
+    event.preventDefault()
+    const result = await confirmContactChange.execute({ type: changeType, value: changeValue.trim(), code: changeCode.trim() }, "Contact updated. Verify the new contact to restore its verified status.")
+    if (result) { setContactChangePending(false); setChangeCode(""); setNewContactCode(""); setNewContactVerificationPending(true); await profile.reload(); await refreshUser() }
+  }
+
+  const handleVerifyChangedContact = async (event: React.FormEvent) => {
+    event.preventDefault()
+    const result = await verifyChangedContact.execute({ type: changeType, code: newContactCode.trim() }, "New contact verified.")
+    if (result) { setNewContactVerificationPending(false); setChangeValue(""); setNewContactCode(""); await profile.reload(); await refreshUser() }
   }
 
   return (
@@ -428,81 +397,22 @@ export default function ClientProfile() {
         )}
       </div>
 
-      {/* Editable details */}
-      <form
-        onSubmit={handleSave}
-        className="bg-[#111827] border border-[#1e2d45] rounded-2xl p-4 md:p-6 space-y-4"
-      >
-        <h2 className="text-slate-200 font-semibold">Update My Details</h2>
-        <p className="text-xs text-slate-500">
-          Your email and phone are managed by support so they stay tied to your
-          verified identity. Everything else you can edit here.
-        </p>
-
-        <div className="space-y-3">
-          <div>
-            <label className="mb-1.5 block text-xs uppercase tracking-wider text-slate-500">
-              Full name
-            </label>
-            <input
-              value={form.fullName}
-              onChange={(e) => setForm({ ...form, fullName: e.target.value })}
-              className="w-full bg-[#0d1626] border border-[#1e2d45] rounded-xl px-4 py-2.5 text-sm text-slate-200 outline-none focus:border-emerald-500/50"
-            />
-          </div>
-          <div>
-            <label className="mb-1.5 block text-xs uppercase tracking-wider text-slate-500">
-              National ID
-            </label>
-            <input
-              value={form.nationalId}
-              onChange={(e) => setForm({ ...form, nationalId: e.target.value })}
-              className="w-full bg-[#0d1626] border border-[#1e2d45] rounded-xl px-4 py-2.5 text-sm text-slate-200 outline-none focus:border-emerald-500/50"
-            />
-          </div>
-          <div>
-            <label className="mb-1.5 block text-xs uppercase tracking-wider text-slate-500">
-              Address
-            </label>
-            <input
-              value={form.address}
-              onChange={(e) => setForm({ ...form, address: e.target.value })}
-              className="w-full bg-[#0d1626] border border-[#1e2d45] rounded-xl px-4 py-2.5 text-sm text-slate-200 outline-none focus:border-emerald-500/50"
-            />
-          </div>
-        </div>
-
-        {saveHint && (
-          <p className="text-xs text-amber-400 flex items-center gap-1.5">
-            <AlertCircle size={12} /> {saveHint}
-          </p>
-        )}
-        {save.error && (
-          <p className="text-xs text-red-400 flex items-center gap-1.5">
-            <AlertCircle size={12} /> {save.error}
-          </p>
-        )}
-        {save.message && (
-          <p className="text-xs text-emerald-400 flex items-center gap-1.5">
-            <CheckCircle size={12} /> {save.message}
-          </p>
-        )}
-
-        <div className="flex justify-end">
-          <button
-            type="submit"
-            disabled={save.pending}
-            className="px-5 py-2.5 rounded-xl bg-emerald-500 text-white text-sm font-medium hover:bg-emerald-400 transition-colors disabled:opacity-50 flex items-center gap-2"
-          >
-            {save.pending && <Loader2 size={13} className="animate-spin" />}
-            Save changes
-          </button>
-        </div>
-      </form>
+      <section className="bg-[#111827] border border-[#1e2d45] rounded-2xl p-4 md:p-6">
+        <h2 className="text-slate-200 font-semibold">Change email or phone</h2>
+        <p className="text-xs text-slate-500 mt-1">We send the verification code to your existing contact: changing email uses your current phone, and changing phone uses your current email.</p>
+        <form onSubmit={handleRequestPrimaryContactChange} className="mt-4 flex flex-col sm:flex-row gap-3">
+          <select value={changeType} onChange={e => setChangeType(e.target.value as "EMAIL" | "PHONE")} className="sm:w-32 bg-[#0d1626] border border-[#1e2d45] rounded-xl px-3 py-2.5 text-sm text-slate-200"><option value="EMAIL">Email</option><option value="PHONE">Phone</option></select>
+          <input required type={changeType === "EMAIL" ? "email" : "tel"} value={changeValue} onChange={e => setChangeValue(e.target.value)} placeholder={changeType === "EMAIL" ? "new@example.rw" : "+250 7…"} className="flex-1 bg-[#0d1626] border border-[#1e2d45] rounded-xl px-4 py-2.5 text-sm text-slate-200"/>
+          <button disabled={requestContactChange.pending || contactChangePending} className="px-4 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-sm disabled:opacity-50">Send code</button>
+        </form>
+        {requestContactChange.error && <p className="text-xs text-red-400 mt-2">{requestContactChange.error}</p>}
+        {requestContactChange.message && <p className="text-xs text-emerald-400 mt-2">{requestContactChange.message}</p>}
+        {contactChangePending && <form onSubmit={handleConfirmPrimaryContactChange} className="mt-3 flex flex-col sm:flex-row gap-3"><input required inputMode="numeric" maxLength={10} value={changeCode} onChange={e => setChangeCode(e.target.value)} placeholder="Code from existing contact" className="flex-1 bg-[#0d1626] border border-[#1e2d45] rounded-xl px-4 py-2.5 text-sm text-slate-200"/><button disabled={confirmContactChange.pending} className="px-4 py-2.5 rounded-xl bg-emerald-500 text-white text-sm disabled:opacity-50">Verify and update</button>{confirmContactChange.error && <p className="text-xs text-red-400">{confirmContactChange.error}</p>}</form>}
+        {newContactVerificationPending && <form onSubmit={handleVerifyChangedContact} className="mt-3 space-y-2"><p className="text-xs text-slate-400">We sent a verification code to your new contact. Enter it to finish verifying the account contact.</p><div className="flex flex-col sm:flex-row gap-3"><input required inputMode="numeric" maxLength={10} value={newContactCode} onChange={e => setNewContactCode(e.target.value)} placeholder="Code sent to new contact" className="flex-1 bg-[#0d1626] border border-[#1e2d45] rounded-xl px-4 py-2.5 text-sm text-slate-200"/><button disabled={verifyChangedContact.pending} className="px-4 py-2.5 rounded-xl bg-emerald-500 text-white text-sm disabled:opacity-50">Verify new contact</button></div>{verifyChangedContact.error && <p className="text-xs text-red-400">{verifyChangedContact.error}</p>}</form>}
+      </section>
 
       <p className="text-xs text-slate-600 text-center">
-        To update your information, please contact support at
-        info@speedcredit.rw
+        For corrections to identity details, contact support at info@speedcredit.rw. Email and phone changes can be requested above.
       </p>
     </div>
   )

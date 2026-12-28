@@ -5,6 +5,7 @@ import { useEffect, useState } from "react"
 import { AlertTriangle, LogOut, Menu } from "lucide-react"
 import { formatCountdown, useIdleCountdown } from "../../utils/idleWarning"
 import OfflineBanner from "./OfflineBanner"
+import SupportChat from "../SupportChat"
 
 export default function ClientLayout() {
   const { user, isLoading, idleLimitMs, logout } = useAuth()
@@ -14,7 +15,7 @@ export default function ClientLayout() {
   const warningMs = useIdleCountdown(idleLimitMs, Boolean(user))
 
   useEffect(() => {
-    const checkMobile = () => setIsMobile(window.innerWidth < 768)
+    const checkMobile = () => setIsMobile(window.innerWidth < 1024)
     checkMobile()
     window.addEventListener("resize", checkMobile)
     return () => window.removeEventListener("resize", checkMobile)
@@ -60,7 +61,7 @@ export default function ClientLayout() {
         onClose={() => setSidebarOpen(false)}
         isMobile={isMobile}
       />
-      <main className="flex-1 overflow-auto">
+      <main className="min-w-0 flex-1 overflow-auto">
         <header className="sticky top-0 z-30 bg-[#0d1626] border-b border-[#1e2d45] px-4 py-3 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <button
@@ -77,7 +78,7 @@ export default function ClientLayout() {
           <div className="flex items-center gap-3">
             {warningMs !== null && (
               <span
-                className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] ${
+              className={`hidden items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] sm:flex ${
                   warningMs <= 20_000
                     ? "border-red-500/40 bg-red-500/10 text-red-300"
                     : "border-amber-500/40 bg-amber-500/10 text-amber-300"
@@ -103,6 +104,7 @@ export default function ClientLayout() {
         <Outlet />
         </div>
       </main>
+      <SupportChat />
     </div>
   )
 }

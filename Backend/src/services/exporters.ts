@@ -1,5 +1,6 @@
 import ExcelJS from 'exceljs'
 import PDFDocument from 'pdfkit'
+import crypto from 'node:crypto'
 import {
   AlignmentType,
   Document,
@@ -91,7 +92,10 @@ export async function toXlsx(table: ReportTable): Promise<Buffer> {
 
   const header = sheet.getRow(1)
   header.values = table.columns.map((c) => c.label)
-  header.font = { bold: true }
+  header.font = { bold: true, color: { argb: 'FFFFFFFF' } }
+  header.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF17324D' } }
+  header.alignment = { vertical: 'middle', wrapText: true }
+  header.height = 30
   const widths = table.columns.map((c) => c.label.length)
 
   table.rows.forEach((row, i) => {
@@ -107,12 +111,21 @@ export async function toXlsx(table: ReportTable): Promise<Buffer> {
       }
       const text = typeof value === 'number' ? String(value) : cell.value as string
       if (text.length > widths[j]) widths[j] = text.length
+      cell.alignment = {
+        vertical: 'top',
+        wrapText: true,
+        horizontal: typeof value === 'number' ? 'right' : 'left',
+      }
+      if (i % 2 === 1) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF3F6FA' } }
     })
   })
 
   widths.forEach((w, j) => {
     sheet.getColumn(j + 1).width = Math.min(Math.max(w + 2, 8), 60)
   })
+  if (table.rows.length > 0) {
+    sheet.autoFilter = { from: { row: 1, column: 1 }, to: { row: table.rows.length + 1, column: table.columns.length } }
+  }
 
   let nextRow = sheet.rowCount + 2
   if (table.summary) {
@@ -207,6 +220,9 @@ export async function toPdf(table: ReportTable): Promise<Buffer> {
     layout: 'landscape',
     margin: 36,
     info: { Title: table.title, CreationDate: table.generatedAt },
+    userPassword: '',
+    ownerPassword: crypto.randomBytes(32).toString('hex'),
+    permissions: { printing: 'lowResolution', modifying: false, copying: false, annotating: false, fillingForms: false, documentAssembly: false },
   })
   const chunks: Buffer[] = []
   doc.on('data', (chunk: Buffer) => chunks.push(chunk))
@@ -218,8 +234,10 @@ export async function toPdf(table: ReportTable): Promise<Buffer> {
   const left = doc.page.margins.left
   const bottom = doc.page.margins.bottom
   const contentWidth = doc.page.width - left - doc.page.margins.right
-  const rowHeight = 16
   const fontSize = 8
+  const cellPadding = 4
+  const minRowHeight = 18
+  const lineGap = 1
 
   // pdfkit has no table layout: weight columns by longest text, capped so one
   // wide cell cannot crush the rest; widths are normalized to the page.
@@ -229,52 +247,63 @@ export async function toPdf(table: ReportTable): Promise<Buffer> {
       const len = formatCell(row[c.key], true).length
       if (len > longest) longest = len
     }
-    return Math.min(Math.max(longest, 8), 40)
+    // Allocate a reasonable share to long identifiers and descriptions while
+    // keeping short numeric columns compact. Text will wrap within each cell.
+    return Math.min(Math.max(longest, 7), 32)
   })
   const totalWeight = weights.reduce((a, b) => a + b, 0) || 1
   const colWidths = weights.map((w) => (contentWidth * w) / totalWeight)
   const xOffsets: number[] = [left]
   colWidths.forEach((w, i) => xOffsets.push((xOffsets[i] ?? left) + w))
 
+  const measureRowHeight = (cells: string[], bold = false): number => {
+    doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(fontSize)
+    const heights = cells.map((text, i) => doc.heightOfString(text || ' ', {
+      width: Math.max(12, (colWidths[i] ?? 12) - cellPadding * 2),
+      lineGap,
+    }))
+    return Math.max(minRowHeight, ...heights.map((height) => height + cellPadding * 2))
+  }
+
   const drawHeader = (): void => {
+    const labels = table.columns.map((c) => c.label)
+    const height = measureRowHeight(labels, true)
     const y = doc.y
     table.columns.forEach((c, i) => {
       const x = xOffsets[i] ?? left
-      doc.rect(x, y, colWidths[i] ?? 0, rowHeight).fill('#e5e5e5')
+      doc.rect(x, y, colWidths[i] ?? 0, height).fill('#17324d')
       doc
-        .fillColor('#000000')
+        .fillColor('#ffffff')
         .font('Helvetica-Bold')
         .fontSize(fontSize)
-        .text(c.label, x + 3, y + 4, { width: (colWidths[i] ?? 0) - 6, lineBreak: false, ellipsis: true })
+        .text(c.label, x + cellPadding, y + cellPadding, { width: (colWidths[i] ?? 0) - cellPadding * 2, lineGap })
     })
     doc.font('Helvetica').fontSize(fontSize)
-    doc.y = y + rowHeight
+    doc.y = y + height
   }
 
   const drawRow = (cells: string[], striped: boolean): void => {
-    // Page break: start a new page and redraw the header when the row would
-    // cross the bottom margin.
-    if (doc.y + rowHeight > doc.page.height - bottom) {
+    const height = measureRowHeight(cells)
+    if (doc.y + height > doc.page.height - bottom) {
       doc.addPage()
       doc.y = doc.page.margins.top
       drawHeader()
     }
     const y = doc.y
     if (striped) {
-      doc.rect(left, y, contentWidth, rowHeight).fill('#f5f5f5')
+      doc.rect(left, y, contentWidth, height).fill('#f3f6fa')
     }
     cells.forEach((text, i) => {
       doc
         .fillColor('#000000')
         .font('Helvetica')
         .fontSize(fontSize)
-        .text(text, (xOffsets[i] ?? left) + 3, y + 4, {
-          width: (colWidths[i] ?? 0) - 6,
-          lineBreak: false,
-          ellipsis: true,
+        .text(text, (xOffsets[i] ?? left) + cellPadding, y + cellPadding, {
+          width: (colWidths[i] ?? 0) - cellPadding * 2,
+          lineGap,
         })
     })
-    doc.y = y + rowHeight
+    doc.y = y + height
     doc.strokeColor('#cccccc').lineWidth(0.5).moveTo(left, doc.y).lineTo(left + contentWidth, doc.y).stroke()
   }
 
@@ -297,19 +326,34 @@ export async function toPdf(table: ReportTable): Promise<Buffer> {
 
   const summary = table.summary ?? []
   if (summary.length > 0) {
-    doc.moveDown(0.75)
-    for (const item of summary) {
-      if (doc.y + 12 > doc.page.height - bottom) {
+    const summaryColumns = Math.min(3, summary.length)
+    const gap = 8
+    const cardWidth = (contentWidth - gap * (summaryColumns - 1)) / summaryColumns
+    doc.moveDown(0.8)
+    doc.font('Helvetica-Bold').fontSize(11).fillColor('#17324d')
+      .text('Report summary', left, doc.y, { width: contentWidth })
+    doc.moveDown(0.4)
+    for (let index = 0; index < summary.length; index += summaryColumns) {
+      const items = summary.slice(index, index + summaryColumns)
+      const cardHeights = items.map((item) => {
+        doc.font('Helvetica').fontSize(9)
+        return 28 + doc.heightOfString(formatCell(item.value, true), { width: cardWidth - 16 })
+      })
+      const height = Math.max(...cardHeights)
+      if (doc.y + height > doc.page.height - bottom) {
         doc.addPage()
         doc.y = doc.page.margins.top
-        drawHeader()
-        doc.moveDown(0.5)
       }
-      doc
-        .font('Helvetica-Bold')
-        .fontSize(9)
-        .fillColor('#000000')
-        .text(`${item.label}: ${formatCell(item.value, true)}`)
+      const y = doc.y
+      items.forEach((item, offset) => {
+        const x = left + offset * (cardWidth + gap)
+        doc.roundedRect(x, y, cardWidth, height, 4).fill('#eef3f8')
+        doc.font('Helvetica').fontSize(8).fillColor('#526579')
+          .text(item.label, x + 8, y + 6, { width: cardWidth - 16 })
+        doc.font('Helvetica-Bold').fontSize(10).fillColor('#14283b')
+          .text(formatCell(item.value, true), x + 8, y + 18, { width: cardWidth - 16 })
+      })
+      doc.y = y + height + 6
     }
   }
 

@@ -4,12 +4,15 @@ import { prisma } from '../prisma.js'
 import { ApiError, ok, wrap } from '../http.js'
 import { currentUser, requireAuth, requireRole } from '../auth.js'
 import { toFrancs } from '../money.js'
-import { buildSchedule, daysBetween } from '../services/schedule.js'
+import { buildSchedule, daysBetween, installmentsForTerm } from '../services/schedule.js'
 import { allocatePayment, idempotent } from '../services/ledger.js'
 import { notify } from '../services/notifications.js'
+import { send as sendMessage } from '../services/messaging.js'
+import { whatsappServiceRequest } from '../services/whatsappBridge.js'
+import { getFile } from '../services/storage.js'
 
 const router = Router()
-router.use(requireAuth(), requireRole('LOAN_ADMIN', 'SECURITY_ADMIN'))
+router.use(requireAuth(), requireRole('LOAN_ADMIN'))
 
 const ADMIN_ROLES = ['LOAN_ADMIN', 'SECURITY_ADMIN']
 
@@ -96,6 +99,16 @@ router.get('/applications', wrap(async (_req, res) => {
   ok(res, rows)
 }))
 
+router.get('/applications/rejected', wrap(async (_req, res) => {
+  const rows = await prisma.loanApplication.findMany({
+    where: { status: 'REJECTED' },
+    orderBy: { createdAt: 'desc' },
+    take: 100,
+    include: { client: { select: { id: true, fullName: true, email: true, phone: true, status: true } } },
+  })
+  ok(res, rows)
+}))
+
 router.post('/applications/:id/reject', wrap(async (req, res) => {
   const actor = currentUser(req)
   const parsed = z.object({ reason: z.string().min(3, 'Give a reason.') }).parse(req.body)
@@ -153,7 +166,7 @@ router.post('/applications/:id/approve', wrap(async (req, res) => {
     principal,
     interestRate: parsed.interestRate,
     interestMethod: parsed.interestMethod,
-    periods: application.repaymentPeriod,
+    periods: installmentsForTerm(application.repaymentPeriod, parsed.paymentFrequency),
     frequency: parsed.paymentFrequency,
     startDate: start,
   })
@@ -312,6 +325,23 @@ router.get('/payment-evidence', wrap(async (req, res) => {
     data: JSON.parse(JSON.stringify(rows, (_k, v) => (typeof v === 'bigint' ? Number(v) : v))),
     pagination: { total, page, limit, totalPages: Math.ceil(total / limit) },
   })
+}))
+
+/** Admin evidence access is allowed only for files attached to a payment record. */
+router.get('/payment-evidence/file/:filename', wrap(async (req, res) => {
+  const key = String(req.params.filename)
+  const record = await prisma.fileRecord.findUnique({ where: { storageKey: key } })
+  if (!record) throw new ApiError(404, 'Evidence file not found.')
+  const linkedSubmission = await prisma.paymentSubmission.findFirst({
+    where: { evidenceUrl: { endsWith: key } },
+    select: { id: true },
+  })
+  if (!linkedSubmission) throw new ApiError(404, 'Evidence file is not attached to a payment.')
+  const file = await getFile(key)
+  if (!file) throw new ApiError(404, 'Evidence file is no longer available.')
+  res.setHeader('content-type', record.mimeType)
+  res.setHeader('content-disposition', `inline; filename="${record.fileName.replace(/["\r\n]/g, '')}"`)
+  file.stream.pipe(res)
 }))
 
 router.post('/payment-evidence/:submissionId/approve', wrap(async (req, res) => {
@@ -499,8 +529,72 @@ router.post('/repayments/adjust', wrap(async (req, res) => {
 }))
 
 router.get('/messages', wrap(async (_req, res) => {
-  const rows = await prisma.clientMessage.findMany({ orderBy: { createdAt: 'desc' } })
+  let rows = await prisma.clientMessage.findMany({
+    orderBy: [{ read: 'asc' }, { createdAt: 'desc' }],
+    include: { replies: { orderBy: { createdAt: 'asc' } } },
+  })
+  const pendingWhatsApp = rows.flatMap((message) => message.replies)
+    .filter((reply) => reply.channel === 'WHATSAPP' && reply.provider === 'whatsapp-web-service' && reply.status === 'SENT' && reply.providerRef)
+    .slice(-100)
+  if (pendingWhatsApp.length) {
+    await Promise.all(pendingWhatsApp.map(async (reply) => {
+      try {
+        const result = await whatsappServiceRequest(`/message-status/${encodeURIComponent(reply.providerRef!)}`)
+        if (result.state === 'DELIVERED' || result.state === 'READ') {
+          await prisma.clientMessageReply.update({
+            where: { id: reply.id },
+            data: { status: result.state, ...(result.state === 'DELIVERED' ? { deliveredAt: new Date(result.updatedAt ?? Date.now()) } : { readAt: new Date(result.updatedAt ?? Date.now()), deliveredAt: reply.deliveredAt ?? new Date() }) },
+          })
+        }
+      } catch { /* WhatsApp is offline: keep the last known status and load messages normally. */ }
+    }))
+    rows = await prisma.clientMessage.findMany({
+      orderBy: [{ read: 'asc' }, { createdAt: 'desc' }],
+      include: { replies: { orderBy: { createdAt: 'asc' } } },
+    })
+  }
   ok(res, rows)
+}))
+
+router.post('/messages/:id/replies', wrap(async (req, res) => {
+  const actor = currentUser(req)
+  const parsed = z.object({
+    channel: z.enum(['EMAIL', 'WHATSAPP']),
+    body: z.string().trim().min(1).max(4000),
+  }).parse(req.body)
+  const message = await prisma.clientMessage.findUnique({ where: { id: req.params.id } })
+  if (!message) throw new ApiError(404, 'Message not found.')
+  const target = parsed.channel === 'EMAIL' ? message.email : message.phone
+  if (!target) throw new ApiError(400, `This message has no ${parsed.channel === 'EMAIL' ? 'email address' : 'phone number'} to reply to.`)
+
+  const reply = await prisma.clientMessageReply.create({
+    data: { messageId: message.id, actorId: actor.sub, channel: parsed.channel, body: parsed.body },
+  })
+  const delivery = await sendMessage(parsed.channel, {
+    to: target,
+    subject: parsed.channel === 'EMAIL' ? `Re: ${message.subject || 'Your message to Speed Credit'}` : undefined,
+    body: parsed.body,
+    requestId: reply.id,
+  })
+  const updated = await prisma.clientMessageReply.update({
+    where: { id: reply.id },
+    data: {
+      status: delivery.ok ? 'SENT' : delivery.skipped ? 'SKIPPED' : 'FAILED',
+      provider: delivery.provider,
+      providerRef: delivery.reference,
+      deliveryError: delivery.error,
+      sentAt: delivery.ok ? new Date() : null,
+    },
+  })
+  await prisma.clientMessage.update({ where: { id: message.id }, data: { read: true } })
+  await prisma.auditLog.create({
+    data: {
+      actorId: actor.sub, action: 'CLIENT_MESSAGE_REPLIED', entityType: 'ClientMessage', entityId: message.id,
+      ipAddress: req.ip, metadata: { channel: parsed.channel, deliveryStatus: updated.status, provider: updated.provider },
+    },
+  })
+  console.info(`[message-reply] message=${message.id} channel=${parsed.channel} provider=${updated.provider} status=${updated.status}${updated.deliveryError ? ` error=${updated.deliveryError}` : ''}`)
+  ok(res, { ...updated, accepted: delivery.ok }, 201)
 }))
 
 router.delete('/messages/:id', wrap(async (req, res) => {
@@ -514,7 +608,8 @@ router.delete('/messages/:id', wrap(async (req, res) => {
 }))
 
 router.post('/messages/:id/read', wrap(async (req, res) => {
-  await prisma.clientMessage.updateMany({ where: { id: req.params.id }, data: { read: true } })
+  const changed = await prisma.clientMessage.updateMany({ where: { id: req.params.id }, data: { read: true } })
+  if (!changed.count) throw new ApiError(404, 'Message not found.')
   ok(res, { read: true })
 }))
 

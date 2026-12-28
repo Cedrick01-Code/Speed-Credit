@@ -1,10 +1,11 @@
 import { useState } from "react"
 import { Navigate, Outlet } from "react-router"
-import { AlertTriangle, LogOut } from "lucide-react"
+import { AlertTriangle, LogOut, Menu } from "lucide-react"
 import AdminSidebar from "./AdminSidebar"
 import { useAuth } from "../../contexts/AuthContext"
 import { formatCountdown, useIdleCountdown } from "../../utils/idleWarning"
 import OfflineBanner from "./OfflineBanner"
+import SupportChat from "../SupportChat"
 
 /** The roles the backend admin router accepts (Backend/src/routes/admin.ts). */
 const ADMIN_ROLES: string[] = ["LOAN_ADMIN", "SECURITY_ADMIN"]
@@ -12,6 +13,7 @@ const ADMIN_ROLES: string[] = ["LOAN_ADMIN", "SECURITY_ADMIN"]
 export default function AdminLayout() {
   const { user, isLoading, idleLimitMs, logout } = useAuth()
   const [signingOut, setSigningOut] = useState(false)
+  const [navOpen, setNavOpen] = useState(false)
   const warningMs = useIdleCountdown(idleLimitMs, Boolean(user))
 
   if (isLoading)
@@ -26,10 +28,12 @@ export default function AdminLayout() {
     return <Navigate to="/client/dashboard" replace />
 
   return (
-    <div className="flex min-h-screen bg-[#0b1120]">
-      <AdminSidebar />
-      <main className="flex-1 overflow-auto">
-        <div className="sticky top-0 z-30 flex items-center justify-end gap-3 border-b border-[#1e2d45] bg-[#0d1626]/95 px-6 py-2.5 backdrop-blur">
+    <div className="flex min-h-screen min-w-0 overflow-x-hidden bg-[#0b1120]">
+      {navOpen && <button className="fixed inset-0 z-40 bg-black/60 lg:hidden" aria-label="Close navigation" onClick={() => setNavOpen(false)} />}
+      <AdminSidebar isOpen={navOpen} onClose={() => setNavOpen(false)} />
+      <main className="min-w-0 flex-1 overflow-auto">
+        <div className="sticky top-0 z-30 flex min-h-12 items-center justify-between gap-3 border-b border-[#1e2d45] bg-[#0d1626]/95 px-3 py-2.5 backdrop-blur sm:px-6">
+          <button onClick={() => setNavOpen(true)} className="rounded-lg p-2 text-slate-400 hover:bg-white/5 lg:hidden" aria-label="Open navigation"><Menu size={19} /></button>
           <span className="hidden font-mono text-[10px] uppercase tracking-widest text-slate-600 sm:inline">
             {user.role === "SECURITY_ADMIN"
               ? "Security admin session"
@@ -37,7 +41,7 @@ export default function AdminLayout() {
           </span>
           {warningMs !== null && (
             <span
-              className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] ${
+              className={`hidden items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] sm:flex ${
                 warningMs <= 20_000
                   ? "border-red-500/40 bg-red-500/10 text-red-300"
                   : "border-amber-500/40 bg-amber-500/10 text-amber-300"
@@ -67,6 +71,7 @@ export default function AdminLayout() {
         <Outlet />
         </div>
       </main>
+      <SupportChat />
     </div>
   )
 }

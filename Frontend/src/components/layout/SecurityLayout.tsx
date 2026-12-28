@@ -3,15 +3,22 @@ import { NavLink, Navigate, Outlet } from "react-router"
 import {
   Activity,
   AlertTriangle,
+  Database,
   KeyRound,
   LogOut,
   Monitor,
   ScrollText,
   ShieldCheck,
+  SlidersHorizontal,
   Users,
+  Menu,
+  X,
+  BookOpen,
+  MessageCircle,
 } from "lucide-react"
 import { useAuth } from "../../contexts/AuthContext"
 import { formatCountdown, useIdleCountdown } from "../../utils/idleWarning"
+import SupportChat from "../SupportChat"
 
 /** Every surface is a sub-path of /Maverickbugs handled by SecurityDashboard. */
 const navItems = [
@@ -25,11 +32,16 @@ const navItems = [
     to: "/Maverickbugs/security-alerts",
     icon: ScrollText,
   },
+  { label: "Controls", to: "/Maverickbugs/controls", icon: SlidersHorizontal },
+  { label: "Backup & Restore", to: "/Maverickbugs/backups", icon: Database },
+  { label: "WhatsApp link", to: "/Maverickbugs/whatsapp", icon: MessageCircle },
+  { label: "System Guide", to: "/guide", icon: BookOpen },
 ]
 
 export default function SecurityLayout() {
   const { user, isLoading, idleLimitMs, logout } = useAuth()
   const [signingOut, setSigningOut] = useState(false)
+  const [navOpen, setNavOpen] = useState(false)
   const warningMs = useIdleCountdown(idleLimitMs, Boolean(user))
 
   if (isLoading) {
@@ -62,17 +74,20 @@ export default function SecurityLayout() {
 
   return (
     <div className="min-h-screen bg-[#0b1120] text-slate-200">
-      <header className="border-b border-[#1e2d45] bg-[#0d1626]/90 px-6 py-4">
+      <header className="border-b border-[#1e2d45] bg-[#0d1626]/90 px-3 py-3 sm:px-6 sm:py-4">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4">
-          <div>
+          <div className="min-w-0">
             <p className="text-xs uppercase tracking-[0.2em] text-red-400">
               Maverickbugs
             </p>
-            <h1 className="font-display text-2xl text-white">
+            <h1 className="font-display text-xl text-white sm:text-2xl">
               Security Operations
             </h1>
           </div>
           <div className="flex items-center gap-3">
+            <button onClick={() => setNavOpen((open) => !open)} className="rounded-lg border border-[#1e2d45] p-2 text-slate-300 lg:hidden" aria-label={navOpen ? "Close navigation" : "Open navigation"} aria-expanded={navOpen}>
+              {navOpen ? <X size={17} /> : <Menu size={17} />}
+            </button>
             <div className="flex items-center gap-2 rounded-full border border-[#1e2d45] bg-[#111827] px-3 py-1.5">
               <ShieldCheck size={13} className="text-red-400" />
               <span className="hidden text-[11px] text-slate-400 sm:inline">
@@ -81,7 +96,7 @@ export default function SecurityLayout() {
             </div>
             {warningMs !== null && (
               <span
-                className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] ${
+                className={`hidden items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] sm:flex ${
                   warningMs <= 20_000
                     ? "border-red-500/40 bg-red-500/10 text-red-300"
                     : "border-amber-500/40 bg-amber-500/10 text-amber-300"
@@ -103,7 +118,7 @@ export default function SecurityLayout() {
           </div>
         </div>
 
-        <nav className="mx-auto mt-4 flex max-w-6xl gap-1 overflow-x-auto">
+        <nav className={`mx-auto mt-4 max-w-6xl flex-wrap gap-1 ${navOpen ? "flex" : "hidden lg:flex"}`}>
           {navItems.map(({ label, to, icon: Icon }) => (
             <NavLink
               key={to}
@@ -115,6 +130,7 @@ export default function SecurityLayout() {
                     : "border border-transparent text-slate-400 hover:bg-white/5 hover:text-slate-200"
                 }`
               }
+              onClick={() => setNavOpen(false)}
             >
               <Icon size={13} />
               {label}
@@ -123,9 +139,10 @@ export default function SecurityLayout() {
         </nav>
       </header>
 
-      <main className="mx-auto max-w-6xl px-6 py-8">
+      <main className="mx-auto min-w-0 max-w-6xl px-3 py-5 sm:px-6 sm:py-8">
         <Outlet />
       </main>
+      <SupportChat />
     </div>
   )
 }

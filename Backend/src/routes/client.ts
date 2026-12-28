@@ -1,4 +1,5 @@
 import { Router } from 'express'
+import crypto from 'node:crypto'
 import multer from 'multer'
 import { z } from 'zod'
 import { config } from '../config.js'
@@ -11,6 +12,8 @@ import { notify } from '../services/notifications.js'
 import { idempotent } from '../services/ledger.js'
 import { daysBetween } from '../services/schedule.js'
 import { saveFile, getFile } from '../services/storage.js'
+import { getSecurityPolicy } from '../services/securityPolicy.js'
+import { toPdf, type ReportTable } from '../services/exporters.js'
 
 const router = Router()
 router.use(requireAuth())
@@ -18,15 +21,27 @@ router.use(requireAuth())
 /** Loan applications must never exceed the six-month repayment ceiling. */
 export const MAX_REPAYMENT_PERIODS = 6
 
-const upload = multer({
-  storage: multer.memoryStorage(),
-  limits: { fileSize: config.maxUploadBytes },
-  fileFilter: (_req, file, cb) => {
-    const allowed = ['image/jpeg', 'image/png', 'application/pdf']
-    if (allowed.includes(file.mimetype)) cb(null, true)
-    else cb(new ApiError(400, 'Only JPG, PNG and PDF evidence files are accepted.'))
-  },
-})
+const evidenceUpload = multer.memoryStorage()
+async function uploadEvidence(req: any, res: any, next: any) {
+  try {
+    const policy = await getSecurityPolicy()
+    const parser = multer({
+      storage: evidenceUpload,
+      limits: { fileSize: Math.min(config.maxUploadBytes, policy.maxUploadSizeMb * 1024 * 1024) },
+      fileFilter: (_req, file, cb) => policy.allowedUploadMimeTypes.includes(file.mimetype as any)
+        ? cb(null, true)
+        : cb(new ApiError(400, 'This evidence file type is not allowed.')),
+    }).single('evidence')
+    parser(req, res, next)
+  } catch (error) { next(error) }
+}
+
+function hasAllowedEvidenceSignature(buffer: Buffer, mimeType: string): boolean {
+  if (mimeType === 'image/jpeg') return buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff
+  if (mimeType === 'image/png') return buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+  if (mimeType === 'application/pdf') return buffer.subarray(0, 5).toString('ascii') === '%PDF-'
+  return false
+}
 
 const applicationSchema = z
   .object({
@@ -72,6 +87,34 @@ router.get('/profile', wrap(async (req, res) => {
   ok(res, user)
 }))
 
+router.get('/activity', wrap(async (req, res) => {
+  const actor = requireClient(req)
+  const rows = await prisma.auditLog.findMany({
+    where: { OR: [{ userId: actor.sub }, { actorId: actor.sub }] },
+    orderBy: { createdAt: 'desc' }, take: 250,
+    select: { action: true, category: true, severity: true, outcome: true, ipAddress: true, deviceInfo: true, userAgent: true, createdAt: true },
+  })
+  ok(res, rows.map(({ userAgent, ...row }) => ({ ...row, deviceInfo: row.deviceInfo || (userAgent ? userAgent.slice(0, 180) : 'Device unavailable') })))
+}))
+
+router.get('/activity/export', wrap(async (req, res) => {
+  const actor = requireClient(req)
+  const rows = await prisma.auditLog.findMany({
+    where: { OR: [{ userId: actor.sub }, { actorId: actor.sub }] },
+    orderBy: { createdAt: 'desc' }, take: 250,
+    select: { action: true, category: true, severity: true, outcome: true, ipAddress: true, deviceInfo: true, userAgent: true, createdAt: true },
+  })
+  const table: ReportTable = {
+    title: 'My account activity', subtitle: 'Recent account security and activity events', generatedAt: new Date(),
+    columns: [{ key: 'createdAt', label: 'Date' }, { key: 'action', label: 'Activity' }, { key: 'outcome', label: 'Result' }, { key: 'ipAddress', label: 'IP address' }, { key: 'device', label: 'Device' }],
+    rows: rows.map(({ userAgent, ...row }) => ({ ...row, device: row.deviceInfo || userAgent || 'Device unavailable' })),
+  }
+  const pdf = await toPdf(table)
+  res.setHeader('content-type', 'application/pdf')
+  res.setHeader('content-disposition', 'attachment; filename="my-account-activity.pdf"')
+  res.send(pdf)
+}))
+
 router.put('/profile', wrap(async (req, res) => {
   const actor = requireClient(req)
   const parsed = z.object({
@@ -86,7 +129,7 @@ router.put('/profile', wrap(async (req, res) => {
     select: { id: true, fullName: true, email: true, phone: true, nationalId: true, address: true },
   })
   await prisma.auditLog.create({
-    data: { userId: actor.sub, actorId: actor.sub, action: 'PROFILE_UPDATED', entityType: 'User', entityId: actor.sub, ipAddress: req.ip, metadata: parsed },
+    data: { userId: actor.sub, actorId: actor.sub, action: 'PROFILE_UPDATED', entityType: 'User', entityId: actor.sub, ipAddress: req.ip, metadata: { changedFields: Object.keys(parsed) } },
   })
   ok(res, user)
 }))
@@ -117,6 +160,53 @@ router.post('/profile/recovery-contact', wrap(async (req, res) => {
   })
 
   ok(res, { contact, delivered: issued.delivered }, 201)
+}))
+
+router.post('/profile/contact-change/request', wrap(async (req, res) => {
+  const actor = requireClient(req)
+  const parsed = z.object({ type: z.enum(['EMAIL', 'PHONE']), value: z.string().min(5).max(254) }).superRefine((value, ctx) => {
+    if (value.type === 'EMAIL' && !z.string().email().safeParse(value.value).success) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['value'], message: 'Enter a valid email address.' })
+    if (value.type === 'PHONE' && !/^\+?[0-9 ()-]{7,20}$/.test(value.value)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['value'], message: 'Enter a valid phone number.' })
+  }).parse(req.body)
+  const user = await prisma.user.findUnique({ where: { id: actor.sub } })
+  if (!user) throw new ApiError(404, 'User not found.')
+  const current = parsed.type === 'EMAIL' ? user.phone : user.email
+  const verified = parsed.type === 'EMAIL' ? user.phoneVerified : user.emailVerified
+  if (!current || !verified) throw new ApiError(400, `A verified ${parsed.type === 'EMAIL' ? 'phone' : 'email'} contact is required to change this contact.`)
+  const collision = await prisma.user.findFirst({ where: { id: { not: user.id }, OR: parsed.type === 'EMAIL' ? [{ email: parsed.value.toLowerCase() }] : [{ phone: parsed.value }] } })
+  if (collision) throw new ApiError(409, 'That contact is already linked to another account.')
+  const issued = await (await import('../services/codes.js')).issueCode({ userId: user.id, target: current, purpose: 'CONTACT_CHANGE', channel: parsed.type === 'EMAIL' ? 'SMS' : 'EMAIL', label: `${parsed.type === 'EMAIL' ? 'email' : 'phone'} change verification` })
+  ok(res, { requested: true, delivered: issued.delivered, verifiedVia: parsed.type === 'EMAIL' ? 'existing phone' : 'existing email' })
+}))
+
+router.post('/profile/contact-change/confirm', wrap(async (req, res) => {
+  const actor = requireClient(req)
+  const parsed = z.object({ type: z.enum(['EMAIL', 'PHONE']), value: z.string().min(5).max(254), code: z.string().min(4).max(10) }).parse(req.body)
+  const user = await prisma.user.findUnique({ where: { id: actor.sub } })
+  if (!user) throw new ApiError(404, 'User not found.')
+  const old = parsed.type === 'EMAIL' ? user.phone : user.email
+  const verified = parsed.type === 'EMAIL' ? user.phoneVerified : user.emailVerified
+  if (!old || !verified) throw new ApiError(400, 'The existing verification contact is unavailable.')
+  await (await import('../services/codes.js')).consumeCode({ target: old, purpose: 'CONTACT_CHANGE', code: parsed.code })
+  const collision = await prisma.user.findFirst({ where: { id: { not: user.id }, OR: parsed.type === 'EMAIL' ? [{ email: parsed.value.toLowerCase() }] : [{ phone: parsed.value }] } })
+  if (collision) throw new ApiError(409, 'That contact is already linked to another account.')
+  const updated = await prisma.user.update({ where: { id: actor.sub }, data: parsed.type === 'EMAIL' ? { email: parsed.value.toLowerCase(), emailVerified: false } : { phone: parsed.value, phoneVerified: false } })
+  await prisma.auditLog.create({ data: { userId: actor.sub, actorId: actor.sub, action: 'PRIMARY_CONTACT_CHANGED', entityType: 'User', entityId: actor.sub, ipAddress: req.ip, metadata: { type: parsed.type } } })
+  const newValue = parsed.type === 'EMAIL' ? updated.email! : updated.phone!
+  const issued = await (await import('../services/codes.js')).issueCode({ userId: actor.sub, target: newValue, purpose: 'SIGNUP_VERIFICATION', channel: parsed.type === 'EMAIL' ? 'EMAIL' : 'SMS', label: 'new contact verification' })
+  ok(res, { changed: true, email: updated.email, phone: updated.phone, verificationSent: issued.delivered })
+}))
+
+router.post('/profile/contact-change/verify-new', wrap(async (req, res) => {
+  const actor = requireClient(req)
+  const parsed = z.object({ type: z.enum(['EMAIL', 'PHONE']), code: z.string().min(4).max(10) }).parse(req.body)
+  const user = await prisma.user.findUnique({ where: { id: actor.sub } })
+  if (!user) throw new ApiError(404, 'User not found.')
+  const target = parsed.type === 'EMAIL' ? user.email : user.phone
+  if (!target) throw new ApiError(400, 'There is no contact to verify.')
+  await (await import('../services/codes.js')).consumeCode({ target, purpose: 'SIGNUP_VERIFICATION', code: parsed.code })
+  await prisma.user.update({ where: { id: actor.sub }, data: parsed.type === 'EMAIL' ? { emailVerified: true } : { phoneVerified: true } })
+  ok(res, { verified: true })
 }))
 
 router.post('/recovery-contact/verify', wrap(async (req, res) => {
@@ -196,9 +286,12 @@ router.post(
     }
 
     await notifyAllLoanAdmins({
-      title: 'New loan application',
-      message: `${parsed.fullName} applied for RWF ${Number(toFrancs(parsed.amount)).toLocaleString()} over ${parsed.repaymentPeriod} months. KYC: ${kyc.verified ? 'VERIFIED' : 'FAILED - ' + kyc.message}`,
-      type: 'INFO',
+      title: `New loan application: ${application.reference}`,
+      message: `${parsed.fullName} applied for RWF ${Number(toFrancs(parsed.amount)).toLocaleString()} over ${parsed.repaymentPeriod} months. Status: ${application.status}; KYC: ${kyc.verified ? 'VERIFIED' : 'FAILED - ' + kyc.message}`,
+      type: 'LOAN_APPLICATION_SUBMITTED',
+      entityType: 'LoanApplication',
+      entityId: application.id,
+      push: true,
     })
 
     await prisma.auditLog.create({
@@ -244,9 +337,10 @@ router.get('/loans/:loanId/eligible-installments', wrap(async (req, res) => {
 
   const pending = await prisma.paymentSubmission.findMany({
     where: { loanId: loan.id, clientId: actor.sub, status: { in: ['PENDING_REVIEW', 'RESUBMITTED'] } },
-    select: { scheduleId: true },
+    select: { scheduleId: true, amount: true },
   })
-  const pendingIds = new Set(pending.map((p) => p.scheduleId))
+  const reserved = new Map<string, bigint>()
+  for (const row of pending) reserved.set(row.scheduleId, (reserved.get(row.scheduleId) ?? 0n) + row.amount)
 
   ok(res, eligible.map((s) => ({
     id: s.id,
@@ -259,7 +353,9 @@ router.get('/loans/:loanId/eligible-installments', wrap(async (req, res) => {
     amountPaid: s.amountPaid,
     remainingBalance: s.remainingBalance,
     status: s.status,
-    hasPendingSubmission: pendingIds.has(s.id),
+    hasPendingSubmission: (reserved.get(s.id) ?? 0n) > 0n,
+    pendingAmount: reserved.get(s.id) ?? 0n,
+    availableAmount: s.remainingBalance - (reserved.get(s.id) ?? 0n),
   })))
 }))
 
@@ -269,18 +365,22 @@ const evidenceSchema = z.object({
   amount: z.coerce.number().positive(),
   paymentDate: z.coerce.date(),
   method: z.enum(['CASH', 'BANK_TRANSFER', 'MOBILE_MONEY', 'OTHER']),
-  reference: z.string().min(1, 'Payment reference is required.'),
+  reference: z.string().max(120).optional(),
+  carrier: z.string().max(100).optional(),
   notes: z.string().max(1000).optional(),
 })
 
 router.post(
   '/payment-evidence',
-  upload.single('evidence'),
+  uploadEvidence,
   wrap(async (req, res) => {
     const actor = requireClient(req)
     const parsed = evidenceSchema.parse(req.body)
 
     if (!req.file) throw new ApiError(400, 'Evidence file is required.')
+    if (!hasAllowedEvidenceSignature(req.file.buffer, req.file.mimetype)) {
+      throw new ApiError(400, 'The uploaded file content does not match an allowed evidence type.')
+    }
 
     const amount = toFrancs(parsed.amount)
 
@@ -291,7 +391,7 @@ router.post(
     })
 
     const result = await idempotent({
-      key: req.headers['idempotency-key'] as string ?? `${actor.sub}:${parsed.reference}`,
+      key: (req.headers['idempotency-key'] as string | undefined) ?? `${actor.sub}:${crypto.randomUUID()}`,
       userId: actor.sub,
       scope: 'payment-evidence',
       payload: { loanId: parsed.loanId, scheduleId: parsed.scheduleId, amount: String(amount) },
@@ -307,13 +407,14 @@ router.post(
         const open = ['DUE', 'OVERDUE', 'UPCOMING', 'PARTIALLY_PAID', 'PAYMENT_UNDER_REVIEW']
         if (!open.includes(schedule.status)) throw new ApiError(400, 'This installment is not open for payment evidence.')
 
-        const duplicatePending = await prisma.paymentSubmission.findFirst({
-          where: { scheduleId: schedule.id, clientId: actor.sub, status: { in: ['PENDING_REVIEW', 'RESUBMITTED'] } },
+        const pendingRows = await prisma.paymentSubmission.findMany({
+          where: { scheduleId: schedule.id, status: { in: ['PENDING_REVIEW', 'RESUBMITTED'] } },
+          select: { amount: true },
         })
-        if (duplicatePending) throw new ApiError(409, 'An earlier submission for this installment is still awaiting review.')
-
-        if (amount > schedule.remainingBalance) {
-          throw new ApiError(400, `Amount exceeds the RWF ${Number(schedule.remainingBalance).toLocaleString()} still owed on this installment.`)
+        const reserved = pendingRows.reduce((sum, row) => sum + row.amount, 0n)
+        const available = schedule.remainingBalance - reserved
+        if (amount > available) {
+          throw new ApiError(400, `Amount exceeds the RWF ${Number(available > 0n ? available : 0n).toLocaleString()} currently available for evidence on this installment.`)
         }
 
         const submission = await prisma.paymentSubmission.create({
@@ -324,7 +425,8 @@ router.post(
             amount,
             paymentDate: parsed.paymentDate,
             method: parsed.method,
-            reference: parsed.reference,
+            carrier: parsed.carrier,
+            reference: parsed.reference || null,
             evidenceUrl: saved.url,
             evidenceFileName: req.file!.originalname,
             evidenceMimeType: req.file!.mimetype,
@@ -447,8 +549,12 @@ router.get('/overdue-summary', wrap(async (req, res) => {
   })))
 }))
 
-async function notifyAllLoanAdmins(args: { title: string; message: string; type?: string; loanId?: string }) {
+async function notifyAllLoanAdmins(args: { title: string; message: string; type?: string; loanId?: string; entityType?: string; entityId?: string; push?: boolean }) {
   const admins = await prisma.user.findMany({ where: { role: 'LOAN_ADMIN', status: 'ACTIVE' } })
+  if (admins.length === 0) {
+    console.error('[loan-application] No active LOAN_ADMIN account; application alerts were not delivered.')
+    return
+  }
   await Promise.all(admins.map((admin) => notify({ userId: admin.id, ...args })))
 }
 

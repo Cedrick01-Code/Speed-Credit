@@ -62,6 +62,81 @@ export function writeStoredUser(user: unknown): void {
   localStorage.setItem(USER_KEY, JSON.stringify(user))
 }
 
+/** Keep a single authenticated event stream open for the signed-in browser. */
+export function startRealtime(onChange: (topic: string) => void): () => void {
+  let stopped = false
+  let controller: AbortController | null = null
+  let retryTimer = 0
+  let retryDelay = 1_000
+
+  const connect = async () => {
+    const token = getAccessToken()
+    if (stopped || !token) return
+    controller = new AbortController()
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/v1/realtime`, {
+        headers: { Authorization: `Bearer ${token}`, Accept: 'text/event-stream' },
+        signal: controller.signal,
+      })
+      if (response.status === 401) {
+        if (await refreshAccessToken()) {
+          if (!stopped) void connect()
+        } else {
+          stopped = true
+          emitSignedOut('expired')
+        }
+        return
+      }
+      if (response.status === 403) {
+        stopped = true
+        return
+      }
+      if (!response.ok || !response.body) throw new Error('Realtime connection failed')
+      retryDelay = 1_000
+      const reader = response.body.getReader()
+      const decoder = new TextDecoder()
+      let buffer = ''
+      while (!stopped) {
+        const { value, done } = await reader.read()
+        if (done) break
+        buffer += decoder.decode(value, { stream: true })
+        const events = buffer.split('\n\n')
+        buffer = events.pop() ?? ''
+        for (const event of events) {
+          if (!event.includes('event: invalidate')) continue
+          const dataLine = event.split('\n').find((line) => line.startsWith('data:'))
+          if (!dataLine) continue
+          try {
+            const data = JSON.parse(dataLine.slice(5).trim()) as { topic?: string }
+            if (data.topic) onChange(data.topic)
+          } catch {
+            // Ignore malformed events and keep the stream alive.
+          }
+        }
+      }
+    } catch {
+      // A disconnected tab reconnects below; aborts during cleanup are expected.
+    }
+    if (!stopped) {
+      retryTimer = window.setTimeout(() => void connect(), retryDelay)
+      retryDelay = Math.min(retryDelay * 2, 30_000)
+    }
+  }
+
+  void connect()
+  return () => {
+    stopped = true
+    controller?.abort()
+    window.clearTimeout(retryTimer)
+  }
+}
+
+export function onRealtimeChange(listener: (topic: string) => void): () => void {
+  const handler = (event: Event) => listener((event as CustomEvent<string>).detail)
+  window.addEventListener('sc:realtime', handler)
+  return () => window.removeEventListener('sc:realtime', handler)
+}
+
 type SignedOutListener = (reason: string) => void
 const signedOutListeners = new Set<SignedOutListener>()
 
@@ -109,6 +184,9 @@ export type RequestOptions = {
   query?: Record<string, string | number | boolean | undefined>
   headers?: Record<string, string>
   idempotencyKey?: string
+  /** Marks a request replayed from the IndexedDB offline queue. */
+  offlineSync?: boolean
+  offlineQueuedAt?: string
   /** Set for the auth endpoints themselves, which must not trigger a refresh loop. */
   skipAuth?: boolean
 }
@@ -131,6 +209,13 @@ async function parse(response: Response): Promise<any> {
 
 async function send(path: string, options: RequestOptions, token: string | null): Promise<Response> {
   const headers: Record<string, string> = { ...(options.headers ?? {}) }
+  const standalone = typeof window !== "undefined" && (
+    window.matchMedia?.("(display-mode: standalone)").matches ||
+    (navigator as Navigator & { standalone?: boolean }).standalone === true
+  )
+  headers["X-PWA-Installed"] = String(Boolean(standalone))
+  if (options.offlineSync) headers["X-PWA-Offline-Sync"] = "true"
+  if (options.offlineQueuedAt) headers["X-PWA-Queued-At"] = options.offlineQueuedAt
   if (token && !options.skipAuth) headers.Authorization = `Bearer ${token}`
   if (options.idempotencyKey) headers["Idempotency-Key"] = options.idempotencyKey
   if (options.body !== undefined) headers["Content-Type"] = "application/json"

@@ -82,6 +82,7 @@ enum CodePurpose {
   PASSWORD_RECOVERY
   ADMIN_MFA
   LOGIN_MFA
+  CONTACT_CHANGE
 }
 
 enum NotificationChannel {
@@ -94,6 +95,8 @@ enum NotificationChannel {
 enum DeliveryStatus {
   QUEUED
   SENT
+  DELIVERED
+  READ
   FAILED
   SKIPPED
 }
@@ -111,6 +114,22 @@ enum PasswordChangeStatus {
   REJECTED
 }
 
+enum LogSeverity {
+  INFO
+  WARNING
+  CRITICAL
+}
+
+enum LogOutcome {
+  SUCCESS
+  FAILURE
+}
+
+enum IpRuleType {
+  ALLOW
+  BLOCK
+}
+
 model User {
   id                String     @id @default(cuid()) @map("_id")
   // email/phone are nullable because a borrower signs up with one or the other.
@@ -126,6 +145,7 @@ model User {
   role              Role       @default(CLIENT)
   status            UserStatus @default(PENDING)
   mfaEnabled        Boolean    @default(false)
+  forcePasswordReset Boolean   @default(false)
   emailVerified     Boolean    @default(false)
   phoneVerified     Boolean    @default(false)
   failedLoginCount  Int        @default(0)
@@ -175,7 +195,16 @@ model Session {
   device           String?
   browser          String?
   ipAddress        String?
+  country          String?
+  region           String?
+  city             String?
+  latitude         Float?
+  longitude        Float?
+  timezone         String?
   lastActivity     DateTime  @default(now())
+  deviceInfo       String?
+  os               String?
+  isPwaInstalled   Boolean   @default(false)
   expiresAt        DateTime
   revokedAt        DateTime?
   revokeReason     String?
@@ -185,6 +214,7 @@ model Session {
 
   @@index([userId])
   @@index([expiresAt])
+  @@index([ipAddress])
 }
 
 model VerificationCode {
@@ -310,6 +340,7 @@ model PaymentSubmission {
   amount               BigInt
   paymentDate          DateTime
   method               PaymentMethod
+  carrier              String?
   reference            String?
   evidenceUrl          String?
   evidenceFileName     String?
@@ -354,20 +385,23 @@ model LoanTransaction {
 }
 
 model Notification {
-  id        String   @id @default(cuid()) @map("_id")
-  userId    String
-  title     String
-  message   String
-  type      String
-  read      Boolean  @default(false)
-  loanId    String?
-  loan      Loan?    @relation(fields: [loanId], references: [id], onDelete: SetNull)
+  id         String   @id @default(cuid()) @map("_id")
+  userId     String
+  title      String
+  message    String
+  type       String
+  read       Boolean  @default(false)
+  loanId     String?
+  entityType String?
+  entityId   String?
+  loan       Loan?    @relation(fields: [loanId], references: [id], onDelete: SetNull)
   deliveries NotificationDelivery[]
   createdAt DateTime @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, read])
+  @@index([entityType, entityId])
   @@index([createdAt])
 }
 
@@ -405,23 +439,80 @@ model ReminderLog {
 }
 
 model AuditLog {
-  id         String   @id @default(cuid()) @map("_id")
-  userId     String?
-  actorId    String?
-  action     String
-  entityType String?
-  entityId   String?
-  metadata   Json?
-  ipAddress  String?
-  userAgent  String?
-  createdAt  DateTime @default(now())
+  id           String      @id @default(cuid()) @map("_id")
+  userId       String?
+  actorId      String?
+  actorEmail   String?
+  actorRole    Role?
+  action       String
+  category     String      @default("SYSTEM")
+  severity     LogSeverity @default(INFO)
+  outcome      LogOutcome  @default(SUCCESS)
+  entityType   String?
+  entityId     String?
+  targetType   String?
+  targetId     String?
+  metadata     Json?
+  previousData Json?
+  newData      Json?
+  ipAddress    String?
+  country      String?
+  region       String?
+  city         String?
+  latitude     Float?
+  longitude    Float?
+  timezone     String?
+  isp          String?
+  asn          String?
+  userAgent    String?
+  deviceInfo   String?
+  isOfflineSync Boolean     @default(false)
+  createdAt    DateTime    @default(now())
 
   user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   @@index([userId])
   @@index([actorId])
   @@index([action])
+  @@index([category])
+  @@index([severity])
+  @@index([ipAddress])
+  @@index([country])
   @@index([createdAt])
+}
+
+model SecurityPolicy {
+  id                          String   @id @default("GLOBAL_POLICY") @map("_id")
+  maxFailedLoginAttempts      Int      @default(5)
+  lockoutDurationMinutes      Int      @default(15)
+  sessionTimeoutMinutes       Int      @default(5)
+  pwaOfflineTokenMaxHours     Int      @default(24)
+  requireMfaForLoanAdmins     Boolean  @default(true)
+  requireMfaForSecurityAdmins Boolean  @default(true)
+  passwordMinLength           Int      @default(8)
+  passwordRequireSpecialChar  Boolean  @default(false)
+  passwordExpiryDays          Int      @default(0)
+  enforceAdminIpAllowlist     Boolean  @default(false)
+  allowedCountries            String[] @default([])
+  maxUploadSizeMb             Int      @default(5)
+  allowedUploadMimeTypes      String[] @default(["application/pdf", "image/jpeg", "image/png"])
+  auditLogRetentionDays       Int      @default(365)
+  updatedBy                   String?
+  updatedAt                   DateTime @updatedAt
+}
+
+model IpAccessRule {
+  id        String   @id @default(cuid()) @map("_id")
+  ipOrCidr  String   @unique
+  type      IpRuleType
+  appliesTo Role[]   @default([])
+  reason    String
+  createdBy String
+  expiresAt DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([type])
+  @@index([expiresAt])
 }
 
 model SecurityEvent {
@@ -471,8 +562,30 @@ model ClientMessage {
   message   String
   read      Boolean  @default(false)
   createdAt DateTime @default(now())
+  replies   ClientMessageReply[]
 
   @@index([createdAt])
+}
+
+model ClientMessageReply {
+  id             String         @id @default(cuid()) @map("_id")
+  messageId      String
+  actorId        String
+  channel        NotificationChannel
+  body           String
+  status         DeliveryStatus @default(QUEUED)
+  provider       String?
+  providerRef    String?
+  deliveryError  String?
+  sentAt         DateTime?
+  deliveredAt    DateTime?
+  readAt         DateTime?
+  createdAt      DateTime       @default(now())
+
+  message ClientMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@index([messageId, createdAt])
+  @@index([actorId])
 }
 
 model IdempotencyKey {

@@ -262,9 +262,10 @@ export default function AdminRepayments() {
                     Amount (RWF)
                   </label>
                   <input
-                    type="number"
-                    value={amount}
-                    onChange={(e) => setAmount(e.target.value)}
+                    type="text"
+                    inputMode="numeric"
+                    value={amount ? Number(amount).toLocaleString("en-RW") : ""}
+                    onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))}
                     placeholder="e.g. 25000"
                     className="w-full bg-[#0d1626] border border-[#1e2d45] rounded-xl px-4 py-2.5 text-sm text-slate-200 placeholder-slate-600 focus:outline-none focus:border-emerald-500/50 transition-colors"
                   />

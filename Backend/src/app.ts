@@ -11,6 +11,8 @@ import adminRoutes from './routes/admin.js'
 import securityRoutes from './routes/security.js'
 import reportsRoutes from './routes/reports.js'
 import publicRoutes from './routes/public.js'
+import realtimeRoutes from './routes/realtime.js'
+import { securityContextMiddleware } from './middleware/securityContext.js'
 
 export function createApp() {
   const app = express()
@@ -24,7 +26,7 @@ export function createApp() {
           defaultSrc: ["'self'"],
           scriptSrc: ["'self'"],
           imgSrc: ["'self'", 'data:', 'blob:'],
-          connectSrc: ["'self'", config.frontendUrl],
+          connectSrc: ["'self'", config.frontendUrl, new URL(process.env.API_PUBLIC_URL ?? `http://localhost:${config.port}`).origin],
           styleSrc: ["'self'", "'unsafe-inline'"],
           // Evidence files are streamed through an authenticated endpoint, not
           // embedded from a public URL, so nothing needs to frame us.
@@ -40,13 +42,14 @@ export function createApp() {
       origin: config.frontendUrl,
       credentials: true,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key', 'X-PWA-Installed', 'X-PWA-Offline-Sync', 'X-PWA-Queued-At'],
       exposedHeaders: ['Content-Disposition'],
     }),
   )
 
   app.use(express.json({ limit: '1mb' }))
   if (!config.isProd) app.use(morgan('dev'))
+  app.use(securityContextMiddleware)
 
   app.get('/health', (_req, res) => {
     res.json({ status: 'ok', service: 'speed-credit-backend', env: config.env })
@@ -69,6 +72,7 @@ export function createApp() {
   app.use('/api/v1/security', apiLimiter, securityRoutes)
   app.use('/api/v1/reports', apiLimiter, reportsRoutes)
   app.use('/api/v1/public', publicRoutes)
+  app.use('/api/v1/realtime', apiLimiter, realtimeRoutes)
 
   app.use(notFound)
   app.use(errorHandler)

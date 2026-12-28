@@ -9,7 +9,7 @@ import type {
 } from "../../types"
 import { formatRWF, formatDate, formatShortDate } from "../../utils/format"
 import { LoanStatusBadge } from "../../components/ui/Badge"
-import { Search, Eye, AlertTriangle, Inbox } from "lucide-react"
+import { Search, Eye, AlertTriangle, Inbox, ShieldAlert } from "lucide-react"
 
 /** GET /admin/loans rows expose their client as an object, not a flat name. */
 type AdminLoanRow = ApiLoan & {
@@ -48,6 +48,15 @@ export default function AdminLoans() {
   const loans = useApiData<AdminLoanRow[]>("/api/v1/admin/loans")
   const applications = useApiData<AdminApplicationRow[]>(
     "/api/v1/admin/applications",
+    undefined,
+    [],
+    15_000,
+  )
+  const rejectedApplications = useApiData<AdminApplicationRow[]>(
+    "/api/v1/admin/applications/rejected",
+    undefined,
+    [],
+    15_000,
   )
 
   const rows = (loans.data ?? []).filter((l) => {
@@ -212,6 +221,47 @@ export default function AdminLoans() {
               </tbody>
             </table>
           </div>
+        )}
+      </div>
+
+      <div className="bg-[#111827] border border-amber-500/20 rounded-2xl overflow-hidden mb-6">
+        <div className="px-6 py-4 border-b border-[#1e2d45] flex items-center justify-between">
+          <div>
+            <h2 className="text-slate-200 font-semibold flex items-center gap-2">
+              <ShieldAlert size={16} className="text-amber-400" />
+              Rejected applications
+            </h2>
+            <p className="text-xs text-slate-500 mt-1">Includes applications declined by the identity check.</p>
+          </div>
+          <button
+            onClick={() => void rejectedApplications.reload()}
+            className="text-xs text-slate-500 hover:text-slate-300 transition-colors"
+          >
+            Refresh
+          </button>
+        </div>
+        {rejectedApplications.error ? (
+          <div className="p-6">{errorBanner(rejectedApplications.error, rejectedApplications.reload)}</div>
+        ) : rejectedApplications.loading && !rejectedApplications.data ? (
+          <div className="p-6 text-sm text-slate-500">Loading rejected applications…</div>
+        ) : rejectedApplications.data?.length ? (
+          <div className="divide-y divide-[#1e2d45]">
+            {rejectedApplications.data.map((application) => (
+              <div key={application.id} className="px-6 py-4 flex flex-wrap justify-between gap-3">
+                <div>
+                  <p className="text-sm text-slate-200 font-medium">
+                    {application.reference} · {application.client?.fullName ?? application.fullName}
+                  </p>
+                  <p className="text-xs text-red-300 mt-1">
+                    {application.reviewNote ?? application.kycMessage ?? "Application rejected."}
+                  </p>
+                </div>
+                <p className="text-xs text-slate-500">{formatShortDate(application.createdAt)}</p>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="p-6 text-sm text-slate-500">No rejected applications.</div>
         )}
       </div>
 

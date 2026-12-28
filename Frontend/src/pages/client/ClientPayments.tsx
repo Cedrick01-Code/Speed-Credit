@@ -6,7 +6,8 @@ import type {
   PaymentMethod,
   RepaymentStatus,
 } from "../../types"
-import { History, AlertCircle, Loader2 } from "lucide-react"
+import { History, AlertCircle, Loader2, Search } from "lucide-react"
+import { useState } from "react"
 
 const methodLabel: Record<PaymentMethod, string> = {
   CASH: "Cash",
@@ -29,6 +30,7 @@ type PaymentRow = ApiPaymentSubmission & {
 
 export default function ClientPayments() {
   const evidence = useApiData<PaymentRow[]>("/api/v1/client/payment-evidence")
+  const [query, setQuery] = useState("")
 
   if (evidence.loading && !evidence.data) {
     return (
@@ -58,7 +60,7 @@ export default function ClientPayments() {
     )
   }
 
-  const payments = evidence.data ?? []
+  const payments = (evidence.data ?? []).filter((p) => `${p.loan.loanNumber} ${p.reference ?? ""} ${p.method} ${p.status} ${p.schedule.installmentNumber}`.toLowerCase().includes(query.toLowerCase()))
 
   return (
     <div className="space-y-6">
@@ -71,6 +73,8 @@ export default function ClientPayments() {
           A payment only settles an installment once it is approved.
         </p>
       </div>
+
+      <label className="flex items-center gap-2 rounded-xl border border-[#1e2d45] bg-[#111827] px-3 py-2.5 text-slate-400"><Search size={16}/><input aria-label="Search payment history" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search loan, reference, method, or status" className="w-full bg-transparent text-sm text-slate-200 outline-none placeholder:text-slate-600"/></label>
 
       {payments.length === 0 ? (
         <div className="bg-[#111827] border border-[#1e2d45] rounded-2xl p-8 md:p-12 text-center">

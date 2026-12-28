@@ -138,6 +138,7 @@ export interface ApiPaymentSubmission {
   amount: number
   paymentDate: string
   method: PaymentMethod
+  carrier?: string | null
   reference?: string | null
   evidenceUrl?: string | null
   evidenceFileName?: string | null
@@ -155,9 +156,18 @@ export interface ApiNotification {
   userId: string
   title: string
   message: string
-  type: "LOAN_APPROVED" | "PAYMENT_DUE" | "PAYMENT_RECEIVED" | "OVERDUE" | "LOAN_COMPLETED" | "INFO"
+  type:
+    | "LOAN_APPROVED"
+    | "LOAN_APPLICATION_SUBMITTED"
+    | "PAYMENT_DUE"
+    | "PAYMENT_RECEIVED"
+    | "OVERDUE"
+    | "LOAN_COMPLETED"
+    | "INFO"
   read: boolean
   loanId?: string | null
+  entityType?: string | null
+  entityId?: string | null
   createdAt: string
 }
 
@@ -174,6 +184,8 @@ export interface ApiEligibleInstallment {
   remainingBalance: number
   status: RepaymentStatus
   hasPendingSubmission: boolean
+  pendingAmount: number
+  availableAmount: number
 }
 
 /** GET /admin/dashboard */

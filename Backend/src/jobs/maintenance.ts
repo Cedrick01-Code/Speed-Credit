@@ -2,6 +2,15 @@ import { prisma } from '../prisma.js'
 import { config } from '../config.js'
 import { notify } from '../services/notifications.js'
 import { penaltyFor, daysBetween } from '../services/schedule.js'
+import { getSecurityPolicy } from '../services/securityPolicy.js'
+
+/** Prune security audit records only after the configured retention window. */
+export async function runAuditRetentionJob() {
+  const policy = await getSecurityPolicy()
+  const cutoff = new Date(Date.now() - policy.auditLogRetentionDays * 86_400_000)
+  const result = await prisma.auditLog.deleteMany({ where: { createdAt: { lt: cutoff } } })
+  return { deleted: result.count, retentionDays: policy.auditLogRetentionDays }
+}
 
 function dayKey(date = new Date()): string {
   return date.toISOString().slice(0, 10)

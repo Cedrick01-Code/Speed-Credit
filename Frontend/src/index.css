@@ -55,8 +55,99 @@
   box-sizing: border-box;
 }
 
-html {
-  scroll-behavior: smooth;
+html,
+body,
+#root {
+  min-height: 100%;
+  max-width: 100%;
+}
+
+body {
+  min-width: 320px;
+  overflow-x: hidden;
+}
+
+img,
+video,
+iframe {
+  max-width: 100%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+.landing-page :is(a, button, input, textarea) {
+  transition:
+    color 160ms ease,
+    background-color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    text-decoration-thickness 160ms ease,
+    transform 160ms ease;
+}
+
+.landing-page :is(a, button):hover:not(:disabled) {
+  text-decoration-line: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+
+.landing-page :is(button, a):active:not(:disabled) {
+  transform: translateY(1px) scale(0.99);
+}
+
+.landing-page :is(a, button, input, textarea):focus-visible {
+  outline: 3px solid #f8fafc;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 6px #10b981;
+  position: relative;
+  z-index: 1;
+}
+
+.landing-page :is(input, textarea):focus {
+  border-color: #34d399;
+  box-shadow: 0 0 0 2px rgb(16 185 129 / 35%);
+}
+
+.landing-page section[id] {
+  scroll-margin-top: 5rem;
+}
+
+.mobile-nav-panel {
+  animation: mobile-nav-enter 180ms ease-out both;
+}
+
+.landing-dialog[open] {
+  animation: dialog-enter 180ms ease-out both;
+}
+
+@keyframes mobile-nav-enter {
+  from { opacity: 0; transform: translateY(-0.5rem); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes dialog-enter {
+  from { opacity: 0; transform: translateY(0.5rem) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-page *,
+  .mobile-nav-panel {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 body {

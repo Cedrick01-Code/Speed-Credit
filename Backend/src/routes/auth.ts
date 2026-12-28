@@ -18,6 +18,7 @@ import {
 } from '../auth.js'
 import { issueCode, consumeCode } from '../services/codes.js'
 import { notify } from '../services/notifications.js'
+import { assertPasswordPolicy, enforceRoleIpPolicy, getSecurityPolicy } from '../services/securityPolicy.js'
 
 const router = Router()
 
@@ -139,6 +140,7 @@ router.post(
   authLimiter,
   wrap(async (req, res) => {
     const parsed = registerSchema.parse(req.body)
+    await assertPasswordPolicy(parsed.password)
     const email = parsed.email?.toLowerCase() ?? null
     const phone = parsed.phone ?? null
 
@@ -157,19 +159,13 @@ router.post(
         fullName: parsed.fullName,
         passwordHash: hashPassword(parsed.password),
         role: 'CLIENT',
-        status: 'PENDING',
+        // Client signup verification codes are paused. Keep contact verification
+        // flags false; account activation does not claim the contact was verified.
+        status: 'ACTIVE',
         // Explicit null so the dormancy job's `firstLoginAt: null` finds this
         // account; on MongoDB an absent field does not match a null filter.
         firstLoginAt: null,
       },
-    })
-
-    const issued = await issueCode({
-      userId: user.id,
-      target: email ?? phone!,
-      purpose: 'SIGNUP_VERIFICATION',
-      channel: email ? 'EMAIL' : 'WHATSAPP',
-      label: 'account verification',
     })
 
     await recordAudit({ userId: user.id, actorId: user.id, action: 'ACCOUNT_REGISTERED', entityType: 'User', entityId: user.id, req })
@@ -178,12 +174,7 @@ router.post(
       res,
       {
         user: publicUser(user),
-        verification: {
-          target: email ?? phone,
-          channel: email ? 'EMAIL' : 'WHATSAPP',
-          delivered: issued.delivered,
-          expiresAt: issued.expiresAt,
-        },
+        verificationRequired: false,
       },
       201,
     )
@@ -233,12 +224,13 @@ router.post(
 
     if (!verifyPassword(parsed.password, user.passwordHash)) {
       const failed = user.failedLoginCount + 1
-      const shouldLock = failed >= config.maxFailedLogins
+      const policy = await getSecurityPolicy()
+      const shouldLock = failed >= policy.maxFailedLoginAttempts
       await prisma.user.update({
         where: { id: user.id },
         data: {
           failedLoginCount: shouldLock ? 0 : failed,
-          lockedUntil: shouldLock ? new Date(Date.now() + config.lockoutMinutes * 60_000) : user.lockedUntil,
+          lockedUntil: shouldLock ? new Date(Date.now() + policy.lockoutDurationMinutes * 60_000) : user.lockedUntil,
         },
       })
       await recordSecurityEvent({
@@ -254,8 +246,26 @@ router.post(
     if (user.status === 'PENDING') throw new ApiError(403, 'Verify your account before signing in.')
     if (user.status === 'SUSPENDED') throw new ApiError(403, 'Your account has been suspended. Contact support.')
     if (user.status === 'LOCKED') throw new ApiError(423, 'Your account is locked. Contact support.')
+    if (user.forcePasswordReset) throw new ApiError(403, 'A security administrator requires a password reset. Use Forgot Password before signing in.')
 
-    if (user.role !== 'CLIENT' && user.mfaEnabled) {
+    const ipDenial = await enforceRoleIpPolicy(user.role, (req as any).securityContext)
+    if (ipDenial) {
+      await recordSecurityEvent({ userId: user.id, eventType: 'ADMIN_IP_POLICY_DENIED', severity: 'HIGH', req, metadata: { reason: ipDenial } })
+      throw new ApiError(403, ipDenial)
+    }
+
+    const policy = await getSecurityPolicy()
+    if (user.role !== 'CLIENT' && policy.passwordExpiryDays > 0 &&
+      Date.now() - user.passwordChangedAt.getTime() > policy.passwordExpiryDays * 86_400_000) {
+      await recordSecurityEvent({ userId: user.id, eventType: 'ADMIN_PASSWORD_EXPIRED', severity: 'HIGH', req })
+      throw new ApiError(403, 'Your admin password has expired. Reset it before signing in.')
+    }
+    const mfaRequired = user.role === 'LOAN_ADMIN'
+      ? policy.requireMfaForLoanAdmins
+      : user.role === 'SECURITY_ADMIN'
+        ? policy.requireMfaForSecurityAdmins
+        : false
+    if (user.role !== 'CLIENT' && (user.mfaEnabled || mfaRequired)) {
       const issued = await issueCode({
         userId: user.id,
         target: user.phone ?? user.email ?? '',
@@ -273,7 +283,7 @@ router.post(
       return
     }
 
-    const session = await createSession(user, { ip: req.ip, userAgent: req.headers['user-agent'] })
+    const session = await createSession(user, { ip: req.ip, userAgent: req.headers['user-agent'], securityContext: (req as any).securityContext })
     await prisma.user.update({
       where: { id: user.id },
       data: {
@@ -306,7 +316,13 @@ router.post(
       code,
     })
 
-    const session = await createSession(user, { ip: req.ip, userAgent: req.headers['user-agent'] })
+    const ipDenial = await enforceRoleIpPolicy(user.role, (req as any).securityContext)
+    if (ipDenial) {
+      await recordSecurityEvent({ userId: user.id, eventType: 'ADMIN_IP_POLICY_DENIED', severity: 'HIGH', req, metadata: { reason: ipDenial } })
+      throw new ApiError(403, ipDenial)
+    }
+
+    const session = await createSession(user, { ip: req.ip, userAgent: req.headers['user-agent'], securityContext: (req as any).securityContext })
     await prisma.user.update({
       where: { id: user.id },
       data: {
@@ -341,6 +357,17 @@ router.post(
 
     const user = await prisma.user.findUnique({ where: { id: session.userId } })
     if (!user || user.status !== 'ACTIVE') throw new ApiError(401, 'Account is not active.')
+    const policy = await getSecurityPolicy()
+    if (Date.now() - session.lastActivity.getTime() > policy.sessionTimeoutMinutes * 60_000) {
+      await prisma.session.update({ where: { id: session.id }, data: { revokedAt: new Date(), revokeReason: 'IDLE_TIMEOUT' } })
+      throw new ApiError(401, 'Session expired due to inactivity. Please sign in again.')
+    }
+    const ipDenial = await enforceRoleIpPolicy(user.role, (req as any).securityContext)
+    if (ipDenial) {
+      await prisma.session.update({ where: { id: session.id }, data: { revokedAt: new Date(), revokeReason: 'IP_POLICY' } })
+      await recordSecurityEvent({ userId: user.id, eventType: 'ADMIN_IP_POLICY_DENIED', severity: 'HIGH', req, metadata: { role: user.role } })
+      throw new ApiError(403, ipDenial)
+    }
 
     const next = signRefreshToken()
     await prisma.session.update({
@@ -379,7 +406,8 @@ router.get(
   wrap(async (req, res) => {
     const user = await prisma.user.findUnique({ where: { id: currentUser(req as any).sub } })
     if (!user) throw new ApiError(404, 'User not found.')
-    ok(res, { user: publicUser(user), idleTimeoutMs: config.idleTimeoutMs })
+    const policy = await getSecurityPolicy()
+    ok(res, { user: publicUser(user), idleTimeoutMs: policy.sessionTimeoutMinutes * 60_000 })
   }),
 )
 
@@ -427,6 +455,7 @@ router.post(
     const target = identifierSchema.parse(req.body?.target)
     const code = z.string().min(4).max(10).parse(req.body?.code)
     const password = z.string().min(8, 'Password must be at least 8 characters.').parse(req.body?.newPassword)
+    await assertPasswordPolicy(password)
 
     const record = await consumeCode({ target, purpose: 'PASSWORD_RECOVERY', code })
     const user = record.userId ? await prisma.user.findUnique({ where: { id: record.userId } }) : null
@@ -438,6 +467,7 @@ router.post(
       data: {
         passwordHash: hashPassword(password),
         passwordChangedAt: new Date(),
+        forcePasswordReset: false,
         failedLoginCount: 0,
         lockedUntil: null,
       },
@@ -463,6 +493,7 @@ router.post(
   wrap(async (req, res) => {
     const currentPassword = z.string().min(1).parse(req.body?.currentPassword)
     const newPassword = z.string().min(8, 'New password must be at least 8 characters.').parse(req.body?.newPassword)
+    await assertPasswordPolicy(newPassword)
     const actor = currentUser(req as any)
 
     const user = await prisma.user.findUnique({ where: { id: actor.sub } })

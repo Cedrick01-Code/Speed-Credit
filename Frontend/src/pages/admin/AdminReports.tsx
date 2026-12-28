@@ -34,9 +34,6 @@ const PERIODS = [
 ] as const
 
 const FORMATS = [
-  { format: "csv", label: "CSV", ext: "csv" },
-  { format: "xlsx", label: "XLSX", ext: "xlsx" },
-  { format: "docx", label: "DOCX", ext: "docx" },
   { format: "pdf", label: "PDF", ext: "pdf" },
 ] as const
 
@@ -312,7 +309,7 @@ export default function AdminReports() {
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <table className="min-w-max w-full text-sm">
                   <thead>
                     <tr className="border-b border-[#1e2d45]">
                       {table.columns.map((column) => (
@@ -334,9 +331,9 @@ export default function AdminReports() {
                         {table.columns.map((column) => (
                           <td
                             key={column.key}
-                            className={`px-4 py-3 whitespace-nowrap ${
+                            className={`px-4 py-3 align-top max-w-[280px] whitespace-normal break-words ${
                               isMoneyColumn(column.label)
-                                ? "font-mono text-slate-300"
+                                ? "font-mono text-slate-300 text-right"
                                 : column.key === "status"
                                   ? "text-emerald-400 text-xs font-medium"
                                   : "text-slate-400"

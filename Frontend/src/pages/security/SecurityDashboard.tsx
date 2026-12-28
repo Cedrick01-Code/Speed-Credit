@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react"
+import { useEffect, useMemo, useState, type ReactNode } from "react"
 import { useLocation } from "react-router"
 import {
   Activity,
@@ -6,19 +6,22 @@ import {
   Ban,
   CheckCircle2,
   Clock,
+  Download,
   KeyRound,
   LockOpen,
   Monitor,
-  Play,
+  ShieldAlert,
   RefreshCw,
   ScrollText,
   Search,
   ShieldCheck,
   Trash2,
+  Upload,
   UserPlus,
   Users,
+  Smartphone,
 } from "lucide-react"
-import { API_BASE_URL, ApiError, api } from "../../services/api"
+import { API_BASE_URL, ApiError, api, downloadFile, signOutEverywhere } from "../../services/api"
 import { useAction, useApiData } from "../../hooks/useApi"
 import { formatShortDate } from "../../utils/format"
 import { ToastContainer, type ToastType } from "../../components/ui/Toast"
@@ -32,6 +35,9 @@ type Overview = {
   activeSessions: number
   eventsLast24h: number
   pendingPasswordRequests: number
+  failedLogins24h: number
+  lockedAccounts: number
+  criticalAuditEvents24h: number
 }
 
 type SecurityUser = {
@@ -58,6 +64,12 @@ type SessionRow = {
   device: string | null
   browser: string | null
   ipAddress: string | null
+  country: string | null
+  region: string | null
+  city: string | null
+  deviceInfo: string | null
+  os: string | null
+  isPwaInstalled: boolean
   lastActivity: string
   expiresAt: string
   revokedAt: string | null
@@ -93,13 +105,58 @@ type AuditRow = {
   userId: string | null
   actorId: string | null
   action: string
+  actorEmail: string | null
+  actorRole: UserRole | null
+  category: string
+  severity: string
+  outcome: string
   entityType: string | null
   entityId: string | null
   ipAddress: string | null
+  country: string | null
+  region: string | null
+  city: string | null
+  deviceInfo: string | null
+  targetType: string | null
+  targetId: string | null
   metadata: Record<string, unknown> | null
   createdAt: string
   user: { fullName: string | null; email: string | null } | null
 }
+
+type AuditResponse = { rows: AuditRow[]; total: number; page: number; limit: number }
+
+type SecurityPolicy = {
+  id: string
+  maxFailedLoginAttempts: number
+  lockoutDurationMinutes: number
+  sessionTimeoutMinutes: number
+  pwaOfflineTokenMaxHours: number
+  requireMfaForLoanAdmins: true
+  requireMfaForSecurityAdmins: true
+  passwordMinLength: number
+  passwordRequireSpecialChar: boolean
+  passwordExpiryDays: number
+  enforceAdminIpAllowlist: boolean
+  allowedCountries: string[]
+  maxUploadSizeMb: number
+  allowedUploadMimeTypes: string[]
+  auditLogRetentionDays: number
+  updatedAt: string
+  updatedBy: string | null
+}
+
+type IpRule = {
+  id: string
+  ipOrCidr: string
+  type: "ALLOW" | "BLOCK"
+  appliesTo: UserRole[]
+  reason: string
+  expiresAt: string | null
+  createdAt: string
+}
+
+type ProviderStatus = Record<string, { provider: string; configured: boolean }>
 
 type PasswordRequest = {
   id: string
@@ -404,6 +461,9 @@ function OverviewSurface({ push }: { push: ToastPush }) {
           sub="All roles"
           icon={<Users size={16} />}
         />
+        <StatCard label="Failed logins (24h)" value={overview.data?.failedLogins24h ?? "—"} sub="Authentication and code failures" icon={<AlertTriangle size={16} />} accent="red" />
+        <StatCard label="Locked accounts" value={overview.data?.lockedAccounts ?? "—"} sub="Current account lockouts" icon={<Ban size={16} />} accent="amber" />
+        <StatCard label="Critical audit events" value={overview.data?.criticalAuditEvents24h ?? "—"} sub="Last 24 hours" icon={<ScrollText size={16} />} accent="red" />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
@@ -594,7 +654,7 @@ function UserSessions({ userId, push }: { userId: string; push: ToastPush }) {
                       {session.sessionId}
                     </p>
                     <p className="truncate text-slate-500">
-                      {session.ipAddress ?? "no ip"} · active{" "}
+                      {session.ipAddress ?? "no ip"} · {[session.city, session.country].filter(Boolean).join(", ") || "location unavailable"} · active{" "}
                       {timestamp(session.lastActivity)}
                       {session.revokedAt
                         ? ` · revoked ${timestamp(session.revokedAt)} (${session.revokeReason ?? "—"})`
@@ -858,6 +918,20 @@ function UsersSurface({ push }: { push: ToastPush }) {
                                 Sessions
                               </button>
                               <button
+                                onClick={async () => {
+                                  const why = window.prompt("Reason for requiring a password reset?")?.trim()
+                                  if (!why) return
+                                  try {
+                                    const result = await api.post<{ sessionsRevoked: number }>(`/api/v1/security/users/${user.id}/force-password-reset`, { reason: why })
+                                    push(`Password reset required; ${result.sessionsRevoked} session(s) revoked.`, "success")
+                                  } catch (error) { push(error instanceof Error ? error.message : "Could not require a password reset.", "error") }
+                                }}
+                                className={ghostButton}
+                              >
+                                <KeyRound size={12} />
+                                Require reset
+                              </button>
+                              <button
                                 onClick={() => {
                                   setOpen({
                                     id: user.id,
@@ -986,7 +1060,7 @@ function FragmentRow({ children }: { children: ReactNode }) {
 /* -------------------------------------------------------------- loan admins */
 
 function LoanAdminsSurface({ push }: { push: ToastPush }) {
-  const [form, setForm] = useState({ fullName: "", email: "", phone: "" })
+  const [form, setForm] = useState({ fullName: "", email: "", phone: "", password: "", role: "LOAN_ADMIN" as "LOAN_ADMIN" | "SECURITY_ADMIN" })
   const [created, setCreated] = useState<{
     admin: CreatedAdmin["admin"]
     temporaryPassword: string
@@ -997,9 +1071,7 @@ function LoanAdminsSurface({ push }: { push: ToastPush }) {
     value: string
   } | null>(null)
 
-  const admins = useApiData<SecurityUser[]>("/api/v1/security/users", {
-    role: "LOAN_ADMIN",
-  })
+  const admins = useApiData<SecurityUser[]>("/api/v1/security/users", { role: "LOAN_ADMIN,SECURITY_ADMIN" })
   const requests = useApiData<PasswordRequest[]>(
     "/api/v1/security/password-requests",
   )
@@ -1008,15 +1080,18 @@ function LoanAdminsSurface({ push }: { push: ToastPush }) {
     fullName: string
     email: string
     phone?: string
+    password?: string
+    role: "LOAN_ADMIN" | "SECURITY_ADMIN"
   }, CreatedAdmin>(
-    (body) => api.post("/api/v1/security/loan-admins", body),
+    (body) => api.post("/api/v1/security/admins", body),
     (result) => {
       // The temporary password only ever lives in this component's state.
       setCreated({
         admin: result.admin,
         temporaryPassword: result.temporaryPassword,
       })
-      push("Loan admin created. Copy the temporary password now.", "warning")
+      setForm((current) => ({ ...current, password: "" }))
+      push("Admin account created. Copy its initial password now.", "warning")
       void admins.reload()
     },
   )
@@ -1057,7 +1132,13 @@ function LoanAdminsSurface({ push }: { push: ToastPush }) {
       push("Full name and a valid email are required.", "error")
       return
     }
-    void create.execute({ fullName, email, ...(phone ? { phone } : {}) })
+    void create.execute({
+      fullName,
+      email,
+      role: form.role,
+      ...(phone ? { phone } : {}),
+      ...(form.password ? { password: form.password } : {}),
+    })
   }
 
   return (
@@ -1065,7 +1146,7 @@ function LoanAdminsSurface({ push }: { push: ToastPush }) {
       <Header
         eyebrow="Loan admins"
         title="Credential minting & approvals"
-        sub="Only a security admin can create loan-admin accounts. The temporary password is generated by the server and shown exactly once."
+        sub="Create an admin with a password you choose, or leave it blank to generate a strong one-time password. The initial password is shown once."
       />
 
       {created && (
@@ -1074,7 +1155,7 @@ function LoanAdminsSurface({ push }: { push: ToastPush }) {
             <KeyRound size={18} className="mt-0.5 text-amber-300" />
             <div>
               <h3 className="text-sm font-semibold text-amber-200">
-                Temporary password for {created.admin.fullName}
+                Initial password for {created.admin.fullName}
               </h3>
               <p className="mt-1 text-xs text-amber-200/80">
                 {created.admin.email} · MFA is enabled on this account, so it
@@ -1121,10 +1202,17 @@ function LoanAdminsSurface({ push }: { push: ToastPush }) {
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Panel
-          title="Create a loan admin"
-          sub="POST /api/v1/security/loan-admins"
+          title="Create an admin account"
+          sub="POST /api/v1/security/admins"
         >
           <form onSubmit={submitCreate} className="space-y-4">
+            <div>
+              <label className={labelClass}>Admin role</label>
+              <select value={form.role} onChange={(e) => setForm((f) => ({ ...f, role: e.target.value as "LOAN_ADMIN" | "SECURITY_ADMIN" }))} className={inputClass}>
+                <option value="LOAN_ADMIN">Loan admin</option>
+                <option value="SECURITY_ADMIN">Security admin</option>
+              </select>
+            </div>
             <div>
               <label className={labelClass}>Full name</label>
               <input
@@ -1158,6 +1246,18 @@ function LoanAdminsSurface({ push }: { push: ToastPush }) {
                 placeholder="+250788000000"
                 className={inputClass}
               />
+            </div>
+            <div>
+              <label className={labelClass}>Set password (optional)</label>
+              <input
+                type="password"
+                autoComplete="new-password"
+                value={form.password}
+                onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
+                placeholder="Leave blank to generate one"
+                className={inputClass}
+              />
+              <p className="mt-1 text-[11px] text-slate-500">Must follow the current security password policy.</p>
             </div>
             <button
               type="submit"
@@ -1532,14 +1632,15 @@ function SessionsSurface({ push }: { push: ToastPush }) {
                           </td>
                           <td className="px-4 py-3.5 text-xs text-slate-400">
                             <p>
-                              {session.browser ?? session.device ?? "unknown"}
+                              {session.deviceInfo ?? session.browser ?? session.device ?? "unknown"}{session.isPwaInstalled ? " · installed PWA" : ""}
                             </p>
                             <p className="font-mono text-[11px] text-slate-600">
                               {session.sessionId.slice(0, 12)}
                             </p>
                           </td>
                           <td className="px-4 py-3.5 font-mono text-xs text-slate-400">
-                            {session.ipAddress ?? "—"}
+                            <p>{session.ipAddress ?? "—"}</p>
+                            <p className="mt-1 text-[10px] text-slate-500">{[session.city, session.region, session.country].filter(Boolean).join(", ") || "Location unavailable"}</p>
                           </td>
                           <td className="whitespace-nowrap px-4 py-3.5 text-xs text-slate-400">
                             {timestamp(session.lastActivity)}
@@ -1726,131 +1827,55 @@ function EventsSurface() {
   )
 }
 
-/* ------------------------------------------------- audit logs + job triggers */
-
-const JOBS: { name: string; label: string; note: string }[] = [
-  {
-    name: "overdue",
-    label: "Overdue & penalties",
-    note: "Past-due installments become OVERDUE and daily penalties accrue.",
-  },
-  {
-    name: "reminders",
-    label: "Payment reminders",
-    note: "Sends the 5-day-ahead, due-today and overdue notices (once per installment per day).",
-  },
-  {
-    name: "suspension",
-    label: "Dormancy suspension",
-    note: "Suspends accounts that never signed in within 3 days of creation.",
-  },
-  {
-    name: "default",
-    label: "Default escalation",
-    note: "Flags loans 90+ days overdue as DEFAULTED and notifies admins.",
-  },
-]
-
-function JobPanel({ push }: { push: ToastPush }) {
-  const [results, setResults] =
-    useState<Record<string, Record<string, number>>>({})
-  const trigger = useAction<{ name: string }, {
-    job: string
-    result: Record<string, number>
-  }>(
-    ({ name }) => api.post(`/api/v1/security/jobs/${name}`),
-    (result) => {
-      setResults((r) => ({ ...r, [result.job]: result.result }))
-      push(`${result.job} job finished.`, "success")
-    },
-  )
-
-  return (
-    <Panel
-      title="Maintenance jobs"
-      sub="POST /api/v1/security/jobs/:name — overdue, reminders, suspension, default. Counts are the server's own results."
-    >
-      <InlineError message={trigger.error} />
-      <div className="grid gap-3 sm:grid-cols-2">
-        {JOBS.map((job) => {
-          const result = results[job.name]
-          return (
-            <div
-              key={job.name}
-              className="rounded-xl border border-[#1e2d45] bg-[#0d1626] p-4"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-sm font-medium text-slate-100">
-                    {job.label}
-                  </p>
-                  <p className="mt-1 text-[11px] text-slate-500">{job.note}</p>
-                </div>
-                <button
-                  onClick={() => void trigger.execute({ name: job.name })}
-                  disabled={trigger.pending}
-                  className={ghostButton}
-                >
-                  {trigger.pending ? (
-                    <RefreshCw size={12} className="animate-spin" />
-                  ) : (
-                    <Play size={12} />
-                  )}
-                  Run
-                </button>
-              </div>
-              {result ? (
-                <dl className="mt-3 flex flex-wrap gap-2">
-                  {Object.entries(result).map(([key, value]) => (
-                    <div
-                      key={key}
-                      className="rounded-lg border border-[#1e2d45] bg-[#111827] px-3 py-1.5 text-center"
-                    >
-                      <dt className="text-[10px] uppercase tracking-wider text-slate-500">
-                        {key}
-                      </dt>
-                      <dd className="font-mono text-sm text-slate-100">
-                        {value}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-              ) : (
-                <p className="mt-3 text-[11px] text-slate-600">
-                  Not run in this visit.
-                </p>
-              )}
-            </div>
-          )
-        })}
-      </div>
-    </Panel>
-  )
-}
+/* ------------------------------------------------------------ audit logs */
 
 function AlertsSurface({ push }: { push: ToastPush }) {
-  const [action, setAction] = useState("")
-  const logs = useApiData<AuditRow[]>(
+  const [filters, setFilters] = useState({ action: "", ipAddress: "", country: "", city: "", severity: "", from: "", to: "" })
+  const query = Object.fromEntries(Object.entries(filters).filter(([, value]) => value))
+  const logs = useApiData<AuditResponse>(
     "/api/v1/security/audit-logs",
-    action ? { action } : undefined,
-    [action],
+    query,
+  )
+  const ipRules = useApiData<IpRule[]>("/api/v1/security/ip-rules")
+  const blockIp = useAction<{ ipAddress: string; action: string }, IpRule>(
+    ({ ipAddress, action }) => api.post<IpRule>("/api/v1/security/ip-rules", {
+      ipOrCidr: ipAddress,
+      type: "BLOCK",
+      appliesTo: [],
+      reason: `Blocked from audit log after ${action}`.slice(0, 300),
+    }),
+    ({ ipOrCidr }) => {
+      push(`Blocked ${ipOrCidr} for all roles.`, "success")
+      void ipRules.reload()
+    },
   )
 
   return (
     <div className="space-y-6">
       <Header
         eyebrow="Audit trail"
-        title="Recorded actions & scheduled work"
-        sub="Immutable audit rows plus the maintenance jobs the server runs on a schedule."
+        title="Security audit trail"
+        sub="Append-only records of authentication, security, and sensitive API actions."
       />
 
       <div className="flex flex-wrap items-center gap-2">
-        <input
-          value={action}
-          onChange={(e) => setAction(e.target.value.toUpperCase())}
-          placeholder="Filter by action, e.g. LOGIN"
-          className={`${inputClass} max-w-xs`}
-        />
+        {(["action", "ipAddress", "country", "city"] as const).map((key) => (
+          <input
+            key={key}
+            value={filters[key]}
+            onChange={(e) => setFilters((old) => ({ ...old, [key]: e.target.value }))}
+            placeholder={key === "action" ? "Action" : key === "ipAddress" ? "IP address" : key === "country" ? "Country code" : "City"}
+            className={`${inputClass} max-w-[170px]`}
+          />
+        ))}
+        <select value={filters.severity} onChange={(e) => setFilters((old) => ({ ...old, severity: e.target.value }))} className={`${inputClass} max-w-[150px]`}>
+          <option value="">Any severity</option><option>INFO</option><option>WARNING</option><option>CRITICAL</option>
+        </select>
+        <input type="date" value={filters.from} onChange={(e) => setFilters((old) => ({ ...old, from: e.target.value }))} className={`${inputClass} max-w-[160px]`} aria-label="From date" />
+        <input type="date" value={filters.to} onChange={(e) => setFilters((old) => ({ ...old, to: e.target.value }))} className={`${inputClass} max-w-[160px]`} aria-label="To date" />
+        <button onClick={() => void downloadFile("/api/v1/security/audit-logs/export", "security-audit-logs.csv", { query: { ...filters, format: "csv" } })} className={ghostButton}>
+          Export CSV
+        </button>
         <button
           onClick={() => void logs.reload()}
           className={`${ghostButton} ml-auto`}
@@ -1866,26 +1891,15 @@ function AlertsSurface({ push }: { push: ToastPush }) {
           loading={logs.loading}
           error={logs.error}
           reload={() => void logs.reload()}
-          emptyText={
-            action
-              ? `No audit rows for action “${action}”.`
-              : "The audit log is empty."
-          }
+          emptyText="No audit rows match these filters."
           emptyIcon={ScrollText}
         >
           {(all) =>
-            all.length === 0 ? (
-              <Empty
-                icon={ScrollText}
-                text={
-                  action
-                    ? `No audit rows for action “${action}”.`
-                    : "The audit log is empty."
-                }
-              />
+            all.rows.length === 0 ? (
+              <Empty icon={ScrollText} text="No audit rows match these filters." />
             ) : (
               <ul className="divide-y divide-[#1e2d45]">
-                {all.map((row) => (
+                {all.rows.map((row) => (
                   <li
                     key={row.id}
                     className="flex flex-wrap items-start justify-between gap-3 py-3"
@@ -1895,13 +1909,16 @@ function AlertsSurface({ push }: { push: ToastPush }) {
                         {row.action}
                       </p>
                       <p className="text-xs text-slate-500">
-                        {row.user?.email ??
+                        {row.actorEmail ?? row.user?.email ??
                           row.user?.fullName ??
                           row.actorId ??
                           "system"}{" "}
-                        · {row.entityType ?? "—"}
-                        {row.entityId ? `#${row.entityId.slice(-8)}` : ""} ·{" "}
+                        · {row.actorRole ?? "—"} · {row.category} · {row.outcome} · {row.targetType ?? row.entityType ?? "—"}
+                        {(row.targetId ?? row.entityId) ? `#${(row.targetId ?? row.entityId)!.slice(-8)}` : ""} ·{" "}
                         {timestamp(row.createdAt)}
+                      </p>
+                      <p className="mt-1 break-all text-[11px] text-slate-400">
+                        {[row.city, row.region, row.country].filter(Boolean).join(", ") || "Location unavailable"} · IP {row.ipAddress ?? "unavailable"} · {row.deviceInfo ?? "device unknown"}
                       </p>
                       {row.metadata && (
                         <p className="mt-1 max-w-2xl truncate font-mono text-[11px] text-slate-600">
@@ -1909,9 +1926,24 @@ function AlertsSurface({ push }: { push: ToastPush }) {
                         </p>
                       )}
                     </div>
-                    <Pill className="border-[#1e2d45] bg-[#0d1626] text-slate-400">
-                      {row.ipAddress ?? "no ip"}
-                    </Pill>
+                    <div className="flex flex-shrink-0 items-center gap-2">
+                      <SeverityPill severity={row.severity} />
+                      {row.ipAddress && ipRules.data?.some((rule) => rule.type === "BLOCK" && rule.ipOrCidr === row.ipAddress) ? (
+                        <Pill className="border-red-500/30 bg-red-500/10 text-red-300">IP blocked</Pill>
+                      ) : row.ipAddress ? (
+                        <button
+                          onClick={() => {
+                            const confirmed = window.confirm(`Block ${row.ipAddress} for every account role? This can block your own access if you are on that IP.`)
+                            if (confirmed) void blockIp.execute({ ipAddress: row.ipAddress!, action: row.action })
+                          }}
+                          disabled={blockIp.pending || ipRules.loading}
+                          className={dangerButton}
+                          title={`Block ${row.ipAddress} for all roles`}
+                        >
+                          <Ban size={12} /> Block IP
+                        </button>
+                      ) : null}
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -1920,14 +1952,299 @@ function AlertsSurface({ push }: { push: ToastPush }) {
         </AsyncBlock>
       </Panel>
 
-      <JobPanel push={push} />
+      <InlineError message={blockIp.error ?? ipRules.error} />
+
     </div>
   )
 }
 
+function SecurityControlsSurface({ push }: { push: ToastPush }) {
+  const policy = useApiData<SecurityPolicy>("/api/v1/security/policy")
+  const rules = useApiData<IpRule[]>("/api/v1/security/ip-rules")
+  const providerStatus = useApiData<ProviderStatus>("/api/v1/security/providers/status")
+  const [ruleDraft, setRuleDraft] = useState({ ipOrCidr: "", type: "BLOCK" as "ALLOW" | "BLOCK", appliesTo: [] as UserRole[], reason: "", expiresAt: "" })
+
+  const savePolicy = useAction<SecurityPolicy, SecurityPolicy>(
+    (body) => api.put<SecurityPolicy>("/api/v1/security/policy", body),
+    () => {
+      push("Security policy saved.", "success")
+      void policy.reload()
+    },
+  )
+  const addRule = useAction<Omit<IpRule, "id" | "createdAt">, IpRule>(
+    (body) => api.post<IpRule>("/api/v1/security/ip-rules", body),
+    () => {
+      push("IP rule added.", "success")
+      setRuleDraft({ ipOrCidr: "", type: "BLOCK", appliesTo: [], reason: "", expiresAt: "" })
+      void rules.reload()
+    },
+  )
+  const deleteRule = useAction<string, { deleted: boolean }>(
+    (id) => api.del(`/api/v1/security/ip-rules/${id}`),
+    () => {
+      push("IP rule removed.", "success")
+      void rules.reload()
+    },
+  )
+
+  const numericFields: Array<[keyof SecurityPolicy, string, number, number]> = [
+    ["maxFailedLoginAttempts", "Failed logins before lockout", 3, 20],
+    ["lockoutDurationMinutes", "Lockout duration (minutes)", 1, 1440],
+    ["sessionTimeoutMinutes", "Idle session timeout (minutes)", 1, 1440],
+    ["pwaOfflineTokenMaxHours", "Offline token maximum (hours)", 1, 168],
+    ["passwordMinLength", "Minimum password length", 8, 128],
+    ["passwordExpiryDays", "Password expiry (days; 0 disables)", 0, 365],
+    ["maxUploadSizeMb", "Maximum upload size (MB)", 1, 20],
+    ["auditLogRetentionDays", "Audit retention (days)", 30, 3650],
+  ]
+
+  return (
+    <div className="space-y-6">
+      <Header eyebrow="Security controls" title="Policies & IP access" sub="These controls are enforced by the API. Admin MFA remains mandatory." />
+
+      <Panel title="Global security policy" sub="Changes apply to new requests after the short server cache expires.">
+        {policy.error ? <ErrorState message={readableError(policy.error)} onRetry={() => void policy.reload()} /> : !policy.data ? (
+          <p className="text-sm text-slate-500">Loading policy…</p>
+        ) : (
+          <form className="space-y-5" onSubmit={(event) => { event.preventDefault(); void savePolicy.execute(policy.data!) }}>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {numericFields.map(([key, label, min, max]) => (
+                <label key={key} className={labelClass}>
+                  {label}
+                  <input type="number" min={min} max={max} value={Number(policy.data?.[key])}
+                    onChange={(event) => policy.data && policy.setData({ ...policy.data, [key]: Number(event.target.value) })}
+                    className={`${inputClass} mt-1 normal-case tracking-normal`} />
+                </label>
+              ))}
+              <label className={labelClass}>
+                Allowed admin countries (ISO codes; blank allows all)
+                <input value={policy.data.allowedCountries.join(", ")} onChange={(event) => policy.setData({ ...policy.data!, allowedCountries: event.target.value.split(",").map((x) => x.trim().toUpperCase()).filter(Boolean) })} className={`${inputClass} mt-1 normal-case tracking-normal`} placeholder="RW, KE" />
+              </label>
+            </div>
+            <div className="flex flex-wrap gap-5">
+              <label className="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" checked={policy.data.passwordRequireSpecialChar} onChange={(event) => policy.setData({ ...policy.data!, passwordRequireSpecialChar: event.target.checked })} />Require a special character</label>
+              <label className="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" checked={policy.data.enforceAdminIpAllowlist} onChange={(event) => policy.setData({ ...policy.data!, enforceAdminIpAllowlist: event.target.checked })} />Enforce admin IP allowlist</label>
+              <span className="text-xs text-emerald-300">Loan Admin MFA: mandatory · Security Admin MFA: mandatory</span>
+            </div>
+            <p className="text-[11px] text-slate-500">Uploads accept PDF, JPEG and PNG. MaxMind country, city and coordinates are stored when available; ISP/ASN requires a licensed ISP database.</p>
+            <InlineError message={savePolicy.error} />
+            <button disabled={savePolicy.pending} className={safeButton}>{savePolicy.pending ? "Saving…" : "Save policy"}</button>
+          </form>
+        )}
+      </Panel>
+
+      <Panel title="IP allowlist & blocklist" sub="Use an address or CIDR range. Empty role selection applies to every role.">
+        <form className="grid gap-3 md:grid-cols-2" onSubmit={(event) => {
+          event.preventDefault()
+          void addRule.execute({ ...ruleDraft, expiresAt: ruleDraft.expiresAt ? new Date(ruleDraft.expiresAt).toISOString() : null })
+        }}>
+          <input required value={ruleDraft.ipOrCidr} onChange={(event) => setRuleDraft({ ...ruleDraft, ipOrCidr: event.target.value })} className={inputClass} placeholder="IP address or CIDR, e.g. 192.0.2.0/24" />
+          <select value={ruleDraft.type} onChange={(event) => setRuleDraft({ ...ruleDraft, type: event.target.value as "ALLOW" | "BLOCK" })} className={inputClass}><option value="BLOCK">Block</option><option value="ALLOW">Allow</option></select>
+          <input required minLength={3} value={ruleDraft.reason} onChange={(event) => setRuleDraft({ ...ruleDraft, reason: event.target.value })} className={inputClass} placeholder="Reason" />
+          <input type="datetime-local" value={ruleDraft.expiresAt} onChange={(event) => setRuleDraft({ ...ruleDraft, expiresAt: event.target.value })} className={inputClass} aria-label="Optional expiration" />
+          <div className="flex flex-wrap gap-4 text-xs text-slate-300 md:col-span-2">
+            {(["CLIENT", "LOAN_ADMIN", "SECURITY_ADMIN"] as UserRole[]).map((role) => <label key={role} className="flex items-center gap-2"><input type="checkbox" checked={ruleDraft.appliesTo.includes(role)} onChange={(event) => setRuleDraft({ ...ruleDraft, appliesTo: event.target.checked ? [...ruleDraft.appliesTo, role] : ruleDraft.appliesTo.filter((item) => item !== role) })} />{role.replace("_", " ")}</label>)}
+            <button disabled={addRule.pending} className={safeButton}>{addRule.pending ? "Adding…" : "Add rule"}</button>
+          </div>
+        </form>
+        <InlineError message={addRule.error ?? deleteRule.error} />
+        <div className="mt-5 divide-y divide-[#1e2d45]">
+          {(rules.data ?? []).map((rule) => <div key={rule.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-xs">
+            <div><p className="font-mono text-slate-200">{rule.type} · {rule.ipOrCidr}</p><p className="mt-1 text-slate-500">{rule.reason} · {rule.appliesTo.length ? rule.appliesTo.join(", ") : "all roles"}{rule.expiresAt ? ` · until ${timestamp(rule.expiresAt)}` : ""}</p></div>
+            <button onClick={() => void deleteRule.execute(rule.id)} disabled={deleteRule.pending} className={dangerButton}>Remove</button>
+          </div>)}
+          {rules.data?.length === 0 && <p className="py-4 text-xs text-slate-500">No IP rules configured.</p>}
+        </div>
+      </Panel>
+
+      <Panel title="Provider status" sub="Raw API keys are never returned by the security API. Rotate secrets through the server environment or deployment secret manager.">
+        <AsyncBlock data={providerStatus.data} loading={providerStatus.loading} error={providerStatus.error} reload={() => void providerStatus.reload()} emptyText="No provider status available.">
+          {(providers) => <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{Object.entries(providers).map(([name, status]) => <div key={name} className="rounded-xl border border-[#1e2d45] bg-[#0d1626] p-3"><p className="text-xs uppercase text-slate-500">{name}</p><p className="mt-1 text-sm text-slate-200">{status.provider}</p><p className={`mt-1 text-xs ${status.configured ? "text-emerald-400" : "text-amber-400"}`}>{status.configured ? "Configured" : "Not configured"}</p></div>)}</div>}
+        </AsyncBlock>
+      </Panel>
+    </div>
+  )
+}
+
+/* --------------------------------------------------------- database backups */
+
+type RestoreResult = {
+  importedCounts: Record<string, number>
+  sessionsRevoked: number
+  codesDiscarded: number
+  reauthenticate: boolean
+}
+
+function BackupSurface({ push }: { push: ToastPush }) {
+  const [backupFile, setBackupFile] = useState<File | null>(null)
+  const [confirmation, setConfirmation] = useState("")
+
+  const exportBackup = useAction<undefined, void>(
+    async () => downloadFile("/api/v1/security/backups/export", "speed-credit-backup.json"),
+    () => push("Database backup downloaded. Store the file securely.", "success"),
+  )
+
+  const restore = useAction<{ file: File; confirmation: string }, RestoreResult>(
+    async ({ file, confirmation: phrase }) => {
+      const form = new FormData()
+      form.append("backup", file)
+      form.append("confirmation", phrase)
+      return api.form<RestoreResult>("/api/v1/security/backups/import", form)
+    },
+    (result) => {
+      const restored = Object.values(result.importedCounts).reduce((sum, count) => sum + count, 0)
+      push(`Restore complete: ${restored} records restored. Signing out all sessions.`, "warning")
+      window.setTimeout(() => {
+        signOutEverywhere()
+        window.location.assign("/login")
+      }, 1200)
+    },
+  )
+
+  const chooseBackup = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0] ?? null
+    setBackupFile(null)
+    if (!file) return
+    if (!file.name.toLowerCase().endsWith(".json")) {
+      push("Choose a Speed Credit JSON backup file.", "error")
+      event.target.value = ""
+      return
+    }
+    if (file.size > 50 * 1024 * 1024) {
+      push("Backup files must be 50 MB or smaller.", "error")
+      event.target.value = ""
+      return
+    }
+    setBackupFile(file)
+  }
+
+  const submitRestore = (event: React.FormEvent) => {
+    event.preventDefault()
+    if (!backupFile) return push("Select a backup file first.", "error")
+    if (confirmation !== "REPLACE ALL DATA") return push("Type REPLACE ALL DATA exactly to continue.", "error")
+    void restore.execute({ file: backupFile, confirmation })
+  }
+
+  return (
+    <div className="space-y-6">
+      <Header
+        eyebrow="Security operations"
+        title="Database backup & restore"
+        sub="Export a protected database snapshot or restore one. Only security admins can access these actions."
+      />
+
+      <Panel title="Export backup" sub="GET /api/v1/security/backups/export">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="max-w-2xl text-sm leading-relaxed text-slate-300">
+            Download all application database records as a versioned JSON snapshot. Database backups include password hashes and private client and loan data, so store the downloaded file securely.
+          </p>
+          <button onClick={() => void exportBackup.execute(undefined)} disabled={exportBackup.pending} className={safeButton}>
+            <Download size={14} />
+            {exportBackup.pending ? "Preparing…" : "Download backup"}
+          </button>
+        </div>
+        <InlineError message={exportBackup.error} />
+      </Panel>
+
+      <Panel title="Restore backup" sub="POST /api/v1/security/backups/import">
+        <div className="mb-5 flex items-start gap-3 rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-100">
+          <ShieldAlert size={18} className="mt-0.5 shrink-0 text-red-300" />
+          <div>
+            <p className="font-semibold">Restore replaces the current application database.</p>
+            <p className="mt-1 leading-relaxed text-red-100/80">
+              Choose a Speed Credit backup from the same schema version. Restored sessions will be revoked and one-time verification codes discarded. Evidence file contents and server environment secrets are not included in the database backup.
+            </p>
+          </div>
+        </div>
+
+        <form onSubmit={submitRestore} className="space-y-4">
+          <label className="block text-xs font-medium uppercase tracking-wider text-slate-300">
+            Backup file
+            <input type="file" accept=".json,application/json" onChange={chooseBackup} className={`${inputClass} mt-1.5 file:mr-3 file:rounded-md file:border-0 file:bg-emerald-500/15 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-emerald-200`} />
+          </label>
+          {backupFile && <p className="text-xs text-slate-400">Selected: {backupFile.name} · {(backupFile.size / (1024 * 1024)).toFixed(2)} MB</p>}
+          <label className="block max-w-md text-xs font-medium uppercase tracking-wider text-slate-300">
+            Type <span className="font-mono text-red-200">REPLACE ALL DATA</span> to confirm
+            <input value={confirmation} onChange={(event) => setConfirmation(event.target.value)} className={`${inputClass} mt-1.5 font-mono normal-case tracking-normal`} placeholder="REPLACE ALL DATA" autoComplete="off" />
+          </label>
+          <button type="submit" disabled={!backupFile || confirmation !== "REPLACE ALL DATA" || restore.pending} className={dangerButton}>
+            <Upload size={13} />
+            {restore.pending ? "Validating and restoring…" : "Restore database"}
+          </button>
+          <InlineError message={restore.error} />
+        </form>
+      </Panel>
+    </div>
+  )
+}
+
+function WhatsAppLinkSurface() {
+  const providers = useApiData<ProviderStatus>("/api/v1/security/providers/status")
+  const [session, setSession] = useState<{ state: string; connected: boolean; phoneNumber: string | null; qrRequired: boolean; lastError: string | null } | null>(null)
+  const [qr, setQr] = useState<{ qrDataUrl: string; version: number } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const whatsapp = providers.data?.whatsapp
+  const refresh = async () => {
+    try {
+      const next = await api.get<typeof session>("/api/v1/security/whatsapp/session")
+      setSession(next)
+      if (next?.state === "DISCONNECTED" || next?.state === "AUTH_FAILURE") setQr(null)
+      else if (next?.state === "QR_REQUIRED") {
+        try {
+          const latest = await api.get<{ qrDataUrl: string; version: number }>("/api/v1/security/whatsapp/session/qr")
+          if (latest.version !== qr?.version) setQr(latest)
+        } catch { /* QR generation may still be in progress; poll again. */ }
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "WhatsApp service is unavailable.")
+    }
+  }
+  useEffect(() => {
+    void refresh()
+    const timer = window.setInterval(() => void refresh(), 2500)
+    return () => window.clearInterval(timer)
+  }, [])
+  const connect = async () => {
+    setBusy(true); setError(null)
+    try { await api.post("/api/v1/security/whatsapp/session/start"); await refresh() }
+    catch (cause) { setError(cause instanceof Error ? cause.message : "Could not start WhatsApp linking.") }
+    finally { setBusy(false) }
+  }
+  const disconnect = async () => {
+    setBusy(true); setError(null)
+    try { await api.post("/api/v1/security/whatsapp/session/disconnect"); setQr(null); await refresh() }
+    catch (cause) { setError(cause instanceof Error ? cause.message : "Could not disconnect WhatsApp.") }
+    finally { setBusy(false) }
+  }
+  return <div className="space-y-6">
+    <Header eyebrow="Messaging connection" title="WhatsApp link" sub="Link the dedicated WhatsApp account used for loan admin replies and notifications." />
+    <Panel title="Linked session" sub="Scan the QR code using the dedicated WhatsApp account. Session files stay on the WhatsApp service host.">
+      <AsyncBlock data={providers.data} loading={providers.loading} error={providers.error} reload={() => void providers.reload()} emptyText="Provider status is not available.">
+        {(data) => <div className="flex flex-wrap items-center gap-3"><span className={`rounded-full px-3 py-1.5 text-xs font-medium ${data.whatsapp.configured ? "bg-emerald-500/15 text-emerald-300" : "bg-amber-500/15 text-amber-300"}`}>{data.whatsapp.configured ? "Configured" : "Configuration needed"}</span><span className="text-sm text-slate-400">Provider: {data.whatsapp.provider}</span></div>}
+      </AsyncBlock>
+      <div className="mt-5 flex flex-wrap items-center gap-3">
+        <span className={`rounded-full px-3 py-1.5 text-xs font-medium ${session?.connected ? "bg-emerald-500/15 text-emerald-300" : "bg-slate-500/15 text-slate-300"}`}>{session?.connected ? "Connected" : session?.state ?? "Checking service…"}</span>
+        {session?.phoneNumber && <span className="text-sm text-slate-400">+{session.phoneNumber}</span>}
+        {session?.connected ? <button type="button" onClick={() => void disconnect()} disabled={busy} className="rounded-lg border border-red-500/30 px-3 py-2 text-sm text-red-300 disabled:opacity-50">{busy ? "Working…" : "Unlink account"}</button> : <button type="button" onClick={() => void connect()} disabled={busy} className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-3 py-2 text-sm font-medium text-white disabled:opacity-50"><Smartphone size={15} />{busy ? "Starting…" : session?.qrRequired ? "Refresh pairing" : "Show pairing QR"}</button>}
+      </div>
+      {(session?.qrRequired || (qr && (session?.connected || session?.state === "AUTHENTICATED"))) && <div className="mt-5 flex flex-wrap items-center gap-5 rounded-xl border border-[#26354a] bg-[#0d1626] p-4">
+        <div className="relative h-64 w-64 overflow-hidden rounded-lg bg-white p-2">
+          {qr ? <img src={qr.qrDataUrl} alt="WhatsApp device linking QR code" className={`h-full w-full transition-[filter] duration-500 ${session?.connected || session?.state === "AUTHENTICATED" ? "blur-md" : "blur-0"}`} /> : <div className="grid h-full w-full place-items-center text-center text-sm text-slate-700">Waiting for WhatsApp to provide a QR code…</div>}
+          {(session?.connected || session?.state === "AUTHENTICATED") && <div className="absolute inset-0 grid place-items-center bg-slate-950/55 p-5 text-center text-sm font-semibold text-white backdrop-blur-sm">Device linked. QR hidden.</div>}
+        </div>
+        {session?.qrRequired ? <ol className="max-w-sm list-decimal space-y-2 pl-5 text-sm text-slate-300"><li>Open WhatsApp on the phone for this account.</li><li>Open Linked devices, then Link a device.</li><li>Scan the current code. It refreshes automatically if WhatsApp rotates it.</li></ol> : <p className="text-sm text-emerald-300">WhatsApp accepted the linked device session.</p>}
+      </div>}
+      {error && <p role="alert" className="mt-4 text-sm text-red-300">{error}</p>}
+      {session?.lastError && <p role="status" className="mt-4 text-sm text-amber-300">{session.lastError}</p>}
+      <p className="mt-5 text-xs leading-relaxed text-slate-500">This uses an unofficial WhatsApp Web connection. Use a dedicated account. A successful send means WhatsApp accepted the message; delivery and read updates appear when WhatsApp reports them.</p>
+    </Panel>
+  </div>
+}
+
 /* ---------------------------------------------------------------------- root */
 
-type Surface = "overview" | "users" | "loan-admins" | "sessions" | "events" | "alerts"
+type Surface = "overview" | "users" | "loan-admins" | "sessions" | "events" | "alerts" | "controls" | "backups" | "whatsapp"
 
 /** One component serves every /Maverickbugs/* sub-path the router mounts. */
 function surfaceOf(pathname: string): Surface {
@@ -1943,6 +2260,12 @@ function surfaceOf(pathname: string): Surface {
       return "events"
     case "security-alerts":
       return "alerts"
+    case "controls":
+      return "controls"
+    case "backups":
+      return "backups"
+    case "whatsapp":
+      return "whatsapp"
     default:
       return "overview"
   }
@@ -1977,6 +2300,9 @@ export default function SecurityDashboard() {
       {surface === "sessions" && <SessionsSurface push={push} />}
       {surface === "events" && <EventsSurface />}
       {surface === "alerts" && <AlertsSurface push={push} />}
+      {surface === "controls" && <SecurityControlsSurface push={push} />}
+      {surface === "backups" && <BackupSurface push={push} />}
+      {surface === "whatsapp" && <WhatsAppLinkSurface />}
       <ToastContainer toasts={toasts} removeToast={removeToast} />
     </div>
   )

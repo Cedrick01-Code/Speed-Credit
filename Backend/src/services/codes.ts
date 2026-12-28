@@ -5,7 +5,7 @@ import { config } from '../config.js'
 import { send, type Channel } from './messaging.js'
 import { ApiError } from '../http.js'
 
-export type CodePurpose = 'SIGNUP_VERIFICATION' | 'PASSWORD_RECOVERY' | 'ADMIN_MFA' | 'LOGIN_MFA'
+export type CodePurpose = 'SIGNUP_VERIFICATION' | 'PASSWORD_RECOVERY' | 'ADMIN_MFA' | 'LOGIN_MFA' | 'CONTACT_CHANGE'
 
 function sixDigits(): string {
   return String(crypto.randomInt(0, 1_000_000)).padStart(6, '0')

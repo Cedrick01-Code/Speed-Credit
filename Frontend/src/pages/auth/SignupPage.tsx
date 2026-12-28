@@ -7,7 +7,6 @@ import {
   AlertCircle,
   CheckCircle,
   ArrowLeft,
-  ShieldQuestion,
 } from "lucide-react"
 import { API_BASE_URL, ApiError, publicApi } from "../../services/api"
 import type { ApiUser } from "../../types"
@@ -19,20 +18,13 @@ const labelClass =
 const primaryClass =
   "w-full bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-white py-2.5 rounded-xl text-sm font-medium transition-all mt-2 flex items-center justify-center gap-2"
 
-type Verification = {
-  target: string
-  channel: string
-  delivered: boolean
-  expiresAt: string
-}
-
 type RegisterResponse = {
   user: ApiUser
-  verification: Verification
+  verificationRequired: false
 }
 
-/** Step 1 is the form, step 2 is the code the server just delivered. */
-type Step = "form" | "code" | "done"
+/** Client signup codes are paused, so signup moves directly to completion. */
+type Step = "form" | "done"
 
 function describeError(error: unknown, fallback: string): string {
   if (error instanceof ApiError) return error.message
@@ -41,14 +33,6 @@ function describeError(error: unknown, fallback: string): string {
     return `Cannot reach the Speed Credit API at ${API_BASE_URL}. Check that the backend is running.`
   }
   return message || fallback
-}
-
-function channelLabel(channel: string): string {
-  return channel === "WHATSAPP"
-    ? "WhatsApp"
-    : channel === "SMS"
-      ? "SMS"
-      : "email"
 }
 
 export default function SignupPage() {
@@ -64,8 +48,6 @@ export default function SignupPage() {
   const [showPw, setShowPw] = useState(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [verification, setVerification] = useState<Verification | null>(null)
-  const [code, setCode] = useState("")
 
   const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm((f) => ({
@@ -99,7 +81,7 @@ export default function SignupPage() {
 
     setPending(true)
     try {
-      const result = await publicApi.post<RegisterResponse>(
+      await publicApi.post<RegisterResponse>(
         "/api/v1/auth/register",
         {
           fullName: form.fullName.trim(),
@@ -108,36 +90,9 @@ export default function SignupPage() {
           ...(phone ? { phone } : {}),
         },
       )
-      setVerification(result.verification)
-      setCode("")
-      setStep("code")
-    } catch (cause) {
-      setError(describeError(cause, "Could not create your account."))
-    } finally {
-      setPending(false)
-    }
-  }
-
-  const submitCode = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setError(null)
-    if (!verification) {
-      setStep("form")
-      return
-    }
-    if (!/^\d{4,10}$/.test(code)) {
-      setError("Enter the code exactly as it was delivered.")
-      return
-    }
-    setPending(true)
-    try {
-      await publicApi.post("/api/v1/auth/verify", {
-        target: verification.target,
-        code,
-      })
       setStep("done")
     } catch (cause) {
-      setError(describeError(cause, "Could not verify this code."))
+      setError(describeError(cause, "Could not create your account."))
     } finally {
       setPending(false)
     }
@@ -163,16 +118,12 @@ export default function SignupPage() {
             <h1 className="font-display text-3xl text-slate-100 mb-1">
               {step === "form"
                 ? "Create Account"
-                : step === "code"
-                  ? "Confirm it is you"
-                  : "Account verified"}
+                : "Account created"}
             </h1>
             <p className="text-sm text-slate-500">
               {step === "form"
                 ? "Join SpeedCredit to manage your loans"
-                : step === "code"
-                  ? "Enter the verification code we just sent"
-                  : "Your account is active and ready to use"}
+                : "Your account is active and ready to use"}
             </p>
           </div>
 
@@ -226,8 +177,7 @@ export default function SignupPage() {
                 ))}
 
                 <p className="text-[11px] text-slate-600 -mt-1">
-                  At least one of email or phone is required — it is both your
-                  sign-in contact and where your verification code goes.
+                  At least one of email or phone is required for sign-in.
                 </p>
 
                 <div>
@@ -307,93 +257,13 @@ export default function SignupPage() {
               </form>
             )}
 
-            {step === "code" && verification && (
-              <form onSubmit={submitCode} className="space-y-4">
-                <div className="flex items-start gap-2.5 px-4 py-3 bg-blue-500/10 border border-blue-500/30 rounded-xl text-sm text-blue-300">
-                  <ShieldQuestion size={15} className="mt-0.5 flex-shrink-0" />
-                  <div className="space-y-1">
-                    <p>
-                      A 6-digit code was sent by{" "}
-                      <strong className="font-semibold text-blue-200">
-                        {channelLabel(verification.channel)}
-                      </strong>{" "}
-                      to{" "}
-                      <span className="font-mono">{verification.target}</span>.
-                    </p>
-                    <p className="text-xs text-blue-400/80">
-                      It expires at{" "}
-                      {new Date(verification.expiresAt).toLocaleTimeString(
-                        "en-RW",
-                        {
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        },
-                      )}
-                      .
-                    </p>
-                    {!verification.delivered && (
-                      <p className="text-xs text-amber-300">
-                        The messaging provider did not confirm delivery, so the
-                        code may only appear in the server log for this
-                        environment.
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                <div>
-                  <label className={labelClass}>Verification code</label>
-                  <input
-                    value={code}
-                    onChange={(e) =>
-                      setCode(e.target.value.replace(/\D/g, "").slice(0, 6))
-                    }
-                    placeholder="000000"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    autoFocus
-                    maxLength={6}
-                    className={`${inputClass} font-mono text-center tracking-[0.4em]`}
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={pending || code.length < 4}
-                  className={primaryClass}
-                >
-                  {pending ? (
-                    <>
-                      <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                      Verifying…
-                    </>
-                  ) : (
-                    "Verify account"
-                  )}
-                </button>
-
-                <p className="text-[11px] text-slate-600 leading-relaxed">
-                  Until the code is confirmed your account stays PENDING: you
-                  cannot sign in or apply for a loan. You can finish this later
-                  on the{" "}
-                  <Link
-                    to="/verify"
-                    className="text-emerald-400 hover:text-emerald-300"
-                  >
-                    verification page
-                  </Link>
-                  .
-                </p>
-              </form>
-            )}
-
             {step === "done" && (
               <div className="text-center">
                 <div className="w-16 h-16 rounded-full bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center mx-auto mb-5">
                   <CheckCircle size={28} className="text-emerald-400" />
                 </div>
                 <p className="text-sm text-slate-300 mb-1.5">
-                  Your account is verified.
+                  Your account is ready.
                 </p>
                 <p className="text-xs text-slate-500 mb-5">
                   Sign in to complete your profile and apply for a loan.

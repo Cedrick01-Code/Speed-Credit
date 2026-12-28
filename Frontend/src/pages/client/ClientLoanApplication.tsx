@@ -288,12 +288,10 @@ export default function ClientLoanApplication() {
               Requested amount (RWF)
             </label>
             <input
-              type="number"
-              min="1"
-              step="1"
+              type="text"
               inputMode="numeric"
-              value={form.amount}
-              onChange={setField("amount")}
+              value={form.amount ? Number(form.amount).toLocaleString("en-RW") : ""}
+              onChange={(event) => setForm((previous) => ({ ...previous, amount: event.target.value.replace(/\D/g, "") }))}
               className="w-full rounded-xl border border-[#1e2d45] bg-[#0d1626] px-4 py-2.5 text-sm text-slate-200 outline-none focus:border-emerald-500/50"
             />
           </div>

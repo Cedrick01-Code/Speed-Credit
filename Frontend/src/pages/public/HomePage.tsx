@@ -1,137 +1,78 @@
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Link } from "react-router"
 import {
-  Wallet,
-  Menu,
-  X,
-  ChevronRight,
-  Shield,
-  Eye,
-  Clock,
-  Users,
+  AlertCircle,
+  ArrowRight,
   BarChart3,
-  Phone,
+  CheckCircle,
+  Clock,
   Mail,
   MapPin,
-  CheckCircle,
-  ArrowRight,
-  Lock,
+  Menu,
+  Phone,
   TrendingUp,
-  AlertCircle,
+  Users,
+  Wallet,
+  X,
 } from "lucide-react"
+import SupportChat from "../../components/SupportChat"
 import { API_BASE_URL, ApiError, publicApi } from "../../services/api"
-
-const steps = [
-  {
-    n: "01",
-    title: "Create an Account",
-    desc: "Register with your personal details and national ID to begin.",
-  },
-  {
-    n: "02",
-    title: "Submit Your Information",
-    desc: "Complete your profile and provide required documentation.",
-  },
-  {
-    n: "03",
-    title: "Loan Review",
-    desc: "Our team reviews your application carefully and thoroughly.",
-  },
-  {
-    n: "04",
-    title: "Loan Approval",
-    desc: "Receive a decision based on your application and credit assessment.",
-  },
-  {
-    n: "05",
-    title: "Receive Loan",
-    desc: "Approved funds are disbursed directly to your account.",
-  },
-  {
-    n: "06",
-    title: "Scheduled Repayments",
-    desc: "Make repayments according to your agreed schedule.",
-  },
-]
 
 const services = [
   {
     icon: Users,
     title: "Personal Loans",
-    desc: "Flexible personal financing for your individual needs and goals.",
+    desc: "Flexible personal financing for individual needs and goals.",
   },
   {
     icon: TrendingUp,
     title: "Business Loans",
-    desc: "Capital solutions to help your business grow and expand.",
+    desc: "Capital solutions designed to help businesses grow.",
   },
   {
     icon: Clock,
     title: "Short-Term Loans",
-    desc: "Quick access to funds for immediate, time-sensitive requirements.",
+    desc: "Financing for immediate, time-sensitive requirements.",
   },
   {
     icon: BarChart3,
     title: "Flexible Repayment",
-    desc: "Choose repayment schedules that match your financial capacity.",
+    desc: "Repayment schedules are agreed with you before a loan is issued.",
   },
 ]
 
-const transparency = [
-  "Exact loan amount and disbursement details",
-  "Interest rate and calculation method",
-  "Complete repayment schedule with due dates",
-  "Payment history and receipt records",
-  "Penalty rules and accrued penalties",
-  "Outstanding balance breakdown",
-  "Overdue status and days past due",
-]
-
-const security = [
-  {
-    icon: Lock,
-    title: "Secure Authentication",
-    desc: "JWT-based authentication with secure token management.",
-  },
-  {
-    icon: Shield,
-    title: "Protected Accounts",
-    desc: "Role-based access ensures clients only see their own data.",
-  },
-  {
-    icon: Eye,
-    title: "Encrypted Credentials",
-    desc: "Passwords are hashed using industry-standard algorithms.",
-  },
-  {
-    icon: CheckCircle,
-    title: "Audit Logging",
-    desc: "All administrative actions are recorded for accountability.",
-  },
-]
+type LandingPanel = "services" | "contact" | null
 
 export default function HomePage() {
   const [menuOpen, setMenuOpen] = useState(false)
-  const [contact, setContact] = useState({
-    name: "",
-    email: "",
-    phone: "",
-    message: "",
-  })
+  const [panel, setPanel] = useState<LandingPanel>(null)
+  const [contact, setContact] = useState({ name: "", email: "", phone: "", message: "" })
   const [sending, setSending] = useState(false)
   const [contactError, setContactError] = useState<string | null>(null)
   const [receivedId, setReceivedId] = useState<string | null>(null)
+  const dialogRef = useRef<HTMLDialogElement>(null)
+
+  useEffect(() => {
+    const dialog = dialogRef.current
+    if (!dialog) return
+    if (panel && !dialog.open) dialog.showModal()
+    if (!panel && dialog.open) dialog.close()
+  }, [panel])
+
+  const openPanel = (next: Exclude<LandingPanel, null>) => {
+    setMenuOpen(false)
+    setPanel(next)
+  }
 
   const setContactField =
     (key: keyof typeof contact) =>
-    (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-      setContact((c) => ({ ...c, [key]: e.target.value }))
+    (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      setContact((current) => ({ ...current, [key]: event.target.value }))
       setReceivedId(null)
     }
 
-  /** POST /api/v1/public/contact — the message only counts once the server answers. */
-  const submitContact = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const submitContact = async (event: React.FormEvent) => {
+    event.preventDefault()
     setContactError(null)
     setReceivedId(null)
 
@@ -140,29 +81,15 @@ export default function HomePage() {
     const phone = contact.phone.trim()
     const message = contact.message.trim()
 
-    if (name.length < 2) {
-      setContactError("Name is required.")
-      return
-    }
-    if (!email.includes("@")) {
-      setContactError("A valid email is required.")
-      return
-    }
-    if (message.length < 5) {
-      setContactError("Please write a message.")
-      return
-    }
+    if (name.length < 2) return setContactError("Enter your name (at least 2 characters).")
+    if (!email.includes("@")) return setContactError("Enter a valid email address.")
+    if (message.length < 5) return setContactError("Write a message of at least 5 characters.")
 
     setSending(true)
     try {
       const result = await publicApi.post<{ received: boolean; id: string }>(
         "/api/v1/public/contact",
-        {
-          name,
-          email,
-          message,
-          ...(phone ? { phone } : {}),
-        },
+        { name, email, message, ...(phone ? { phone } : {}) },
       )
       setReceivedId(result.id)
       setContact({ name: "", email: "", phone: "", message: "" })
@@ -170,9 +97,7 @@ export default function HomePage() {
       setContactError(
         error instanceof ApiError
           ? error.message
-          : /failed to fetch|networkerror|load failed|err_/i.test(
-                error instanceof Error ? error.message : "",
-              )
+          : /failed to fetch|networkerror|load failed|err_/i.test(error instanceof Error ? error.message : "")
             ? `Cannot reach the Speed Credit API at ${API_BASE_URL}. Please try again once it is running.`
             : "Your message could not be sent.",
       )
@@ -182,452 +107,159 @@ export default function HomePage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#0b1120] text-slate-200">
-      {/* Navbar */}
-      <nav className="sticky top-0 z-40 bg-[#0b1120]/90 backdrop-blur-md border-b border-[#1e2d45]">
-        <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
-          <Link to="/" className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-emerald-500 flex items-center justify-center">
+    <div className="landing-page min-h-screen overflow-x-hidden bg-[#0b1120] text-slate-200">
+      <nav aria-label="Main navigation" className="sticky top-0 z-40 border-b border-[#1e2d45] bg-[#0b1120]/95 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
+          <Link to="/" className="flex min-h-11 items-center gap-2 rounded-lg" aria-label="SpeedCredit home">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500">
               <Wallet size={16} className="text-white" />
-            </div>
-            <span className="font-display text-xl text-slate-100">
-              SpeedCredit
             </span>
+            <span className="font-display text-xl text-slate-100">SpeedCredit</span>
           </Link>
 
-          <div className="hidden md:flex items-center gap-6 text-sm">
-            {["Home", "Loan Services", "Contact"].map((item) => (
-              <a
-                key={item}
-                href={`#${item.toLowerCase().replace(/\s+/g, "-")}`}
-                className="text-slate-400 hover:text-slate-100 transition-colors"
-              >
-                {item}
-              </a>
-            ))}
+          <div className="hidden items-center gap-5 text-sm md:flex">
+            <a href="#home" aria-current="page" className="rounded px-2 py-2 text-slate-100 underline decoration-emerald-400 decoration-2 underline-offset-4">Home</a>
+            <button type="button" onClick={() => openPanel("services")} className="min-h-11 rounded px-2 text-slate-300 hover:text-white">Loan Services</button>
+            <button type="button" onClick={() => openPanel("contact")} className="min-h-11 rounded px-2 text-slate-300 hover:text-white">Contact</button>
+            <Link to="/guide" className="min-h-11 rounded px-2 py-3 text-slate-300 hover:text-white">Docs</Link>
           </div>
 
-          <div className="hidden md:flex items-center gap-3">
-            <Link
-              to="/login"
-              className="text-sm text-slate-400 hover:text-slate-100 transition-colors px-4 py-2"
-            >
-              Login
-            </Link>
-            <Link
-              to="/signup"
-              className="text-sm bg-emerald-500 hover:bg-emerald-400 text-white px-4 py-2 rounded-lg transition-colors font-medium"
-            >
-              Register
-            </Link>
+          <div className="hidden items-center gap-3 md:flex">
+            <Link to="/login" className="flex min-h-11 items-center rounded-lg px-4 text-sm text-slate-300 hover:text-white">Login</Link>
+            <Link to="/signup" className="flex min-h-11 items-center rounded-lg bg-emerald-500 px-4 text-sm font-semibold text-white hover:bg-emerald-400">Register</Link>
           </div>
 
           <button
-            onClick={() => setMenuOpen(!menuOpen)}
-            className="md:hidden p-2 text-slate-400"
+            type="button"
+            onClick={() => setMenuOpen((open) => !open)}
+            aria-label={menuOpen ? "Close navigation menu" : "Open navigation menu"}
+            aria-expanded={menuOpen}
+            aria-controls="mobile-navigation"
+            className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-slate-200 hover:bg-white/10 md:hidden"
           >
             {menuOpen ? <X size={20} /> : <Menu size={20} />}
           </button>
         </div>
 
-        {menuOpen && (
-          <div className="md:hidden border-t border-[#1e2d45] bg-[#0d1626] px-6 py-4 space-y-3">
-            {["Home", "Loan Services", "Contact"].map((item) => (
-              <a
-                key={item}
-                href={`#${item.toLowerCase().replace(/\s+/g, "-")}`}
-                onClick={() => setMenuOpen(false)}
-                className="block text-sm text-slate-400 hover:text-slate-100 py-1"
-              >
-                {item}
-              </a>
-            ))}
-            <div className="flex gap-3 pt-2">
-              <Link
-                to="/login"
-                className="flex-1 text-center text-sm border border-[#1e2d45] text-slate-300 px-4 py-2 rounded-lg"
-              >
-                Login
-              </Link>
-              <Link
-                to="/signup"
-                className="flex-1 text-center text-sm bg-emerald-500 text-white px-4 py-2 rounded-lg font-medium"
-              >
-                Register
-              </Link>
-            </div>
+        <div
+          id="mobile-navigation"
+          hidden={!menuOpen}
+          className={`${menuOpen ? "mobile-nav-panel" : ""} space-y-2 border-t border-[#1e2d45] bg-[#0d1626] px-4 py-4 md:hidden`}
+        >
+          <a href="#home" aria-current="page" onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center rounded px-2 text-base text-slate-100 underline decoration-emerald-400 decoration-2 underline-offset-4">Home</a>
+          <button type="button" onClick={() => openPanel("services")} className="flex min-h-11 w-full items-center rounded px-2 text-left text-base text-slate-300 hover:bg-white/5 hover:text-white">Loan Services</button>
+          <button type="button" onClick={() => openPanel("contact")} className="flex min-h-11 w-full items-center rounded px-2 text-left text-base text-slate-300 hover:bg-white/5 hover:text-white">Contact</button>
+          <Link to="/guide" onClick={() => setMenuOpen(false)} className="flex min-h-11 items-center rounded px-2 text-base text-slate-300 hover:bg-white/5 hover:text-white">Docs</Link>
+          <div className="flex gap-3 pt-2">
+            <Link to="/login" onClick={() => setMenuOpen(false)} className="flex min-h-11 flex-1 items-center justify-center rounded-lg border border-[#1e2d45] px-4 text-sm text-slate-200 hover:border-slate-400">Login</Link>
+            <Link to="/signup" onClick={() => setMenuOpen(false)} className="flex min-h-11 flex-1 items-center justify-center rounded-lg bg-emerald-500 px-4 text-sm font-semibold text-white hover:bg-emerald-400">Register</Link>
           </div>
-        )}
+        </div>
       </nav>
 
-      {/* Hero */}
-      <section id="home" className="relative overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-br from-emerald-950/30 via-transparent to-indigo-950/20 pointer-events-none" />
-        <div className="absolute top-0 right-0 w-96 h-96 bg-emerald-500/5 rounded-full blur-3xl pointer-events-none" />
-        <div className="max-w-6xl mx-auto px-6 py-20 md:py-32">
-          <div className="grid md:grid-cols-2 gap-12 items-center">
-            <div>
-              <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-emerald-500/10 border border-emerald-500/20 rounded-full text-emerald-400 text-xs font-medium mb-6">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                Transparent Loan Management
-              </div>
-              <h1 className="font-display text-4xl md:text-5xl lg:text-6xl text-slate-100 leading-tight mb-6">
-                Simple, Transparent
-                <br />
-                <span className="text-emerald-400">Loan Management</span>
-              </h1>
-              <p className="text-slate-400 text-lg leading-relaxed mb-8 max-w-lg">
-                Manage your loans, repayments, interest and balances from one
-                secure platform. Full visibility, no surprises.
-              </p>
-              <div className="flex flex-wrap gap-3">
-                <Link
-                  to="/signup"
-                  className="inline-flex items-center gap-2 bg-emerald-500 hover:bg-emerald-400 text-white px-6 py-3 rounded-xl font-medium transition-all hover:shadow-lg hover:shadow-emerald-500/20"
-                >
-                  Apply for a Loan <ArrowRight size={16} />
-                </Link>
-                <Link
-                  to="/login"
-                  className="inline-flex items-center gap-2 border border-[#1e2d45] hover:border-slate-500 text-slate-300 px-6 py-3 rounded-xl font-medium transition-colors"
-                >
-                  Login to Portal
-                </Link>
-              </div>
-              <p className="text-xs text-slate-600 mt-4">
-                No guaranteed approval — all applications are assessed fairly.
-              </p>
-            </div>
+      <main id="home" className="flex min-h-[calc(100svh-4rem)] items-center justify-center px-4 py-12 sm:px-6 sm:py-16">
+        <section aria-labelledby="hero-title" className="mx-auto w-full max-w-4xl text-center">
+          <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-300 sm:mb-8 sm:text-sm">
+            <span className="h-2 w-2 rounded-full bg-emerald-400" aria-hidden="true" />
+            Transparent Loan Management
           </div>
-        </div>
-      </section>
+          <h1 id="hero-title" className="mb-5 font-display text-4xl leading-tight text-slate-100 sm:mb-6 sm:text-5xl lg:text-6xl">
+            Simple, Transparent<br />
+            <span className="text-emerald-400">Loan Management</span>
+          </h1>
+          <p className="mx-auto mb-8 max-w-2xl text-base leading-relaxed text-slate-300 sm:mb-10 sm:text-lg">
+            Manage your loans, repayments, interest and balances from one secure platform. Full visibility, no surprises.
+          </p>
+          <div className="mx-auto flex w-full max-w-lg flex-col justify-center gap-3 sm:flex-row">
+            <Link to="/signup" className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-emerald-500 px-6 py-3 font-semibold text-white hover:bg-emerald-400 hover:shadow-lg hover:shadow-emerald-500/20">
+              Apply for a Loan <ArrowRight size={16} aria-hidden="true" />
+            </Link>
+            <Link to="/login" className="flex min-h-12 items-center justify-center rounded-xl border border-[#334155] px-6 py-3 font-semibold text-slate-100 hover:border-slate-300 hover:bg-white/5">
+              Login to Portal
+            </Link>
+          </div>
+          <p className="mt-5 text-sm text-slate-400">No guaranteed approval — all applications are assessed fairly.</p>
+        </section>
+      </main>
 
-      {/* Loan Services */}
-      <section
-        id="loan-services"
-        className="py-20 border-t border-[#1e2d45] bg-[#0d1626]"
+      <dialog
+        ref={dialogRef}
+        onClose={() => setPanel(null)}
+        aria-labelledby="landing-dialog-title"
+        className="landing-dialog fixed inset-0 m-auto max-h-[90vh] w-[calc(100%-2rem)] max-w-2xl overflow-y-auto rounded-2xl border border-[#334155] bg-[#111827] p-0 text-slate-200 shadow-2xl backdrop:bg-black/75"
       >
-        <div className="max-w-6xl mx-auto px-6">
-          <div className="text-center mb-14">
-            <h2 className="font-display text-3xl md:text-4xl text-slate-100 mb-3">
-              Loan Services
-            </h2>
-            <p className="text-slate-500 max-w-md mx-auto">
-              Financing options designed for different needs. All terms are
-              disclosed before signing.
-            </p>
-          </div>
-          <div className="grid sm:grid-cols-2 gap-5">
+        <div className="flex items-center justify-between gap-4 border-b border-[#1e2d45] px-5 py-4 sm:px-6">
+          <h2 id="landing-dialog-title" className="font-display text-2xl text-white">
+            {panel === "services" ? "Loan Services" : "Contact SpeedCredit"}
+          </h2>
+          <button type="button" onClick={() => dialogRef.current?.close()} aria-label="Close dialog" className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-slate-200 hover:bg-white/10 hover:text-white">
+            <X size={20} />
+          </button>
+        </div>
+
+        {panel === "services" && (
+          <div className="grid gap-3 p-5 sm:grid-cols-2 sm:p-6">
             {services.map(({ icon: Icon, title, desc }) => (
-              <div
-                key={title}
-                className="bg-[#111827] border border-[#1e2d45] rounded-xl p-6 flex gap-5 hover:border-slate-600 transition-colors"
-              >
-                <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center flex-shrink-0">
-                  <Icon size={18} className="text-emerald-400" />
+              <article key={title} className="rounded-xl border border-[#26364e] bg-[#0d1626] p-4 transition-transform hover:-translate-y-0.5">
+                <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-300">
+                  <Icon size={18} aria-hidden="true" />
                 </div>
-                <div>
-                  <h3 className="text-slate-100 font-semibold mb-1.5">
-                    {title}
-                  </h3>
-                  <p className="text-sm text-slate-500 leading-relaxed">
-                    {desc}
-                  </p>
-                  <p className="text-xs text-slate-600 mt-2 italic">
-                    Rates and terms set by administrator — contact us for
-                    current offerings.
-                  </p>
-                </div>
-              </div>
+                <h3 className="mb-1 font-semibold text-white">{title}</h3>
+                <p className="text-sm leading-relaxed text-slate-300">{desc}</p>
+                <p className="mt-3 text-xs text-slate-400">Rates and terms are confirmed by the loan team before you accept an offer.</p>
+              </article>
             ))}
+            <p className="text-sm text-slate-300 sm:col-span-2">Ready to get started? Create an account to submit an application.</p>
+            <Link to="/signup" onClick={() => dialogRef.current?.close()} className="flex min-h-11 items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 font-semibold text-white hover:bg-emerald-400 sm:col-span-2">
+              Apply for a Loan <ArrowRight size={16} aria-hidden="true" />
+            </Link>
           </div>
-        </div>
-      </section>
+        )}
 
-      {/* Transparency */}
-      <section className="py-20 border-t border-[#1e2d45]">
-        <div className="max-w-6xl mx-auto px-6">
-          <div className="grid md:grid-cols-1 gap-12 items-center">
-            <div>
-              <h2 className="font-display text-3xl md:text-4xl text-slate-100 mb-4">
-                Full Transparency,
-                <br />
-                No Hidden Surprises
-              </h2>
-              <p className="text-slate-400 mb-8">
-                Every client has access to a complete, real-time view of their
-                loan information.
-              </p>
-              <ul className="space-y-3">
-                {transparency.map((item) => (
-                  <li
-                    key={item}
-                    className="flex items-center gap-3 text-sm text-slate-300"
-                  >
-                    <CheckCircle
-                      size={15}
-                      className="text-emerald-400 flex-shrink-0"
-                    />
-                    {item}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Security */}
-      <section className="py-20 border-t border-[#1e2d45] bg-[#0d1626]">
-        <div className="max-w-6xl mx-auto px-6">
-          <div className="text-center mb-14">
-            <h2 className="font-display text-3xl md:text-4xl text-slate-100 mb-3">
-              Security You Can Trust
-            </h2>
-            <p className="text-slate-500 max-w-md mx-auto">
-              Your data is protected with multiple layers of security.
-            </p>
-          </div>
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {security.map(({ icon: Icon, title, desc }) => (
-              <div
-                key={title}
-                className="bg-[#111827] border border-[#1e2d45] rounded-xl p-5 text-center hover:border-indigo-500/30 transition-colors"
-              >
-                <div className="w-10 h-10 rounded-xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center mx-auto mb-4">
-                  <Icon size={18} className="text-indigo-400" />
-                </div>
-                <h3 className="text-slate-100 font-semibold text-sm mb-2">
-                  {title}
-                </h3>
-                <p className="text-xs text-slate-500 leading-relaxed">{desc}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Contact */}
-      <section id="contact" className="py-20 border-t border-[#1e2d45]">
-        <div className="max-w-6xl mx-auto px-6">
-          <div className="grid md:grid-cols-2 gap-12">
-            <div>
-              <h2 className="font-display text-3xl md:text-4xl text-slate-100 mb-4">
-                Get in Touch
-              </h2>
-              <p className="text-slate-400 mb-8">
-                Have questions about your loan or the application process? Reach
-                out to us.
-              </p>
-              <div className="space-y-4">
-                {[
-                  {
-                    icon: Phone,
-                    label: "+250 788 000 001",
-                    sub: "Mon–Fri, 8am–6pm",
-                  },
-                  {
-                    icon: Mail,
-                    label: "info@speedcredit.rw",
-                    sub: "Response within 24 hours",
-                  },
-                  {
-                    icon: MapPin,
-                    label: "KG 10 Ave, Kigali, Rwanda",
-                    sub: "Business hours: Mon–Sat 8am–5pm",
-                  },
-                ].map(({ icon: Icon, label, sub }) => (
-                  <div key={label} className="flex items-start gap-4">
-                    <div className="w-9 h-9 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center flex-shrink-0 mt-0.5">
-                      <Icon size={16} className="text-emerald-400" />
-                    </div>
-                    <div>
-                      <p className="text-slate-200 text-sm font-medium">
-                        {label}
-                      </p>
-                      <p className="text-xs text-slate-500 mt-0.5">{sub}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-            <div className="bg-[#111827] border border-[#1e2d45] rounded-2xl p-6">
-              <h3 className="text-slate-200 font-semibold mb-5">
-                Send a Message
-              </h3>
-              <form onSubmit={submitContact} className="space-y-4">
-                {contactError && (
-                  <div className="flex items-start gap-2.5 px-4 py-3 bg-red-500/10 border border-red-500/30 rounded-xl text-sm text-red-400">
-                    <AlertCircle size={15} className="mt-0.5 flex-shrink-0" />
-                    {contactError}
-                  </div>
-                )}
-                {receivedId && (
-                  <div className="flex items-start gap-2.5 px-4 py-3 bg-emerald-500/10 border border-emerald-500/30 rounded-xl text-sm text-emerald-300">
-                    <CheckCircle size={15} className="mt-0.5 flex-shrink-0" />
-                    <span>
-                      Message received. Our loan team has it in their inbox —
-                      reference{" "}
-                      <span className="font-mono text-xs">
-                        {receivedId.slice(-8).toUpperCase()}
-                      </span>
-                      .
-                    </span>
-                  </div>
-                )}
-                <div className="grid sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="text-xs text-slate-500 uppercase tracking-wider block mb-1.5">
-                      Full Name
-                    </label>
-                    <input
-                      type="text"
-                      value={contact.name}
-                      onChange={setContactField("name")}
-                      placeholder="Enter your full name"
-                      autoComplete="name"
-                      className="w-full bg-[#0d1626] border border-[#1e2d45] rounded-lg px-4 py-2.5 text-sm text-slate-200 placeholder-slate-600 focus:outline-none focus:border-emerald-500/50 transition-colors"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs text-slate-500 uppercase tracking-wider block mb-1.5">
-                      Email Address
-                    </label>
-                    <input
-                      type="email"
-                      value={contact.email}
-                      onChange={setContactField("email")}
-                      placeholder="you@example.rw"
-                      autoComplete="email"
-                      className="w-full bg-[#0d1626] border border-[#1e2d45] rounded-lg px-4 py-2.5 text-sm text-slate-200 placeholder-slate-600 focus:outline-none focus:border-emerald-500/50 transition-colors"
-                    />
-                  </div>
-                </div>
-                <div>
-                  <label className="text-xs text-slate-500 uppercase tracking-wider block mb-1.5">
-                    Phone Number (optional)
-                  </label>
-                  <input
-                    type="tel"
-                    value={contact.phone}
-                    onChange={setContactField("phone")}
-                    placeholder="+250788000000"
-                    autoComplete="tel"
-                    className="w-full bg-[#0d1626] border border-[#1e2d45] rounded-lg px-4 py-2.5 text-sm text-slate-200 placeholder-slate-600 focus:outline-none focus:border-emerald-500/50 transition-colors"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs text-slate-500 uppercase tracking-wider block mb-1.5">
-                    Message
-                  </label>
-                  <textarea
-                    rows={4}
-                    value={contact.message}
-                    onChange={setContactField("message")}
-                    placeholder="How can we help?"
-                    className="w-full bg-[#0d1626] border border-[#1e2d45] rounded-lg px-4 py-2.5 text-sm text-slate-200 placeholder-slate-600 focus:outline-none focus:border-emerald-500/50 transition-colors resize-none"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  disabled={sending}
-                  className="w-full bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-white py-2.5 rounded-lg text-sm font-medium transition-colors flex items-center justify-center gap-2"
-                >
-                  {sending ? (
-                    <>
-                      <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                      Sending…
-                    </>
-                  ) : (
-                    "Send Message"
-                  )}
-                </button>
-                <p className="text-[11px] text-slate-600">
-                  Messages are rate limited per address.
-                </p>
-              </form>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Footer */}
-      <footer className="border-t border-[#1e2d45] bg-[#0d1626]">
-        <div className="max-w-6xl mx-auto px-6 py-12">
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-8 mb-10">
-            <div>
-              <div className="flex items-center gap-2 mb-4">
-                <div className="w-7 h-7 rounded-lg bg-emerald-500 flex items-center justify-center">
-                  <Wallet size={13} className="text-white" />
-                </div>
-                <span className="font-display text-lg text-slate-100">
-                  SpeedCredit
-                </span>
-              </div>
-              <p className="text-xs text-slate-500 leading-relaxed">
-                Simple, transparent loan management for individuals and
-                businesses in Rwanda.
-              </p>
-            </div>
-            {[
-              {
-                title: "Services",
-                links: [
-                  "Personal Loans",
-                  "Business Loans",
-                  "Short-Term Loans",
-                  "Repayment Plans",
-                ],
-              },
-              {
-                title: "Help",
-                links: ["FAQs", "Contact Us", "Privacy Policy"],
-              },
-              {
-                title: "Account",
-                links: ["Login", "Register", "Client Portal", "Admin Portal"],
-              },
-            ].map(({ title, links }) => (
-              <div key={title}>
-                <h4 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-4">
-                  {title}
-                </h4>
-                <ul className="space-y-2.5">
-                  {links.map((l) => (
-                    <li key={l}>
-                      <Link
-                        to={
-                          l === "Login"
-                            ? "/login"
-                            : l === "Register"
-                              ? "/signup"
-                              : "#"
-                        }
-                        className="text-xs text-slate-500 hover:text-slate-300 transition-colors"
-                      >
-                        {l}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </div>
-          <div className="border-t border-[#1e2d45] pt-6 flex flex-col sm:flex-row justify-between items-center gap-4">
-            <p className="text-xs text-slate-600">
-              © 2026 SpeedCredit. All rights reserved.
-            </p>
-            <div className="flex gap-6 text-xs text-slate-600">
-              <a href="#" className="hover:text-slate-400">
-                Privacy Policy
+        {panel === "contact" && (
+          <div className="grid gap-6 p-5 sm:p-6">
+            <div className="grid gap-3 sm:grid-cols-3">
+              <a href="tel:+250788000001" className="rounded-lg border border-[#26364e] bg-[#0d1626] p-3 text-sm hover:border-emerald-400">
+                <span className="mb-2 flex items-center gap-2 text-white"><Phone size={15} aria-hidden="true" /> Call</span>
+                <span className="text-slate-300">+250 788 000 001</span>
               </a>
-              <a href="#" className="hover:text-slate-400">
-                Terms of Service
+              <a href="mailto:info@speedcredit.rw" className="rounded-lg border border-[#26364e] bg-[#0d1626] p-3 text-sm hover:border-emerald-400">
+                <span className="mb-2 flex items-center gap-2 text-white"><Mail size={15} aria-hidden="true" /> Email</span>
+                <span className="break-all text-slate-300">info@speedcredit.rw</span>
+              </a>
+              <a href="https://maps.google.com/?q=KG+10+Ave,+Kigali,+Rwanda" target="_blank" rel="noreferrer" className="rounded-lg border border-[#26364e] bg-[#0d1626] p-3 text-sm hover:border-emerald-400">
+                <span className="mb-2 flex items-center gap-2 text-white"><MapPin size={15} aria-hidden="true" /> Visit</span>
+                <span className="text-slate-300">KG 10 Ave, Kigali</span>
               </a>
             </div>
+
+            <form onSubmit={submitContact} className="space-y-4">
+              <h3 className="font-semibold text-white">Send a message</h3>
+              {contactError && <div role="alert" aria-live="assertive" className="flex items-start gap-2.5 rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-200"><AlertCircle size={16} className="mt-0.5 shrink-0" />{contactError}</div>}
+              {receivedId && <div role="status" aria-live="polite" className="flex items-start gap-2.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-100"><CheckCircle size={16} className="mt-0.5 shrink-0" /><span>Message received. Reference <span className="font-mono">{receivedId.slice(-8).toUpperCase()}</span>.</span></div>}
+              <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+                <label className="block text-xs font-medium uppercase tracking-wider text-slate-300" htmlFor="contact-name">Full Name
+                  <input id="contact-name" required autoComplete="name" value={contact.name} onChange={setContactField("name")} placeholder="Enter your full name" className="mt-1.5 min-h-11 w-full min-w-0 rounded-lg border border-[#334155] bg-[#0d1626] px-3 py-2 text-base normal-case tracking-normal text-slate-100 placeholder-slate-400 sm:text-sm" />
+                </label>
+                <label className="block text-xs font-medium uppercase tracking-wider text-slate-300" htmlFor="contact-email">Email Address
+                  <input id="contact-email" type="email" required autoComplete="email" value={contact.email} onChange={setContactField("email")} placeholder="you@example.rw" className="mt-1.5 min-h-11 w-full min-w-0 rounded-lg border border-[#334155] bg-[#0d1626] px-3 py-2 text-base normal-case tracking-normal text-slate-100 placeholder-slate-400 sm:text-sm" />
+                </label>
+              </div>
+              <label className="block text-xs font-medium uppercase tracking-wider text-slate-300" htmlFor="contact-phone">Phone Number (optional)
+                <input id="contact-phone" type="tel" autoComplete="tel" value={contact.phone} onChange={setContactField("phone")} placeholder="+250788000000" className="mt-1.5 min-h-11 w-full min-w-0 rounded-lg border border-[#334155] bg-[#0d1626] px-3 py-2 text-base normal-case tracking-normal text-slate-100 placeholder-slate-400 sm:text-sm" />
+              </label>
+              <label className="block text-xs font-medium uppercase tracking-wider text-slate-300" htmlFor="contact-message">Message
+                <textarea id="contact-message" required minLength={5} rows={4} value={contact.message} onChange={setContactField("message")} placeholder="How can we help?" className="mt-1.5 w-full min-w-0 resize-y rounded-lg border border-[#334155] bg-[#0d1626] px-3 py-3 text-base normal-case tracking-normal text-slate-100 placeholder-slate-400 sm:text-sm" />
+              </label>
+              <button type="submit" disabled={sending} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 font-semibold text-white hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-60">
+                {sending ? <><span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden="true" />Sending…</> : "Send Message"}
+              </button>
+              <p className="text-xs text-slate-400">Messages are rate limited per address. We aim to respond within one business day.</p>
+            </form>
           </div>
-        </div>
-      </footer>
+        )}
+      </dialog>
+      <SupportChat />
     </div>
   )
 }
