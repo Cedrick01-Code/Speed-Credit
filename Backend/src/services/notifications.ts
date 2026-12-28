@@ -45,6 +45,7 @@ export async function notify(input: NotifyInput) {
       to: target.to,
       subject: input.title,
       body: input.message,
+      requestId: `${notification.id}:${target.name}`,
     })
     await prisma.notificationDelivery.create({
       data: {
