@@ -32,6 +32,8 @@ export function hasAllowedFileSignature(bytes, mimeType) {
   const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   if (mimeType === "image/jpeg") return b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
   if (mimeType === "image/png") return b.length >= 8 && [0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a].every((v,i) => b[i] === v);
+  if (mimeType === "image/gif") { const signature = new TextDecoder().decode(b.slice(0,6)); return signature === "GIF87a" || signature === "GIF89a"; }
+  if (mimeType === "image/webp") return b.length >= 12 && new TextDecoder().decode(b.slice(0,4)) === "RIFF" && new TextDecoder().decode(b.slice(8,12)) === "WEBP";
   if (mimeType === "application/pdf") return b.length >= 5 && new TextDecoder().decode(b.slice(0,5)) === "%PDF-";
   return false;
 }
