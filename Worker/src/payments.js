@@ -32,11 +32,15 @@ async function claimIdempotency(db,{key,userId,scope,payload}){
 }
 async function releaseClaim(db,id){await db.prepare("DELETE FROM IdempotencyKey WHERE id=? AND completedAt IS NULL").bind(id).run();}
 async function completeClaim(db,id,result){await db.prepare("UPDATE IdempotencyKey SET responseJson=?,completedAt=? WHERE id=? AND completedAt IS NULL").bind(JSON.stringify(result,(_k,v)=>typeof v==="bigint"?Number(v):v),nowIso(),id).run();}
+async function notifyUser(db,userId,title,message,type,loanId=null,entityType=null,entityId=null,timestamp=nowIso()){
+  const notificationId=uid();
+  await db.prepare("INSERT INTO Notification (id,userId,title,message,type,read,loanId,entityType,entityId,createdAt) VALUES (?,?,?,?,?,0,?,?,?,?)")
+    .bind(notificationId,userId,title,message,type,loanId,entityType,entityId,timestamp).run();
+  await queueNotificationDeliveries(db,notificationId,userId);
+}
 async function notifyRole(db,role,title,message,type,loanId,entityType,entityId){
   const admins=await db.prepare("SELECT id FROM User WHERE role=? AND status='ACTIVE'").bind(role).all();
-  const batch=(admins.results??[]).map(u=>db.prepare("INSERT INTO Notification (id,userId,title,message,type,read,loanId,entityType,entityId,createdAt) VALUES (?,?,?,?,?,0,?,?,?,?)")
-    .bind(uid(),u.id,title,message,type,loanId,entityType,entityId,nowIso()));
-  if(batch.length)await db.batch(batch);
+  for(const admin of admins.results??[])await notifyUser(db,admin.id,title,message,type,loanId,entityType,entityId);
 }
 async function clientPaymentRoute(request,env,path){
   const auth=await authenticate(request,env),db=env.DB;
@@ -214,10 +218,8 @@ async function adminPaymentRoute(request,env,path){
     ]);
     if(!loan||!schedule)throw new PaymentError(404,"Loan installment not found.");
     const applied=await allocatePayment(db,{submission,loan,schedule,actorId:auth.user.id,context:auth.context});
-    await db.prepare("INSERT INTO Notification (id,userId,title,message,type,read,loanId,entityType,entityId,createdAt) VALUES (?,?,?,?,?,0,?,?,?,?)")
-      .bind(uid(),submission.clientId,"Payment evidence approved",`RWF ${Number(applied.appliedTotal).toLocaleString()} was recorded against loan ${loan.loanNumber}.`,"PAYMENT_RECEIVED",loan.id,"PaymentSubmission",id,nowIso()).run();
-    if(applied.completed)await db.prepare("INSERT INTO Notification (id,userId,title,message,type,read,loanId,entityType,entityId,createdAt) VALUES (?,?,?,?,?,0,?,?,?,?)")
-      .bind(uid(),submission.clientId,"Loan fully repaid",`Loan ${loan.loanNumber} is now fully settled. Thank you.`,"LOAN_COMPLETED",loan.id,"Loan",loan.id,nowIso()).run();
+    await notifyUser(db,submission.clientId,"Payment evidence approved",`RWF ${Number(applied.appliedTotal).toLocaleString()} was recorded against loan ${loan.loanNumber}.`,"PAYMENT_RECEIVED",loan.id,"PaymentSubmission",id);
+    if(applied.completed)await notifyUser(db,submission.clientId,"Loan fully repaid",`Loan ${loan.loanNumber} is now fully settled. Thank you.`,"LOAN_COMPLETED",loan.id,"Loan",loan.id);
     return json({appliedTotal:applied.appliedTotal,surplus:applied.surplus,touched:applied.touched.map((r)=>({...r,applied:Number(r.applied)})),submissionId:id,amount:Number(submission.amount)});
   }
   const reject=path.match(/^\/payment-evidence\/([^/]+)\/reject$/);
@@ -239,8 +241,7 @@ async function adminPaymentRoute(request,env,path){
     ];
     const results=await db.batch(statements);
     if(Number(results[0]?.meta?.changes??0)!==1)throw new PaymentError(409,"Submission was already reviewed.");
-    await db.prepare("INSERT INTO Notification (id,userId,title,message,type,read,loanId,entityType,entityId,createdAt) VALUES (?,?,?,?,?,0,?,?,?,?)")
-      .bind(uid(),submission.clientId,"Payment evidence rejected",`Evidence for installment #${schedule.installmentNumber} was rejected. Reason: ${reason}`,"INFO",submission.loanId,"PaymentSubmission",id,timestamp).run();
+    await notifyUser(db,submission.clientId,"Payment evidence rejected",`Evidence for installment #${schedule.installmentNumber} was rejected. Reason: ${reason}`,"INFO",submission.loanId,"PaymentSubmission",id,timestamp);
     await recordAudit(db,{userId:submission.clientId,actorId:auth.user.id,action:"PAYMENT_EVIDENCE_REJECTED",entityType:"PaymentSubmission",entityId:id,ipAddress:auth.context.ipAddress,userAgent:auth.context.userAgent,metadata:{reason}});
     return json({rejected:true});
   }
