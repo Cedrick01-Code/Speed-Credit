@@ -186,7 +186,7 @@ function randomHex(size) {
   const bytes = new Uint8Array(size); crypto.getRandomValues(bytes);
   return hashHex(bytes);
 }
-async function authenticate(request, env, touch = true) {
+export async function authenticate(request, env, touch = true) {
   const header = request.headers.get("authorization") ?? "";
   if (!header.startsWith("Bearer ")) throw new HttpError(401, "Authentication required.");
   const payload = await verifyJwt(header.slice(7), env.JWT_ACCESS_SECRET);
@@ -395,4 +395,14 @@ async function routeAuth(request, env, path) {
 export async function handleAuthRequest(request, env, path) {
   try { return await routeAuth(request, env, path); }
   catch (error) { return failure(error); }
+}
+
+/** Reusable server-side authorization guard for the remaining Worker route modules. */
+export async function requireRoles(request, env, roles, touch = true) {
+  const auth = await authenticate(request, env, touch);
+  if (!roles.includes(auth.user.role)) {
+    await recordSecurityEvent(env.DB, { userId: auth.user.id, actorId: auth.user.id, eventType: "ROLE_DENIED", severity: "MEDIUM", ipAddress: auth.context.ipAddress, userAgent: auth.context.userAgent, resource: new URL(request.url).pathname, metadata: { needed: roles, has: auth.user.role } });
+    throw new HttpError(403, "Insufficient permissions.");
+  }
+  return auth;
 }
