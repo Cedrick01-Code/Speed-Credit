@@ -4,19 +4,23 @@ This file records the environment-variable names for the production migration. D
 
 ## Important implementation status
 
-The current production backend remains Express/Prisma using MongoDB. The separate Cloudflare Worker branch now contains a D1-backed authentication route slice and D1 repository helpers, but the Worker is not deployed and the remaining application routes have not yet been ported. Do not switch production traffic yet.
+The current production backend remains Express/Prisma using MongoDB. The separate Cloudflare Worker branch now contains D1-backed authentication, loan, payment, security, messaging, public support, report and realtime route groups. The Worker is not deployed as the production replacement; financial reconciliation, provider verification and end-to-end tests remain before cutover.
 
 ## 1. Cloudflare Worker secrets (target API)
 
 Configure these privately before enabling the Worker authentication routes (never commit real values):
 
 - `JWT_ACCESS_SECRET` — random high-entropy secret for access-token signing.
-- `JWT_REFRESH_SECRET` — a different random high-entropy secret for refresh-token signing.
 - `CLOUDINARY_CLOUD_NAME` — Cloudinary cloud name.
 - `CLOUDINARY_API_KEY` — Cloudinary API key.
 - `CLOUDINARY_API_SECRET` — Cloudinary API secret; secret only.
 - `FRONTEND_URL` — exact Firebase Hosting origin, e.g. `https://<your-project>.web.app`.
-- `GEMINI_API_KEY` — optional, only if AI features are enabled.
+- `GEMINI_API_KEY` — optional, only if AI support chat is enabled.
+- `GEMINI_MODEL` — optional model override for support chat.
+- `RESEND_API_KEY` and `RESEND_FROM` — email verification, recovery and admin replies.
+- `WHATSAPP_SERVICE_URL` and `WHATSAPP_SERVICE_SECRET` — authenticated bridge to the persistent WhatsApp Node service.
+- `KYC_PROVIDER`, `KYC_API_KEY`, `KYC_API_URL`, `KYC_COUNTRY` — KYC provider configuration.
+- `MAX_UPLOAD_BYTES` — optional Worker-side upload size ceiling.
 
 D1 is a Worker binding, not a secret. The intended binding name is `DB`, bound to database `speed-credit-sql`. Do not put a D1 database ID or database URL in a secret.
 
@@ -41,7 +45,7 @@ Do not deploy this Express backend as though it were a D1 Worker. Prisma's curre
 
 ## 3. Cloudinary configuration
 
-The current `Backend/src/services/storage.ts` supports local and S3 storage only. The Worker checks whether Cloudinary values are present; its secure upload, retrieval, and deletion adapter is still pending. Do not add Cloudinary credentials until the secure Cloudinary adapter is implemented and tested; otherwise the values will be unused.
+The current Express `Backend/src/services/storage.ts` supports local and S3 storage only. The Worker branch now contains an authenticated Cloudinary upload/download adapter for PDF, JPEG and PNG, but provider credentials have not yet been configured and the file lifecycle still needs end-to-end verification. Do not expose any Cloudinary secret in frontend variables.
 
 Planned Cloudinary variables are exactly:
 
@@ -72,7 +76,7 @@ Existing backend bridge environment:
 - `WHATSAPP_SERVICE_SECRET` — same value as the service secret.
 - `WHATSAPP_PROVIDER=whatsapp-web`
 
-The current backend's config also accepts the legacy fallback `AHUB_WHATSAPP_SERVICE_SECRET`; use `WHATSAPP_SERVICE_SECRET` for Speed-Credit and remove the legacy fallback during cleanup.
+The Worker uses `WHATSAPP_SERVICE_URL` and `WHATSAPP_SERVICE_SECRET` to call the persistent service's authenticated `/send-message`, `/status`, `/qr`, `/connect` and `/disconnect` routes.
 
 ## 5. Frontend build variables
 
