@@ -41,11 +41,16 @@ Working branch: `production/cloudflare-d1-cloudinary`
 
 ## Milestone 4 — Loan and financial lifecycle
 
-**Status: pending**
+**Status: in progress — client application and loan approval/disbursement slice committed; payment and ledger parity pending**
 
-- Port application, KYC, approval, disbursement, schedule generation, payment evidence, payment review, ledger, penalties, and idempotency.
-- Use atomic D1 batches/transactions where supported and preserve integer RWF accounting.
-- Verify every financial transition with tests before cutover.
+- [x] Port client loan application creation/listing and local/Smile ID KYC decision handling.
+- [x] Port loan application review/rejection, approval, schedule generation, and disbursement using D1 SQL and atomic batches.
+- [x] Port client loan lists/details, eligible installment calculations, overdue summary, and core notifications.
+- [x] Port client profile, recovery contacts, primary-contact verification, and activity feed.
+- [x] Port loan-admin dashboard, client list/detail, application queues, and loan details.
+- [ ] Port payment evidence upload/retrieval, payment review, repayment allocation, ledger/idempotency, and penalties.
+- [ ] Complete all remaining admin/security/client routes and notification delivery tracking.
+- [ ] Verify every financial transition with D1 integration tests and reconciliation before cutover.
 
 ## Milestone 5 — Files and messaging
 
