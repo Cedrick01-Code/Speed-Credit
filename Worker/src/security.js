@@ -48,6 +48,66 @@ async function sendWhatsapp(env,path,method="GET"){
  if(!response.ok)throw new SecurityError(response.status===401?502:response.status,payload.message??"WhatsApp service unavailable.");
  return payload.data??payload;
 }
+const BACKUP_FORMAT="speed-credit-database-backup";
+const BACKUP_VERSION=2;
+const BACKUP_SCHEMA_SIGNATURE="speed-credit-d1-schema-v1";
+const BACKUP_TABLES=["User","RecoveryContact","Session","VerificationCode","LoanApplication","Loan","LoanSchedule","PaymentSubmission","LoanTransaction","Notification","NotificationDelivery","ReminderLog","AuditLog","SecurityPolicy","IpAccessRule","SecurityEvent","PasswordChangeRequest","ClientMessage","ClientMessageReply","IdempotencyKey","FileRecord"];
+const DELETE_ORDER=["ClientMessageReply","ClientMessage","NotificationDelivery","ReminderLog","PaymentSubmission","LoanTransaction","LoanSchedule","Loan","LoanApplication","FileRecord","IdempotencyKey","PasswordChangeRequest","Session","RecoveryContact","VerificationCode","Notification","AuditLog","SecurityEvent","IpAccessRule","SecurityPolicy","User"];
+const INSERT_ORDER=["User","RecoveryContact","Session","LoanApplication","Loan","LoanSchedule","PaymentSubmission","LoanTransaction","Notification","NotificationDelivery","ReminderLog","AuditLog","SecurityPolicy","IpAccessRule","SecurityEvent","PasswordChangeRequest","ClientMessage","ClientMessageReply","IdempotencyKey","FileRecord"];
+async function createD1Backup(db){
+ const data={};
+ for(const table of BACKUP_TABLES){
+  if(table==="VerificationCode"){data[table]=[];continue;}
+  const result=await db.prepare("SELECT * FROM "+table).all();
+  data[table]=result.results??[];
+ }
+ const createdAt=now(),date=createdAt.replace(/[:.]/g,"-").replace(/Z$/,"Z");
+ const snapshot={format:BACKUP_FORMAT,version:BACKUP_VERSION,schemaSignature:BACKUP_SCHEMA_SIGNATURE,createdAt,data,notes:["Database records only; Cloudinary file bytes and environment secrets are not included.","One-time verification codes are intentionally omitted."]};
+ return {filename:"speed-credit-backup-"+date+".json",body:JSON.stringify(snapshot,(_k,v)=>typeof v==="bigint"?v.toString():v)};
+}
+async function restoreD1Backup(db,content,actor){
+ let snapshot;try{snapshot=JSON.parse(content);}catch{throw new SecurityError(400,"The uploaded file is not valid JSON.");}
+ if(!snapshot||snapshot.format!==BACKUP_FORMAT||snapshot.version!==BACKUP_VERSION||snapshot.schemaSignature!==BACKUP_SCHEMA_SIGNATURE||!snapshot.data||typeof snapshot.data!=="object")throw new SecurityError(400,"This backup is invalid or does not match the current D1 schema.");
+ const incoming=Object.keys(snapshot.data);
+ if(incoming.length!==BACKUP_TABLES.length||incoming.some(name=>!BACKUP_TABLES.includes(name)))throw new SecurityError(400,"Backup is missing database tables or contains unknown tables.");
+ for(const table of BACKUP_TABLES)if(!Array.isArray(snapshot.data[table]))throw new SecurityError(400,"Backup table "+table+" is invalid.");
+ const users=snapshot.data.User;
+ const activeAdmins=users.filter(u=>u.role==="SECURITY_ADMIN"&&u.status==="ACTIVE");
+ if(!activeAdmins.some(u=>u.id===actor.id)||activeAdmins.length===0)throw new SecurityError(400,"Backup must contain your current account as an active security administrator.");
+ const importedCounts={},normalized={},schemas={};let sessionsRevoked=0,codesDiscarded=snapshot.data.VerificationCode.length;
+ for(const table of BACKUP_TABLES){
+  if(table==="VerificationCode"){normalized[table]=[];importedCounts[table]=0;continue;}
+  const info=await db.prepare("PRAGMA table_info('"+table+"')").all();
+  const columns=(info.results??[]).map(row=>row.name);schemas[table]=columns;
+  normalized[table]=snapshot.data[table].map((record)=>{
+   if(!record||typeof record!=="object"||Array.isArray(record))throw new SecurityError(400,"Backup contains an invalid "+table+" record.");
+   for(const key of Object.keys(record))if(!columns.includes(key))throw new SecurityError(400,"Backup has an unsupported field in "+table+".");
+   const row={};for(const column of columns)row[column]=record[column]===undefined?null:record[column];
+   return row;
+  });
+  if(table==="Session"){
+   sessionsRevoked=normalized[table].length;
+   for(const session of normalized[table]){session.revokedAt=now();session.revokeReason="BACKUP_RESTORE";}
+  }
+  importedCounts[table]=normalized[table].length;
+ }
+ const total=Object.values(importedCounts).reduce((sum,count)=>sum+count,0);
+ if(total===0)throw new SecurityError(400,"Cannot restore an empty backup.");
+ const statements=DELETE_ORDER.map(table=>db.prepare("DELETE FROM "+table));
+ for(const table of INSERT_ORDER){
+  const columns=schemas[table],rows=normalized[table];
+  for(let offset=0;offset<rows.length;offset+=20){
+   const chunk=rows.slice(offset,offset+20),tuple="("+columns.map(()=>"?").join(",")+")";
+   const sql="INSERT INTO "+table+" ("+columns.join(",")+") VALUES "+chunk.map(()=>tuple).join(",");
+   const values=[];for(const row of chunk)for(const column of columns)values.push(row[column]);
+   statements.push(db.prepare(sql).bind(...values));
+  }
+ }
+ if(statements.length>900)throw new SecurityError(413,"Backup is too large for a single atomic D1 restore. Export a smaller database snapshot or use the managed migration procedure.");
+ try{await db.batch(statements);}catch{throw new SecurityError(400,"Backup restore failed validation; the database was not changed.");}
+ await recordAudit(db,{userId:actor.id,actorId:actor.id,action:"DATABASE_BACKUP_RESTORED",category:"SECURITY",severity:"CRITICAL",entityType:"DatabaseBackup",metadata:{backupCreatedAt:snapshot.createdAt,importedCounts,sessionsRevoked,verificationCodesDiscarded:codesDiscarded}});
+ return {importedCounts,sessionsRevoked,codesDiscarded};
+}
 async function route(request,env,path){
  const auth=await requireRoles(request,env,["SECURITY_ADMIN"]),db=env.DB,actor=auth.user.id,method=request.method;
  if(env.API_RATE_LIMITER){const {success}=await env.API_RATE_LIMITER.limit({key:"user:"+actor});if(!success)throw new SecurityError(429,"Too many requests. Please slow down.");}
@@ -296,7 +356,19 @@ async function route(request,env,path){
   await audit(auth.context,db,actor,"ADMIN_CREATED","User",id,{role});
   return ok({admin:{id,email,fullName,role,status:"ACTIVE"},temporaryPassword:temporary},201);
  }
- if((method==="GET"&&path==="/backups/export")||(method==="POST"&&path==="/backups/import"))throw new SecurityError(501,"D1 backup export/import is being migrated separately; no destructive restore is enabled yet.");
+ if(method==="GET"&&path==="/backups/export"){
+  const backup=await createD1Backup(db);
+  return new Response(backup.body,{status:200,headers:{"content-type":"application/json; charset=utf-8","content-disposition":`attachment; filename="${backup.filename}"`,"cache-control":"no-store"}});
+ }
+ if(method==="POST"&&path==="/backups/import"){
+  const form=await request.formData();
+  if(form.get("confirmation")!=="REPLACE ALL DATA")throw new SecurityError(400,"Type REPLACE ALL DATA to confirm this restore.");
+  const file=form.get("backup");
+  if(!file||typeof file.text!=="function")throw new SecurityError(400,"Select a database backup file first.");
+  if(file.size>25*1024*1024)throw new SecurityError(413,"Backup file exceeds the 25 MB restore limit.");
+  const result=await restoreD1Backup(db,await file.text(),{id:actor,email:auth.user.email});
+  return ok({...result,reauthenticate:true});
+ }
  throw new SecurityError(404,"Endpoint not found.");
 }
 function randomToken(){const bytes=new Uint8Array(18);crypto.getRandomValues(bytes);let s="";for(const b of bytes)s+=String.fromCharCode(b);return btoa(s).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_");}
