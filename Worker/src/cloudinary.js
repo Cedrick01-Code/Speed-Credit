@@ -39,7 +39,9 @@ export function hasAllowedFileSignature(bytes, mimeType) {
 }
 export async function uploadCloudinaryFile(env, { ownerId, fileName, mimeType, bytes }) {
   const { cloud, key, secret } = credentials(env);
-  const ext = mimeType === "application/pdf" ? "pdf" : mimeType === "image/png" ? "png" : "jpg";
+  const extensions = { "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png", "image/gif": "gif", "image/webp": "webp" };
+  const ext = extensions[mimeType];
+  if (!ext) throw new Error("Unsupported Cloudinary file type.");
   const resourceType = mimeType === "application/pdf" ? "raw" : "image";
   const id = crypto.randomUUID();
   const publicId = `speed-credit/${ownerId}/${id}${resourceType === "raw" ? ".pdf" : ""}`;
