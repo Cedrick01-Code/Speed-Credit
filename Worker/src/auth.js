@@ -156,9 +156,10 @@ export async function issueCode(db, env, { userId, target, purpose, channel, lab
   await replaceVerificationCode(db, { userId, target, purpose, codeHash: await bcrypt.hash(code, 10), expiresAt: new Date(Date.now() + ttlMs) });
   return sendCode(env, channel, target, code, label, ttlMs);
 }
-export async function consumeCode(db, target, purpose, code) {
+export async function consumeCode(db, target, purpose, code, expectedUserId = null) {
   const record = await findVerificationCode(db, target, purpose);
   if (!record) throw new HttpError(400, "Code not found. Request a new one.");
+  if (expectedUserId && record.userId !== expectedUserId) throw new HttpError(403, "Verification code does not belong to this account.");
   if (record.consumedAt) throw new HttpError(400, "Code already used.");
   if (Date.parse(record.expiresAt) < Date.now()) throw new HttpError(400, "Code expired. Request a new one.");
   if (record.attempts >= record.maxAttempts) throw new HttpError(429, "Too many attempts. Request a new code.");
@@ -296,7 +297,7 @@ async function routeAuth(request, env, path) {
     const code = requiredString(data.code, "Code", 4, 10), user = await findUserById(db, challenge.sub);
     if (!user) throw new HttpError(401, "Account no longer exists.");
     if (user.status !== "ACTIVE") throw new HttpError(403, `Account is ${user.status.toLowerCase()}.`);
-    await consumeCode(db, user.phone ?? user.email ?? "", "ADMIN_MFA", code);
+    await consumeCode(db, user.phone ?? user.email ?? "", "ADMIN_MFA", code, user.id);
     const policy = await getSecurityPolicy(db), denial = await ipPolicyDenial(db, user.role, context, policy);
     if (denial) throw new HttpError(403, denial);
     const session = await recordLoginSession(db, user, context, env);
