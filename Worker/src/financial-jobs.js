@@ -33,11 +33,16 @@ async function notifyAdmins(db, roles, title, message, type, loanId) {
 }
 
 async function claimReminder(db, scheduleId, userId, kind, sentOn) {
-  const result=await db.prepare(`INSERT INTO ReminderLog (id,scheduleId,userId,kind,sentOn,createdAt)
-    SELECT ?,?,?,?,?,? WHERE NOT EXISTS (
-      SELECT 1 FROM ReminderLog WHERE scheduleId=? AND kind=? AND sentOn=?
-    )`).bind(uid(),scheduleId,userId,kind,sentOn,nowIso(),scheduleId,kind,sentOn).run();
-  return Number(result.meta?.changes??0)===1;
+  try {
+    const result=await db.prepare(`INSERT INTO ReminderLog (id,scheduleId,userId,kind,sentOn,createdAt)
+      SELECT ?,?,?,?,?,? WHERE NOT EXISTS (
+        SELECT 1 FROM ReminderLog WHERE scheduleId=? AND kind=? AND sentOn=?
+      )`).bind(uid(),scheduleId,userId,kind,sentOn,nowIso(),scheduleId,kind,sentOn).run();
+    return Number(result.meta?.changes??0)===1;
+  } catch (error) {
+    if (/UNIQUE constraint failed|SQLITE_CONSTRAINT/i.test(String(error?.message??error))) return false;
+    throw error;
+  }
 }
 
 export async function runReminderMaintenance(db, now = new Date(), reminderLeadDays = 3) {
