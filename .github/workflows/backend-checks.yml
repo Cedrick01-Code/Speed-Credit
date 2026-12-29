@@ -39,7 +39,7 @@ jobs:
       - name: Refresh patched backend dependencies
         run: |
           npm install --package-lock-only --save multer@^2.0.2
-          npm install --package-lock-only --save-dev vitest@^5.1.2
+          npm install --package-lock-only --save-dev vitest@^5.1.2 vite@^8.4.6
           npm audit fix --package-lock-only || true
       - run: npm ci
       - name: Inspect dependency advisories
