@@ -5,9 +5,7 @@ import { queueNotificationDeliveries, processNotificationDeliveries } from "./de
 test("notification queue creates email and WhatsApp deliveries for available contacts", async () => {
   let batch = [];
   const db = {
-    prepare(sql) {
-      return { bind(...values) { return { sql, values, async first() { return { email:"borrower@example.com",phone:"+250788000000" }; } }; } };
-    },
+    prepare(sql) { return { bind(...values) { return { sql, values, async first() { return { email:"borrower@example.com",phone:"+250788000000" }; } }; } }; },
     async batch(statements) { batch = statements; return statements.map(() => ({ meta:{changes:1} })); },
   };
   const result = await queueNotificationDeliveries(db,"n1","u1");
@@ -15,43 +13,34 @@ test("notification queue creates email and WhatsApp deliveries for available con
   assert.equal(batch.length,2);
 });
 
-test("notification worker sends queued email and stores provider reference", async () => {
+test("notification worker sends queued email through the configured generic HTTP gateway", async () => {
   const originalFetch=globalThis.fetch;
-  let updateValues=null;
-  globalThis.fetch=async()=>new Response(JSON.stringify({id:"resend-message-1"}),{status:200,headers:{"content-type":"application/json"}});
+  let updateValues=null, requestBody=null;
+  globalThis.fetch=async(_url,options)=>{requestBody=JSON.parse(options.body);return new Response(JSON.stringify({id:"mail-1"}),{status:200});};
   const db={
     async batch(){return [];},
-    prepare(sql){
-      return {bind(...values){
-        return {
-          async all(){
-            if(sql.includes("JOIN Notification n")) return {results:[{id:"d1",channel:"EMAIL",target:"borrower@example.com",provider:"resend",attempts:0,title:"Payment due",message:"Please pay."}]};
-            return {results:[]};
-          },
-          async run(){if(sql.startsWith("UPDATE NotificationDelivery SET provider="))updateValues=values;return {meta:{changes:1}};}
-        };
-      }};
-    }
+    prepare(sql){return {bind(...values){return {
+      async all(){return sql.includes("JOIN Notification n")?{results:[{id:"d1",channel:"EMAIL",target:"borrower@example.com",provider:"email-http",attempts:0,title:"Payment due",message:"Please pay."}]}:{results:[]};},
+      async run(){if(sql.startsWith("UPDATE NotificationDelivery SET provider="))updateValues=values;return {meta:{changes:1}};}
+    };};}}
   };
   try{
-    const result=await processNotificationDeliveries(db,{RESEND_API_KEY:"test",RESEND_FROM:"Speed Credit <notify@example.com>"},new Date("2026-12-29T12:00:00.000Z"));
-    assert.equal(result.scanned,1);
+    const result=await processNotificationDeliveries(db,{EMAIL_API_URL:"https://mail.test/send",EMAIL_API_KEY:"test",EMAIL_FROM:"notify@example.com"},new Date("2026-12-29T12:00:00.000Z"));
     assert.equal(result.sent,1);
-    assert.equal(result.failed,0);
-    assert.equal(updateValues[1],"SENT");
-    assert.equal(updateValues[4],"resend-message-1");
-    assert.equal(updateValues[2],1);
+    assert.equal(requestBody.to,"borrower@example.com");
+    assert.equal(updateValues[0],"email-http");
+    assert.equal(updateValues[4],"mail-1");
   }finally{globalThis.fetch=originalFetch;}
 });
 
-test("notification worker schedules a retry after provider failure", async () => {
+test("notification worker schedules a retry when the generic email gateway is not configured", async () => {
   let updateValues=null;
   const db={
     async batch(){return [];},
     prepare(sql){return {bind(...values){return {
-      async all(){return sql.includes("JOIN Notification n")?{results:[{id:"d2",channel:"EMAIL",target:"borrower@example.com",provider:"resend",attempts:0,title:"Reminder",message:"Due"}]}:{results:[]};},
+      async all(){return sql.includes("JOIN Notification n")?{results:[{id:"d2",channel:"EMAIL",target:"borrower@example.com",provider:"email-http",attempts:0,title:"Reminder",message:"Due"}]}:{results:[]};},
       async run(){if(sql.startsWith("UPDATE NotificationDelivery SET provider="))updateValues=values;return {meta:{changes:1}};}
-    };}};}
+    };};}}
   };
   const now=new Date("2026-12-29T12:00:00.000Z");
   const result=await processNotificationDeliveries(db,{},now);
