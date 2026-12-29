@@ -69,8 +69,6 @@ function channelLabel(channel?: string): string {
   switch (channel) {
     case "EMAIL":
       return "email"
-    case "WHATSAPP":
-      return "WhatsApp"
     case "SMS":
       return "SMS"
     default:
@@ -123,7 +121,7 @@ export default function LoginPage() {
     event.preventDefault()
     resetFlow()
     if (!identifier.trim() || !password) {
-      setError("Enter your email or phone number and your password.")
+      setError("Enter your email address and your password.")
       return
     }
     if (!identifier.includes("@")) {
@@ -181,7 +179,7 @@ export default function LoginPage() {
     event.preventDefault()
     resetFlow()
     if (target.trim().length < 3) {
-      setError("Enter the email or phone number on the account.")
+      setError("Enter the email address on the account.")
       return
     }
     setPending(true)
@@ -192,7 +190,7 @@ export default function LoginPage() {
       }>("/api/v1/auth/forgot-password", { target: target.trim() })
       setNotice(
         result.message ??
-          "If that contact is registered, a recovery code has been sent.",
+          "If that email is registered, a recovery code has been sent.",
       )
       setStep("sent")
     } catch (cause) {
@@ -239,7 +237,7 @@ export default function LoginPage() {
     resetFlow()
     if (target.trim().length < 3 || !/^\d{4,10}$/.test(code)) {
       setError(
-        "Enter the email or phone you signed up with and the code it received.",
+        "Enter the email address you signed up with and the code it received.",
       )
       return
     }
@@ -275,7 +273,7 @@ export default function LoginPage() {
 
   const subtitle =
     surface === "forgot"
-      ? "We will send a code to your registered email or phone."
+      ? "We will send a recovery code to your registered email address."
       : surface === "reset"
         ? "Use the recovery code to choose a new password."
         : surface === "verify"
@@ -347,12 +345,12 @@ export default function LoginPage() {
             {surface === "login" && step === "credentials" && (
               <form onSubmit={submitLogin} className="space-y-4">
                 <div>
-                  <label className={labelClass}>Email or Phone</label>
+                  <label className={labelClass}>Email address</label>
                   <input
                     type="text"
                     value={identifier}
                     onChange={(e) => setIdentifier(e.target.value)}
-                    placeholder="you@example.rw or +250788000000"
+                    placeholder="you@example.rw"
                     autoComplete="username"
                     className={inputClass}
                   />
@@ -616,7 +614,7 @@ export default function LoginPage() {
                     type="text"
                     value={target}
                     onChange={(e) => setTarget(e.target.value)}
-                    placeholder="the contact on your account"
+                    placeholder="the email address on your account"
                     className={inputClass}
                   />
                 </div>
@@ -682,7 +680,7 @@ export default function LoginPage() {
                     type="text"
                     value={target}
                     onChange={(e) => setTarget(e.target.value)}
-                    placeholder="the contact you signed up with"
+                    placeholder="the email address you signed up with"
                     className={inputClass}
                   />
                 </div>
