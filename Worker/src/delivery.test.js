@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { queueNotificationDeliveries, processNotificationDeliveries } from "./delivery.js";
 
-test("notification queue creates email and WhatsApp deliveries for available contacts", async () => {
+test("notification queue creates email deliveries only; WhatsApp is reserved for feedback replies", async () => {
   let batch = [];
   const db = {
     prepare(sql) {
@@ -18,8 +18,10 @@ test("notification queue creates email and WhatsApp deliveries for available con
     },
   };
   const result = await queueNotificationDeliveries(db, "n1", "u1");
-  assert.equal(result.queued, 2);
-  assert.equal(batch.length, 2);
+  assert.equal(result.queued, 1);
+  assert.equal(batch.length, 1);
+  assert.match(batch[0].sql, /\x27EMAIL\x27/);
+  assert.doesNotMatch(batch[0].sql, /WHATSAPP/);
 });
 
 function deliveryDb(delivery, onUpdate) {
