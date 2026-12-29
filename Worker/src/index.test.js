@@ -18,7 +18,7 @@ test("health reports connected D1 but never claims the API is ready", async () =
   assert.equal(body.database, "connected");
   assert.equal(body.cloudinary, "configured");
   assert.equal(body.apiReady, false);
-  assert.equal(body.migrationStatus, "authentication_in_progress");
+  assert.equal(body.migrationStatus, "backend_migration_in_progress");
 });
 
 test("health reports unavailable when the D1 binding is missing", async () => {
@@ -65,4 +65,5 @@ test("unknown routes return JSON 404", async () => {
 test("preflight responds without touching D1", async () => {
   const response = await handleRequest(request("/health", { method: "OPTIONS" }), { FRONTEND_URL: "https://speed-credit.example" });
   assert.equal(response.status, 204);
+  assert.match(response.headers.get("access-control-allow-headers"), /X-PWA-Queued-At/);
 });
