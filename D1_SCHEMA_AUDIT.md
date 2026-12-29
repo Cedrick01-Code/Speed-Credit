@@ -16,7 +16,7 @@ The existing application tables are:
 - `AuditLog`, `SecurityPolicy`, `IpAccessRule`, `SecurityEvent`, `PasswordChangeRequest`
 - `ClientMessage`, `ClientMessageReply`, `IdempotencyKey`, `FileRecord`
 
-The schema also contains Cloudflare's internal `_cf_KV` table. This is not an application table. The Wrangler migration ledger `d1_migrations` is also present and records the two additive Worker migrations applied to this database.
+The schema also contains Cloudflare's internal `_cf_KV` table. This is not an application table. The Wrangler migration ledger `d1_migrations` is also present and records the three additive Worker migrations applied to this database.
 
 ## Cleanup performed
 
@@ -32,4 +32,4 @@ This audit does **not** mean the backend has migrated to D1. The current backend
 - `0002_notification_delivery_retries.sql`: adds `nextAttemptAt`, `lastAttemptAt`, `deliveredAt` and `readAt` to `NotificationDelivery`, plus the retry index.
 - `0003_operational_query_indexes.sql`: adds composite indexes for payment evidence reservation/review, overdue schedule scans, admin inbox ordering and WhatsApp delivery-status polling. Applied to the target D1 database on 2026-12-29.
 
-Both migration filenames are recorded in `d1_migrations`. The application-level `schema_migrations` table separately records the notification retry migration for the project's schema audit history.
+All three migration filenames are recorded in `d1_migrations`. The application-level `schema_migrations` table records the baseline audit plus migrations `0002` and `0003`.
