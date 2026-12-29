@@ -4,7 +4,7 @@ compatibility_date = "2026-12-29"
 workers_dev = true
 
 [triggers]
-crons = ["0 * * * *"]
+crons = ["0 * * * *", "30 3 * * *"]
 
 [[d1_databases]]
 binding = "DB"
@@ -15,6 +15,7 @@ migrations_dir = "migrations"
 [vars]
 # Set FRONTEND_URL as a Worker variable after the Firebase Hosting URL is confirmed.
 DEFAULT_AFTER_DAYS = "90"
+CLOUDINARY_ORPHAN_GRACE_HOURS = "24"
 
 # Approximate per-location edge throttling for auth endpoints; user lockout remains enforced in D1.
 [[ratelimits]]
