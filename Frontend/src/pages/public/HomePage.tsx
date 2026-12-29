@@ -46,7 +46,8 @@ type LandingPanel = "services" | "contact" | null
 export default function HomePage() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [panel, setPanel] = useState<LandingPanel>(null)
-  const [contact, setContact] = useState({ name: "", email: "", phone: "", message: "" })\n  const [numberSaved, setNumberSaved] = useState(false)
+  const [contact, setContact] = useState({ name: "", email: "", phone: "", message: "" })
+  const [numberSaved, setNumberSaved] = useState(false)\n  const [numberSaved, setNumberSaved] = useState(false)
   const [sending, setSending] = useState(false)
   const [contactError, setContactError] = useState<string | null>(null)
   const [receivedId, setReceivedId] = useState<string | null>(null)
@@ -71,7 +72,23 @@ export default function HomePage() {
       setReceivedId(null)
     }
 
-  const saveWhatsAppNumber = () => {\n    const phone = contact.phone.trim()\n    if (!/^\\+?[0-9 ()-]{8,20}$/.test(phone)) { setContactError("Enter a valid WhatsApp number with country code, then save it."); return }\n    localStorage.setItem("speed-credit-whatsapp-number", phone)\n    setNumberSaved(true)\n    setContactError(null)\n  }\n\n  useEffect(() => {\n    const saved = localStorage.getItem("speed-credit-whatsapp-number")\n    if (saved) setContact((current) => ({ ...current, phone: saved }))\n  }, [])\n\n  const submitContact = async (event: React.FormEvent) => {
+  const saveWhatsAppNumber = () => {\n    const phone = contact.phone.trim()\n    if (!/^\\+?[0-9 ()-]{8,20}$/.test(phone)) { setContactError("Enter a valid WhatsApp number with country code, then save it."); return }\n    localStorage.setItem("speed-credit-whatsapp-number", phone)\n    setNumberSaved(true)\n    setContactError(null)\n  }\n\n  useEffect(() => {\n    const saved = localStorage.getItem("speed-credit-whatsapp-number")\n    if (saved) setContact((current) => ({ ...current, phone: saved }))\n  }, [])\n\n  const saveWhatsAppNumber = () => {
+    const phone = contact.phone.trim()
+    if (!/^\\+?[0-9 ()-]{8,20}$/.test(phone)) {
+      setContactError("Enter a valid WhatsApp number with country code, then save it.")
+      return
+    }
+    localStorage.setItem("speed-credit-whatsapp-number", phone)
+    setNumberSaved(true)
+    setContactError(null)
+  }
+
+  useEffect(() => {
+    const saved = localStorage.getItem("speed-credit-whatsapp-number")
+    if (saved) setContact((current) => ({ ...current, phone: saved }))
+  }, [])
+
+  const submitContact = async (event: React.FormEvent) => {
     event.preventDefault()
     setContactError(null)
     setReceivedId(null)
@@ -83,8 +100,10 @@ export default function HomePage() {
 
     if (name.length < 2) return setContactError("Enter your name (at least 2 characters).")
     if (!email.includes("@")) return setContactError("Enter a valid email address.")
+    if (!/^\\+?[0-9 ()-]{8,20}$/.test(phone)) return setContactError("Enter your WhatsApp number with country code.")
     if (message.length < 5) return setContactError("Write a message of at least 5 characters.")
 
+    const whatsappWindow = window.open("about:blank", "_blank")
     setSending(true)
     try {
       const result = await publicApi.post<{ received: boolean; id: string }>(
@@ -92,8 +111,18 @@ export default function HomePage() {
         { name, email, message, ...(phone ? { phone } : {}) },
       )
       setReceivedId(result.id)
-      setContact({ name: "", email: "", phone: "", message: "" })
+      localStorage.setItem("speed-credit-whatsapp-number", phone)
+      const text = encodeURIComponent(`Speed Credit feedback
+Name: ${name}
+Email: ${email}
+WhatsApp: ${phone}
+Message: ${message}
+Reference: ${result.id}`)
+      if (whatsappWindow) whatsappWindow.location.href = `https://wa.me/250780129985?text=${text}`
+      setContact({ name: "", email: "", phone, message: "" })
+      setNumberSaved(true)
     } catch (error) {
+      whatsappWindow?.close()
       setContactError(
         error instanceof ApiError
           ? error.message
@@ -248,6 +277,8 @@ export default function HomePage() {
               <label className="block text-xs font-medium uppercase tracking-wider text-slate-300" htmlFor="contact-phone">Your WhatsApp Number
                 <input id="contact-phone" type="tel" autoComplete="tel" value={contact.phone} onChange={setContactField("phone")} placeholder="+2507XXXXXXXX" className="mt-1.5 min-h-11 w-full min-w-0 rounded-lg border border-[#334155] bg-[#0d1626] px-3 py-2 text-base normal-case tracking-normal text-slate-100 placeholder-slate-400 sm:text-sm" />
               </label>
+              <button type="button" onClick={saveWhatsAppNumber} className="min-h-10 rounded-lg border border-emerald-500/40 px-3 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/10">Save WhatsApp number</button>
+              {numberSaved && <p className="text-xs text-emerald-400">Number saved on this device and will be reused until you change it.</p>}
               <label className="block text-xs font-medium uppercase tracking-wider text-slate-300" htmlFor="contact-message">Message
                 <textarea id="contact-message" required minLength={5} rows={4} value={contact.message} onChange={setContactField("message")} placeholder="How can we help?" className="mt-1.5 w-full min-w-0 resize-y rounded-lg border border-[#334155] bg-[#0d1626] px-3 py-3 text-base normal-case tracking-normal text-slate-100 placeholder-slate-400 sm:text-sm" />
               </label>
