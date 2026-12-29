@@ -79,3 +79,10 @@ export async function authorizedFetch(
     headers,
   });
 }
+
+export async function refreshCurrentFirebaseUser(): Promise<boolean> {
+  const user = auth.currentUser;
+  if (!user) return false;
+  await user.reload();
+  return Boolean(auth.currentUser?.emailVerified);
+}
