@@ -30,23 +30,23 @@ test("penalty delta follows the legacy monthly prorating and rounding rule", () 
 });
 
 test("financial maintenance safely reports an empty portfolio", async () => {
-  const db={prepare(){return {bind(){return {all:async()=>({results:[]})};}};}};
+  const db={async batch(){return [];},prepare(){return {bind(){return {all:async()=>({results:[]})};}};}};
   const result=await runFinancialMaintenance(db,new Date("2026-12-29T12:00:00.000Z"));
   assert.deepEqual(result,{markedOverdue:0,heldForReview:0,penaltiesApplied:0,defaulted:0,completed:0,runDate:"2026-12-29"});
 });
 
 test("reminder and suspension jobs are no-ops when there are no eligible rows", async () => {
-  const db={prepare(){return {bind(){return {all:async()=>({results:[]})};}};}};
+  const db={async batch(){return [];},prepare(){return {bind(){return {all:async()=>({results:[]})};}};}};
   assert.deepEqual(await runReminderMaintenance(db,new Date("2026-12-29T12:00:00.000Z")),{remindersSent:0,overdueNotices:0});
   assert.deepEqual(await runSuspensionMaintenance(db,new Date("2026-12-29T12:00:00.000Z")),{suspended:0});
 });
 
 test("audit retention uses the configured policy window", async () => {
   const statements=[];
-  const db={prepare(sql){return {bind(...values){return {
+  const db={prepare(sql){return {
     async first(){return {auditLogRetentionDays:90};},
-    async run(){statements.push({sql,values});return {meta:{changes:5}};}
-  };}};}};
+    bind(...values){return {async run(){statements.push({sql,values});return {meta:{changes:5}};}};}
+  };}};
   const result=await runAuditRetentionMaintenance(db,new Date("2026-12-29T12:00:00.000Z"));
   assert.equal(result.retentionDays,90);
   assert.equal(result.deleted,5);
