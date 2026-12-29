@@ -66,7 +66,10 @@ export default function ClientProfile() {
     () => void profile.reload(),
   )
 
-  const [whatsappNumber, setWhatsappNumber] = useState("")\n  const [whatsappSaved, setWhatsappSaved] = useState(false)\n  const saveWhatsapp = useAction<{ whatsappNumber: string }, { whatsappNumber: string | null }>((body) => api.put("/api/v1/client/profile", body), () => { setWhatsappSaved(true); void profile.reload() })\n  const [contactType, setContactType] = useState<"EMAIL" | "PHONE">("EMAIL")
+  const [whatsappNumber, setWhatsappNumber] = useState("")
+  const [whatsappSaved, setWhatsappSaved] = useState(false)
+  const saveWhatsapp = useAction<{ whatsappNumber: string }, { whatsappNumber: string | null }>((body) => api.put("/api/v1/client/profile", body), () => { setWhatsappSaved(true); void profile.reload() })
+  const [contactType, setContactType] = useState<"EMAIL" | "PHONE">("EMAIL")
   const [contactValue, setContactValue] = useState("")
   const [code, setCode] = useState("")
   const [pendingVerification, setPendingVerification] = useState<string | null>(null)
