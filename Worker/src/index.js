@@ -6,6 +6,7 @@ import { handleSecurityRequest } from "./security.js";
 import { handlePublicRequest } from "./public.js";
 import { handleRealtimeRequest } from "./realtime.js";
 import { handleReportsRequest } from "./reports.js";
+import { runFinancialMaintenance } from "./financial-jobs.js";
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 
@@ -179,4 +180,9 @@ export async function handleRequest(request, env = {}) {
   return json({ status: "error", message: "Endpoint not found." }, 404, origin);
 }
 
-export default { fetch: handleRequest };
+export default {
+  fetch: handleRequest,
+  scheduled(_controller, env, ctx) {
+    ctx.waitUntil(runFinancialMaintenance(env.DB, new Date(), Number(env.DEFAULT_AFTER_DAYS ?? 90)));
+  },
+};
