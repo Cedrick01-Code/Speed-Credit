@@ -22,26 +22,14 @@ jobs:
       - id: check
         env:
           CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          JWT_SECRET: ${{ secrets.JWT_ACCESS_SECRET }}
-          CLOUDINARY_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
-          CLOUDINARY_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
-          CLOUDINARY_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
-          EMAIL_URL: ${{ secrets.EMAIL_API_URL }}
-          EMAIL_KEY: ${{ secrets.EMAIL_API_KEY }}
-          EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
-          WHATSAPP_URL: ${{ secrets.WHATSAPP_SERVICE_URL }}
-          WHATSAPP_SECRET: ${{ secrets.WHATSAPP_SERVICE_SECRET }}
           FIREBASE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SPEED_CREDIT_D6443 }}
         run: |
           missing_worker=()
-          for name in CF_TOKEN JWT_SECRET CLOUDINARY_NAME CLOUDINARY_KEY CLOUDINARY_SECRET EMAIL_URL EMAIL_KEY EMAIL_FROM WHATSAPP_URL WHATSAPP_SECRET; do
-            if [[ -z "${!name}" ]]; then missing_worker+=("$name"); fi
-          done
-          if [[ ${#missing_worker[@]} -eq 0 ]]; then
+          if [[ -n "$CF_TOKEN" ]]; then
             echo "worker_ready=true" >> "$GITHUB_OUTPUT"
           else
             echo "worker_ready=false" >> "$GITHUB_OUTPUT"
-            echo "Worker deployment credentials missing: ${missing_worker[*]}" >> "$GITHUB_STEP_SUMMARY"
+            echo "Missing CLOUDFLARE_API_TOKEN" >> "$GITHUB_STEP_SUMMARY"
           fi
           if [[ -n "$FIREBASE_ACCOUNT" ]]; then
             echo "firebase_ready=true" >> "$GITHUB_OUTPUT"
@@ -67,22 +55,6 @@ jobs:
           cache: npm
           cache-dependency-path: Worker/package-lock.json
       - run: npm ci
-      - name: Configure Worker secrets
-        env:
-          JWT_ACCESS_SECRET: ${{ secrets.JWT_ACCESS_SECRET }}
-          CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
-          CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
-          CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
-          EMAIL_API_URL: ${{ secrets.EMAIL_API_URL }}
-          EMAIL_API_KEY: ${{ secrets.EMAIL_API_KEY }}
-          EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
-          WHATSAPP_SERVICE_URL: ${{ secrets.WHATSAPP_SERVICE_URL }}
-          WHATSAPP_SERVICE_SECRET: ${{ secrets.WHATSAPP_SERVICE_SECRET }}
-        run: |
-          set -euo pipefail
-          for name in JWT_ACCESS_SECRET CLOUDINARY_CLOUD_NAME CLOUDINARY_API_KEY CLOUDINARY_API_SECRET EMAIL_API_URL EMAIL_API_KEY EMAIL_FROM WHATSAPP_SERVICE_URL WHATSAPP_SERVICE_SECRET; do
-            printf '%s' "${!name}" | npx wrangler secret put "$name"
-          done
       - name: Deploy Cloudflare Worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
