@@ -18,7 +18,7 @@ test("health reports connected D1 but never claims the API is ready", async () =
   assert.equal(body.database, "connected");
   assert.equal(body.cloudinary, "configured");
   assert.equal(body.apiReady, false);
-  assert.equal(body.migrationStatus, "foundation_only");
+  assert.equal(body.migrationStatus, "authentication_in_progress");
 });
 
 test("health reports unavailable when the D1 binding is missing", async () => {
@@ -33,6 +33,17 @@ test("version endpoint refuses to imply route parity", async () => {
   const response = await handleRequest(request("/api/v1"), {});
   assert.equal(response.status, 503);
   assert.equal((await response.json()).status, "migration_in_progress");
+});
+
+test("auth routes are routed to the D1 authentication handler", async () => {
+  const response = await handleRequest(request("/api/v1/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ identifier: "a@b.com", password: "bad" }) }), { DB: { prepare: () => ({ bind: () => ({ first: async () => null }) }) }, JWT_ACCESS_SECRET: "x".repeat(40), FRONTEND_URL: "https://speed-credit.example" });
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).message, "Invalid credentials.");
+});
+
+test("rejects an unapproved browser origin", async () => {
+  const response = await handleRequest(request("/health", { headers: { Origin: "https://attacker.example" } }), { FRONTEND_URL: "https://speed-credit.example" });
+  assert.equal(response.status, 403);
 });
 
 test("unknown routes return JSON 404", async () => {
