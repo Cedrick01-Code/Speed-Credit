@@ -4,7 +4,7 @@ This file records the environment-variable names for the production migration. D
 
 ## Important implementation status
 
-The current production backend remains Express/Prisma using MongoDB. The separate Cloudflare Worker branch now contains D1-backed authentication, loan, payment, security, messaging, public support, report and realtime route groups. The Worker is not deployed as the production replacement; financial reconciliation, provider verification and end-to-end tests remain before cutover.
+The current production backend remains Express/Prisma using MongoDB. The separate Cloudflare Worker branch now contains D1-backed authentication, loan, payment, security, messaging, public support, report and realtime route groups. The Worker is not deployed as the production replacement; financial reconciliation, provider verification and end-to-end tests remain before cutover. Worker Cron Triggers run financial maintenance hourly and Cloudinary orphan cleanup daily at 03:30 UTC.
 
 ## 1. Cloudflare Worker secrets (target API)
 
@@ -21,6 +21,8 @@ Configure these privately before enabling the Worker authentication routes (neve
 - `WHATSAPP_SERVICE_URL` and `WHATSAPP_SERVICE_SECRET` — authenticated bridge to the persistent WhatsApp Node service.
 - `KYC_PROVIDER`, `KYC_API_KEY`, `KYC_API_URL`, `KYC_COUNTRY` — KYC provider configuration.
 - `MAX_UPLOAD_BYTES` — optional Worker-side upload size ceiling.
+- `DEFAULT_AFTER_DAYS` — overdue-to-default escalation threshold (default `90`; currently a Wrangler variable).
+- `CLOUDINARY_ORPHAN_GRACE_HOURS` — minimum age before unreferenced Cloudinary assets are eligible for cleanup (default `24`; currently a Wrangler variable).
 
 D1 is a Worker binding, not a secret. The intended binding name is `DB`, bound to database `speed-credit-sql`. Do not put a D1 database ID or database URL in a secret.
 
@@ -45,7 +47,7 @@ Do not deploy this Express backend as though it were a D1 Worker. Prisma's curre
 
 ## 3. Cloudinary configuration
 
-The current Express `Backend/src/services/storage.ts` supports local and S3 storage only. The Worker branch now contains an authenticated Cloudinary upload/download adapter for PDF, JPEG and PNG, but provider credentials have not yet been configured and the file lifecycle still needs end-to-end verification. Do not expose any Cloudinary secret in frontend variables.
+The current Express `Backend/src/services/storage.ts` supports local and S3 storage only. The Worker branch now contains authenticated Cloudinary upload/download, deletion of rejected payment evidence, and a daily orphan-cleanup job with a 24-hour grace period. Provider credentials have not yet been configured, so live upload/download/delete and failure-recovery verification remain pending. Do not expose any Cloudinary secret in frontend variables.
 
 Planned Cloudinary variables are exactly:
 
