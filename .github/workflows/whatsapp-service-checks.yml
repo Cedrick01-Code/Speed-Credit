@@ -2,7 +2,10 @@ name: WhatsApp service checks
 
 on:
   push:
-    branches: [main, production/cloudflare-d1-cloudinary]
+    branches:
+      - main
+      - production/cloudflare-d1-cloudinary
+      - production/backend-parity-hardening
     paths:
       - "WhatsAppService/**"
       - ".github/workflows/whatsapp-service-checks.yml"
@@ -22,8 +25,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: WhatsAppService/package-lock.json
-      - run: npm ci
-      - run: npm test
-      - run: docker build -t speed-credit-whatsapp .
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Check service syntax
+        run: npm test
+      - name: Build Docker image
+        run: docker build -t speed-credit-whatsapp:ci .
