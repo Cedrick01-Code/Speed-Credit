@@ -612,7 +612,7 @@ export default function ClientPaymentEvidence() {
                 <input
                   type="file"
                   id="evidence-file"
-                  accept=".jpg,.jpeg,.png,.pdf"
+                  accept=".jpg,.jpeg,.png,.gif,.webp,.pdf"
                   onChange={handleFileChange}
                   className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                   required
