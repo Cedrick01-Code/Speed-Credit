@@ -16,7 +16,7 @@ Working branch: `production/cloudflare-d1-cloudinary`
 
 ## Milestone 2 — Worker foundation
 
-**Status: implemented in source; 5/5 foundation tests passed locally with Node 22; not deployed**
+**Status: implemented in source; latest Worker CI passed 57/57 tests and Wrangler deploy dry-run; not deployed**
 
 - Added the Worker entry point, CORS preflight, D1 health check and explicit not-ready response.
 - Configured the `DB` binding and account-scoped Cloudflare rate-limit bindings.
@@ -24,7 +24,7 @@ Working branch: `production/cloudflare-d1-cloudinary`
 
 ## Milestone 3 — Authentication and security
 
-**Status: route implementation in progress verification; full auth/security route groups now present**
+**Status: auth/security route groups implemented; 57/57 Worker unit tests pass; D1 integration, concurrency and staging verification pending**
 
 - [x] Prepared-statement repositories for users, lockout, sessions, security policy, audit/security events, recovery contacts, verification codes and password requests.
 - [x] Port registration, verification, login, admin MFA, refresh, logout, current user, forgot/reset password and change-password.
