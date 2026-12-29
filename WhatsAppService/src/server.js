@@ -72,7 +72,7 @@ async function loadPersistentState() {
 }
 let persistQueue = Promise.resolve();
 function persistState() {
-  persistQueue = persistQueue.then(async () => {
+  persistQueue = persistQueue.catch(() => undefined).then(async () => {
     const snapshot = JSON.stringify({
       acceptedMessages: [...acceptedMessages.entries()].slice(-10000),
       messageAcknowledgements: [...messageAcknowledgements.entries()].slice(-10000),
