@@ -18,7 +18,7 @@ test("health reports connected D1 but never claims the API is ready", async () =
   assert.equal(body.database, "connected");
   assert.equal(body.cloudinary, "configured");
   assert.equal(body.apiReady, false);
-  assert.equal(body.migrationStatus, "backend_migration_in_progress");
+  assert.equal(body.migrationStatus, "d1_schema_verified_backend_cutover_pending");
 });
 
 test("health reports unavailable when the D1 binding is missing", async () => {

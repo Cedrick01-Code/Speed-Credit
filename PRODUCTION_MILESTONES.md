@@ -6,7 +6,7 @@ Working branch: `production/cloudflare-d1-cloudinary`
 
 ## Database migration — Cloudflare D1
 
-**Status: application runtime consolidated on Cloudflare Worker + D1; production cutover remains gated**
+**Status: D1 schema and repository foundation verified; endpoint-level authorization/concurrency tests and production cutover remain gated**
 
 - [x] Confirmed the Cloudflare database `speed-credit-sql`.
 - [x] Audited the PascalCase schema and confirmed all 21 application model tables are present.
@@ -15,7 +15,8 @@ Working branch: `production/cloudflare-d1-cloudinary`
 - [x] Added D1 schema audit documentation and operational indexes.
 - [x] Added and applied `0004_admin_inbox_ordering.sql`; verified the inbox query no longer requires a temporary sort.
 - [x] Added a reproducible initial D1 schema snapshot at `Worker/schema/0000_initial_schema.sql` for clean database bootstrap; it is intentionally separate from Wrangler's incremental migrations so it cannot be replayed against the existing production database.
-- [x] Extended Worker CI to bootstrap a clean local D1 database, apply migrations 0001–0004, and compile-check all application tables before the Worker deploy dry-run.
+- [x] Extended Worker CI to bootstrap a clean local D1 database, apply migrations 0001–0004, and compile-check all application tables and migration-added columns before the Worker deploy dry-run.
+- [x] Added a SQLite-backed integration suite for D1 repositories, verification/session records, notification queue/retry SQL, and scheduled maintenance; latest Worker CI passed 61/61 tests.
 - [x] Retired the legacy Express/Prisma backend and removed its database dependency, setup scripts and MongoDB-based CI job. Cloudflare Worker + D1 is the only backend implementation maintained in this repository.
 - [ ] Verify the D1 schema against every Worker query in a clean staging database and complete role-based integration/concurrency tests.
 
@@ -33,7 +34,7 @@ Working branch: `production/cloudflare-d1-cloudinary`
 
 ## Milestone 2 — Worker foundation
 
-**Status: implemented in source; latest Worker CI passed 60/60 tests and Wrangler deploy dry-run; not deployed**
+**Status: implemented in source; latest Worker CI passed 61/61 tests, clean D1 migration checks and Wrangler deploy dry-run; not deployed**
 
 - Added the Worker entry point, CORS preflight, D1 health check and explicit not-ready response.
 - Configured the `DB` binding and account-scoped Cloudflare rate-limit bindings.
@@ -41,7 +42,7 @@ Working branch: `production/cloudflare-d1-cloudinary`
 
 ## Milestone 3 — Authentication and security
 
-**Status: auth/security route groups implemented; 60/60 Worker unit tests pass; D1 integration, concurrency and staging verification pending**
+**Status: auth/security route groups implemented; 61/61 Worker tests pass; endpoint-level authorization, concurrency and staging verification pending**
 
 - [x] Prepared-statement repositories for users, lockout, sessions, security policy, audit/security events, recovery contacts, verification codes and password requests.
 - [x] Port registration, verification, login, admin MFA, refresh, logout, current user, password recovery/reset and change-password.
@@ -95,7 +96,7 @@ Working branch: `production/cloudflare-d1-cloudinary`
 - [x] Bounded JSZip/OOXML XLSX writer; spreadsheet text is emitted as inline strings and exports enforce row/column limits.
 - [x] Authenticated SSE invalidation stream using D1 polling for notifications, business, support and security updates.
 - [x] GitHub Actions checks for Worker unit tests plus Wrangler dry-run, frontend production build and WhatsApp service syntax/Docker image build.
-- [ ] Finish D1 integration, security/concurrency, report/realtime and role-based end-to-end tests for every portal and financial workflow.
+- [ ] Finish endpoint-level authorization/security/concurrency, report/realtime and role-based end-to-end tests for every portal and financial workflow.
 - [ ] Complete staging validation with real provider credentials, then perform the approved production Worker deployment, Firebase `VITE_API_URL` cutover and post-deployment smoke tests.
 
 ## Remaining work summary

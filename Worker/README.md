@@ -1,6 +1,6 @@
 # Speed Credit Cloudflare Worker
 
-The Cloudflare Worker is the sole backend implementation for Speed Credit. It contains authentication, client, loan, payment, security, messaging, public-support, reporting and realtime route groups. The Worker is **not yet approved for production cutover**: financial reconciliation, live provider verification, integration/concurrency tests and staging validation must pass first.
+The Cloudflare Worker is the sole backend implementation for Speed Credit. It contains authentication, client, loan, payment, security, messaging, public-support, reporting and realtime route groups. Its D1 schema, incremental migrations and repository/scheduled-job SQL have passed clean local integration checks and the Worker suite (61/61 tests). The Worker is **not yet approved for production cutover**: financial reconciliation, live provider verification, integration/concurrency tests and staging validation must pass first.
 
 ## Local checks
 
@@ -60,7 +60,7 @@ Cloudinary stores authenticated assets. The Worker accepts PDF/JPEG/PNG/GIF/WebP
 2. Verify Cloudinary upload/download/delete with live provider credentials and test cleanup recovery after provider or D1 failures.
 3. Configure and verify live Resend/WhatsApp notification delivery, Resend webhook events and retry/failure recovery with real credentials.
 4. Run the packaged WhatsApp Node service on an always-on host, configure a stable HTTPS tunnel and verify pairing plus end-to-end send/delivery/read acknowledgements.
-5. Finish D1 integration, security/concurrency, report/realtime and role-based end-to-end tests. Worker unit tests and Wrangler deploy dry-run, frontend production build and WhatsApp service syntax/Docker image build are enforced by GitHub Actions.
+5. Finish endpoint-level authorization/security/concurrency, report/realtime and role-based end-to-end tests. Worker unit tests and Wrangler deploy dry-run, frontend production build and WhatsApp service syntax/Docker image build are enforced by GitHub Actions.
 6. Complete staging validation with real provider credentials, then perform the approved production deployment, Firebase `VITE_API_URL` cutover and production smoke tests.
 
 ## Still required before cutover
