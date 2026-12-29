@@ -15,7 +15,7 @@ Working branch: `production/cloudflare-d1-cloudinary`
 
 ## Milestone 2 — Worker foundation
 
-**Status: implemented in source; tests not yet executed in this environment; not deployed**
+**Status: implemented in source; 5/5 foundation tests passed locally with Node 22; not deployed**
 
 - Added `Worker/src/index.js` with D1 connectivity health check, CORS preflight handling, and explicit migration-in-progress responses.
 - Added `Worker/wrangler.toml` with the `DB` binding to `speed-credit-sql`.
