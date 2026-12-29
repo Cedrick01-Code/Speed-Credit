@@ -11,6 +11,7 @@ This deployment runs on your own Kali/Linux PC and uses its disk for both the Wh
    ```env
    WHATSAPP_SERVICE_SECRET=<long-random-secret>
    WHATSAPP_CLIENT_ID=speed-credit-main
+   WHATSAPP_EXPECTED_PHONE=250780129985
    ```
 3. Start the service:
    ```bash
@@ -23,7 +24,7 @@ This deployment runs on your own Kali/Linux PC and uses its disk for both the Wh
    cloudflared tunnel --url http://127.0.0.1:3001
    ```
    Copy the generated `https://….trycloudflare.com` URL. In Cloudflare Worker settings, set `WHATSAPP_SERVICE_URL` to that URL and set `WHATSAPP_SERVICE_SECRET` to the same random secret used in this service.
-6. In Speed Credit Security Admin, open WhatsApp link, request the pairing QR and scan it from WhatsApp → Linked devices → Link a device.
+6. In Speed Credit Security Admin, open WhatsApp link, request the pairing QR and scan it from WhatsApp → Linked devices → Link a device using the account whose number is `+250780129985`. The service checks the linked account against `WHATSAPP_EXPECTED_PHONE` and refuses to send if a different WhatsApp account is paired.
 
 A Quick Tunnel URL changes when the tunnel is restarted. When that happens, update the Worker `WHATSAPP_SERVICE_URL` variable. For a stable URL, use a named Cloudflare Tunnel with a hostname in a domain managed by your Cloudflare account. Keep the service port private; do not publish port 3001 directly to the internet.
 
