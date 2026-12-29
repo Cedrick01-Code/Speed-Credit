@@ -10,6 +10,7 @@ import {
 } from "lucide-react"
 import { API_BASE_URL, ApiError, publicApi } from "../../services/api"
 import type { ApiUser } from "../../types"
+import { registerAndVerify, resendVerificationEmail } from "../../services/firebaseAuth"
 
 const inputClass =
   "w-full bg-[#0d1626] border border-[#1e2d45] focus:border-emerald-500/50 rounded-xl px-4 py-2.5 text-sm text-slate-200 placeholder-slate-600 focus:outline-none transition-colors"
@@ -24,7 +25,7 @@ type RegisterResponse = {
 }
 
 /** Client signup codes are paused, so signup moves directly to completion. */
-type Step = "form" | "done"
+type Step = "form" | "verify" | "done"
 
 function describeError(error: unknown, fallback: string): string {
   if (error instanceof ApiError) return error.message
@@ -60,9 +61,9 @@ export default function SignupPage() {
     setError(null)
     const email = form.email.trim()
     const phone = form.phone.trim()
-    if (!form.fullName.trim() || (!email && !phone)) {
+    if (!form.fullName.trim() || !email) {
       setError(
-        "Please fill in all required fields (Full name, Email or Phone, Password).",
+        "Please enter your full name, email address and password.",
       )
       return
     }
@@ -81,6 +82,7 @@ export default function SignupPage() {
 
     setPending(true)
     try {
+      await registerAndVerify(email, form.password)
       await publicApi.post<RegisterResponse>(
         "/api/v1/auth/register",
         {
@@ -90,7 +92,7 @@ export default function SignupPage() {
           ...(phone ? { phone } : {}),
         },
       )
-      setStep("done")
+      setStep("verify")
     } catch (cause) {
       setError(describeError(cause, "Could not create your account."))
     } finally {
@@ -146,7 +148,7 @@ export default function SignupPage() {
                   },
                   {
                     key: "email",
-                    label: "Email Address (optional)",
+                    label: "Email Address",
                     type: "email",
                     placeholder: "you@example.rw",
                   },
@@ -177,7 +179,7 @@ export default function SignupPage() {
                 ))}
 
                 <p className="text-[11px] text-slate-600 -mt-1">
-                  At least one of email or phone is required for sign-in.
+                  A valid email address is required. We will send a verification link before allowing sign-in.
                 </p>
 
                 <div>
@@ -255,6 +257,25 @@ export default function SignupPage() {
                   )}
                 </button>
               </form>
+            )}
+
+            {step === "verify" && (
+              <div className="text-center">
+                <div className="w-16 h-16 rounded-full bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center mx-auto mb-5">
+                  <CheckCircle size={28} className="text-emerald-400" />
+                </div>
+                <p className="text-sm text-slate-300 mb-2">Check your email to verify your account.</p>
+                <p className="text-xs text-slate-500 mb-5">
+                  Open the verification link sent to {form.email}. You must verify this address before signing in.
+                </p>
+                <button type="button" disabled={pending} onClick={async () => {
+                  setPending(true); setError(null)
+                  try { await resendVerificationEmail(); setError("A new verification link has been sent.") }
+                  catch (cause) { setError(describeError(cause, "Could not resend verification email.")) }
+                  finally { setPending(false) }
+                }} className={primaryClass}>Resend verification email</button>
+                <Link to="/login" className={primaryClass}>Go to sign in</Link>
+              </div>
             )}
 
             {step === "done" && (
