@@ -1,6 +1,7 @@
 # Speed Credit production milestones
 
 Updated: 2026-12-29  
+**Remaining production tasks: 6**
 Working branch: `production/cloudflare-d1-cloudinary`
 
 ## Milestone 1 — D1 baseline audit
@@ -32,7 +33,7 @@ Working branch: `production/cloudflare-d1-cloudinary`
 - [x] Session expiry/idle checks, lockout, verified MFA contact selection, IP/CIDR policy enforcement for IPv4 and IPv6.
 - [x] Security-admin policy, IP rules, user/session controls, events, audit logs/CSV, password approvals, admin creation, provider status, WhatsApp session controls and D1 backup/restore.
 - [x] Added the idempotent D1 migration `Worker/migrations/0001_refresh_token_history.sql`; the additive table is present in D1.
-- [ ] Run and pass the full auth/security tests, D1 integration tests, concurrent refresh/replay tests and staging smoke tests.
+
 
 ## Milestone 4 — Loan and financial lifecycle
 
@@ -44,8 +45,8 @@ Working branch: `production/cloudflare-d1-cloudinary`
 - [x] Loan-admin dashboard, client list/detail, application queue and loan details.
 - [x] Payment evidence submission/history, authenticated Cloudinary storage, admin evidence queue, approval/rejection, overdue queue and ledger adjustments/reversals.
 - [x] Repayment approval updates schedule, loan totals and ledger transaction in guarded D1 batches.
-- [ ] Port and verify penalty accrual/allocation, repayment reconciliation and all edge cases (partial, overpayment, late payment, reversal, duplicate submissions).
-- [ ] Complete financial integration tests and compare D1 results against the original backend.
+- [ ] Complete penalty accrual/allocation and reconcile all financial transitions and edge cases against the original backend.
+
 
 ## Milestone 5 — Files and messaging
 
@@ -55,8 +56,8 @@ Working branch: `production/cloudflare-d1-cloudinary`
 - [x] Short-lived authenticated download URLs; Cloudinary deletion helper.
 - [x] Loan-admin client inbox, email replies through Resend, WhatsApp replies through the existing authenticated Node service contract, and delivery-status polling for WhatsApp.
 - [x] Public contact form, support chat local fallback and optional Gemini integration.
-- [ ] Add Cloudinary orphan cleanup, file deletion routes and lifecycle reconciliation.
-- [ ] Add email delivery webhooks/status tracking, retries and notification delivery tracking.
+- [ ] Complete Cloudinary file deletion, orphan cleanup and storage/D1 lifecycle reconciliation.
+- [ ] Complete notification/email delivery tracking, provider status handling and retry workflows.
 - [ ] Deploy and verify the persistent WhatsApp Node service with durable LocalAuth storage.
 
 ## Milestone 6 — Reports, realtime and production cutover
@@ -66,11 +67,12 @@ Working branch: `production/cloudflare-d1-cloudinary`
 - [x] Portfolio, payments, overdue and customer report datasets.
 - [x] Server-side PDF report exports and client activity PDF export.
 - [x] Authenticated SSE invalidation stream using D1 polling for notifications, business, support and security updates.
-- [ ] Complete report and realtime integration/performance tests.
-- [ ] Run all Worker unit tests and local D1 integration tests; build the Worker and frontend.
-- [ ] Deploy a staging Worker and test all roles and workflows with real provider credentials.
-- [ ] Deploy production only after parity is verified, then update Firebase `VITE_API_URL`.
-- [ ] Run production smoke tests and financial reconciliation after cutover.
+- [ ] Finish the full test/build gate: Worker unit and D1 integration tests, security/concurrency tests, report/realtime tests, frontend build and role-based end-to-end checks.
+- [ ] Complete staging validation with real provider credentials, then perform the approved production Worker deployment, Firebase `VITE_API_URL` cutover and post-deployment smoke tests.
+
+## Remaining work summary
+
+There are **6 remaining production tasks**: financial penalty/reconciliation parity; Cloudinary lifecycle cleanup; notification delivery tracking/retries; persistent WhatsApp service deployment; complete automated/build/end-to-end verification; and staging validation followed by production cutover.
 
 ## Current production boundary
 
