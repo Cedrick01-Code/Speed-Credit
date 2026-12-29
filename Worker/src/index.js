@@ -35,7 +35,7 @@ export async function handleRequest(request, env = {}) {
       status: 204,
       headers: {
         "access-control-allow-origin": origin,
-        "access-control-allow-headers": "Authorization, Content-Type, Idempotency-Key",
+        "access-control-allow-headers": "Authorization, Content-Type, Idempotency-Key, X-PWA-Installed, X-PWA-Offline-Sync, X-PWA-Queued-At",
         "access-control-allow-methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
         "access-control-max-age": "86400",
         "vary": "Origin",
@@ -52,9 +52,9 @@ export async function handleRequest(request, env = {}) {
       database: databaseConnected ? "connected" : "unavailable",
       cloudinary: cloudinaryConfigured ? "configured" : "not_configured",
       apiReady: false,
-      migrationStatus: "authentication_in_progress",
+      migrationStatus: "backend_migration_in_progress",
       completedAreas: ["authentication_routes_partial", "client_profile_and_loan_application_routes_partial", "loan_approval_and_disbursement_partial", "d1_user_sessions", "security_policy_and_audit_repositories"],
-      pendingAreas: ["remaining_client_and_admin_routes", "security_admin_routes", "repayments_and_ledger", "notification_delivery", "file_uploads", "whatsapp_bridge", "reports", "realtime"],
+      pendingAreas: ["remaining_client_and_admin_routes", "security_admin_routes", "repayments_and_ledger", "payment_evidence", "notification_delivery", "file_uploads", "whatsapp_bridge_admin_controls", "reports_and_exports", "realtime", "full_authorization_and_integration_tests"],
     }, databaseConnected ? 200 : 503, origin);
   }
 
@@ -94,7 +94,7 @@ export async function handleRequest(request, env = {}) {
   }
 
   if (url.pathname === "/api/v1" && request.method === "GET") {
-    return json({ name: "Speed Credit API", version: "v1", status: "migration_in_progress", apiReady: false, completedAreas: ["authentication_routes_partial", "loan_application_approval_and_disbursement_partial"] }, 503, origin);
+    return json({ name: "Speed Credit API", version: "v1", status: "migration_in_progress", apiReady: false, completedAreas: ["authentication_routes_partial", "client_profile_and_contact_verification_partial", "loan_application_approval_and_disbursement_partial", "client_loan_and_notification_reads_partial"] }, 503, origin);
   }
 
   return json({ status: "error", message: "Endpoint not found." }, 404, origin);
