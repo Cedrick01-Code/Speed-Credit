@@ -13,6 +13,7 @@ import {
 import { useAuth } from "../../contexts/AuthContext"
 import { API_BASE_URL, ApiError, publicApi } from "../../services/api"
 import type { UserRole } from "../../types"
+import { loginAndCheckVerification, resendVerificationEmail } from "../../services/firebaseAuth"
 
 const inputClass =
   "w-full bg-[#0d1626] border border-[#1e2d45] focus:border-emerald-500/50 rounded-xl px-4 py-2.5 text-sm text-slate-200 placeholder-slate-600 focus:outline-none transition-colors"
@@ -24,7 +25,7 @@ const primaryClass =
 /** A surface is chosen from the URL because one component serves four routes. */
 type Surface = "login" | "forgot" | "reset" | "verify"
 /** After the password is accepted an admin has to confirm the delivered code. */
-type Step = "credentials" | "mfa" | "sent" | "done"
+type Step = "credentials" | "mfa" | "sent" | "done" | "verify-email"
 
 type Portal = "client" | "loan-admin" | "security-admin"
 
@@ -99,6 +100,8 @@ export default function LoginPage() {
   const [challenge, setChallenge] = useState<string | null>(null)
   const [channel, setChannel] = useState<string | undefined>(undefined)
   const [code, setCode] = useState("")
+  const [verificationEmail, setVerificationEmail] = useState("")
+  const [verifiedPassword, setVerifiedPassword] = useState("")
 
   // Recovery / reset / verify state.
   const [target, setTarget] = useState("")
@@ -123,18 +126,36 @@ export default function LoginPage() {
       setError("Enter your email or phone number and your password.")
       return
     }
-    setPending(true)
-    const result = await login(identifier.trim(), password)
-    setPending(false)
-    if (result.success) return // the <Navigate> below takes over as soon as `user` is set
-    if (result.mfaRequired && result.challenge) {
-      setChallenge(result.challenge)
-      setChannel(result.channel)
-      setCode("")
-      setStep("mfa")
+    if (!identifier.includes("@")) {
+      setError("Email sign-in is required. Enter the email address registered with Speed Credit.")
       return
     }
-    setError(result.error ?? "Sign-in failed.")
+    setPending(true)
+    try {
+      const firebaseResult = await loginAndCheckVerification(identifier.trim(), password)
+      if (!firebaseResult.verified) {
+        setVerificationEmail(firebaseResult.user.email ?? identifier.trim())
+        setVerifiedPassword(password)
+        setStep("verify-email")
+        setError("Verify your email address before entering Speed Credit.")
+        setPending(false)
+        return
+      }
+      const result = await login(identifier.trim(), password)
+      if (result.success) return
+      if (result.mfaRequired && result.challenge) {
+        setChallenge(result.challenge)
+        setChannel(result.channel)
+        setCode("")
+        setStep("mfa")
+        return
+      }
+      setError(result.error ?? "Sign-in failed.")
+    } catch (cause) {
+      setError(describeError(cause, "Firebase sign-in failed. Check your email and password."))
+    } finally {
+      setPending(false)
+    }
   }
 
   const submitMfa = async (event: React.FormEvent) => {
@@ -382,6 +403,45 @@ export default function LoginPage() {
                   )}
                 </button>
               </form>
+            )}
+
+            {surface === "login" && step === "verify-email" && (
+              <div className="space-y-4">
+                <p className="text-sm text-slate-300">
+                  We sent a verification link to <strong>{verificationEmail}</strong>.
+                  Open it, verify your address, then return here.
+                </p>
+                <button type="button" disabled={pending} onClick={async () => {
+                  setPending(true); setError(null)
+                  try {
+                    await resendVerificationEmail()
+                    setNotice("A new verification email has been sent.")
+                  } catch (cause) {
+                    setError(describeError(cause, "Could not resend the verification email."))
+                  } finally { setPending(false) }
+                }} className={primaryClass}>
+                  Resend verification email
+                </button>
+                <button type="button" disabled={pending} onClick={async () => {
+                  setPending(true); setError(null)
+                  try {
+                    const result = await loginAndCheckVerification(verificationEmail, verifiedPassword)
+                    if (!result.verified) {
+                      setError("Your email is not verified yet. Open the link in your inbox first.")
+                      return
+                    }
+                    const session = await login(verificationEmail, verifiedPassword)
+                    if (!session.success) setError(session.error ?? "Could not finish sign-in.")
+                  } catch (cause) {
+                    setError(describeError(cause, "Could not check email verification."))
+                  } finally { setPending(false) }
+                }} className={primaryClass}>
+                  I've verified my email — continue
+                </button>
+                <button type="button" onClick={() => { setStep("credentials"); setError(null) }} className="w-full text-xs text-slate-400 hover:text-white">
+                  Back to sign in
+                </button>
+              </div>
             )}
 
             {/* ---------- admin MFA ---------- */}
