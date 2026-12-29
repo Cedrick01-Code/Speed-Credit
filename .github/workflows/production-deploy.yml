@@ -1,0 +1,127 @@
+name: Production deployment
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Worker/**"
+      - "Frontend/**"
+      - ".github/workflows/production-deploy.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    outputs:
+      worker_ready: ${{ steps.check.outputs.worker_ready }}
+      firebase_ready: ${{ steps.check.outputs.firebase_ready }}
+    steps:
+      - id: check
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          JWT_SECRET: ${{ secrets.JWT_ACCESS_SECRET }}
+          CLOUDINARY_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
+          CLOUDINARY_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
+          CLOUDINARY_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
+          RESEND_KEY: ${{ secrets.RESEND_API_KEY }}
+          RESEND_FROM: ${{ secrets.RESEND_FROM }}
+          RESEND_WEBHOOK: ${{ secrets.RESEND_WEBHOOK_SECRET }}
+          WHATSAPP_URL: ${{ secrets.WHATSAPP_SERVICE_URL }}
+          WHATSAPP_SECRET: ${{ secrets.WHATSAPP_SERVICE_SECRET }}
+          FIREBASE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SPEED_CREDIT_D6443 }}
+        run: |
+          missing_worker=()
+          for name in CF_TOKEN CF_ACCOUNT JWT_SECRET CLOUDINARY_NAME CLOUDINARY_KEY CLOUDINARY_SECRET RESEND_KEY RESEND_FROM RESEND_WEBHOOK WHATSAPP_URL WHATSAPP_SECRET; do
+            if [[ -z "${!name}" ]]; then missing_worker+=("$name"); fi
+          done
+          if [[ ${#missing_worker[@]} -eq 0 ]]; then
+            echo "worker_ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "worker_ready=false" >> "$GITHUB_OUTPUT"
+            echo "Worker deployment credentials missing: ${missing_worker[*]}" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [[ -n "$FIREBASE_ACCOUNT" ]]; then
+            echo "firebase_ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "firebase_ready=false" >> "$GITHUB_OUTPUT"
+            echo "Firebase deployment credential missing: FIREBASE_SERVICE_ACCOUNT_SPEED_CREDIT_D6443" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  deploy-worker:
+    needs: preflight
+    if: needs.preflight.outputs.worker_ready == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Worker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: Worker/package-lock.json
+      - run: npm ci
+      - name: Configure Worker secrets
+        env:
+          JWT_ACCESS_SECRET: ${{ secrets.JWT_ACCESS_SECRET }}
+          CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
+          CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
+          CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          RESEND_FROM: ${{ secrets.RESEND_FROM }}
+          RESEND_WEBHOOK_SECRET: ${{ secrets.RESEND_WEBHOOK_SECRET }}
+          WHATSAPP_SERVICE_URL: ${{ secrets.WHATSAPP_SERVICE_URL }}
+          WHATSAPP_SERVICE_SECRET: ${{ secrets.WHATSAPP_SERVICE_SECRET }}
+        run: |
+          set -euo pipefail
+          for name in JWT_ACCESS_SECRET CLOUDINARY_CLOUD_NAME CLOUDINARY_API_KEY CLOUDINARY_API_SECRET RESEND_API_KEY RESEND_FROM RESEND_WEBHOOK_SECRET WHATSAPP_SERVICE_URL WHATSAPP_SERVICE_SECRET; do
+            printf '%s' "${!name}" | npx wrangler secret put "$name"
+          done
+      - name: Deploy Cloudflare Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler deploy
+      - name: Check API readiness without switching the frontend
+        id: health
+        run: |
+          response="$(curl --silent --show-error --max-time 20 https://speed-credit-api.ahub-api.workers.dev/health || true)"
+          echo "$response" | jq . || true
+          if echo "$response" | jq -e '.apiReady == true' >/dev/null 2>&1; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "Worker deployed, but /health does not yet report apiReady=true. Firebase frontend cutover remains disabled." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  deploy-firebase:
+    needs: [preflight, deploy-worker]
+    if: needs.preflight.outputs.firebase_ready == 'true' && needs.deploy-worker.result == 'success' && needs.deploy-worker.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: Frontend/package-lock.json
+      - run: npm ci
+      - name: Build production frontend
+        env:
+          VITE_API_URL: https://speed-credit-api.ahub-api.workers.dev
+        run: npm run build
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SPEED_CREDIT_D6443 }}
+          projectId: speed-credit-d6443
+          channelId: live
+          entryPoint: Frontend
