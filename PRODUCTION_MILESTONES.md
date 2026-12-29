@@ -74,7 +74,8 @@ Working branch: `production/cloudflare-d1-cloudinary`
 - [x] Portfolio, payments, overdue and customer report datasets.
 - [x] Server-side PDF report exports and client activity PDF export.
 - [x] Authenticated SSE invalidation stream using D1 polling for notifications, business, support and security updates.
-- [ ] Finish the full test/build gate: Worker unit and D1 integration tests, security/concurrency tests, report/realtime tests, frontend build and role-based end-to-end checks.
+- [x] Add passing GitHub Actions checks for Worker unit tests plus Wrangler dry-run, WhatsApp service syntax and frontend production build.
+- [ ] Finish D1 integration, security/concurrency, report/realtime and role-based end-to-end tests for every portal and financial workflow.
 - [ ] Complete staging validation with real provider credentials, then perform the approved production Worker deployment, Firebase `VITE_API_URL` cutover and post-deployment smoke tests.
 
 ## Remaining work summary
