@@ -41,8 +41,55 @@ async function chat(request,env){
  return ok({reply:localSupportReply(message),source:"local-help"});
 }
 const GUIDE=`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Speed Credit guide</title><style>body{font:16px/1.6 system-ui;max-width:820px;margin:3rem auto;padding:0 1rem;color:#1e293b}h1,h2{color:#0f766e}li{margin:.4rem 0}</style></head><body><h1>Speed Credit system guide</h1><p>This guide explains the customer-facing loan and payment process.</p><h2>Applying</h2><ol><li>Create and verify your account using your contact details.</li><li>Submit a loan application with the requested identity, amount, purpose, and repayment period.</li><li>The loan team reviews the application. Submission does not guarantee approval.</li><li>If approved, the administrator records the loan terms and start date. Your repayment schedule shows the due dates and amounts.</li></ol><h2>Making payments</h2><ol><li>Open Payment Evidence and select an eligible installment.</li><li>Choose the full available balance or enter a partial amount.</li><li>Select the payment channel, optionally add a reference, and attach proof of payment.</li><li>You may submit more than one proof for an installment. Pending submissions reserve their amounts; the installment updates after approval.</li></ol><h2>Account and support</h2><p>Payment History shows submitted evidence and its review status. Notifications show account updates. Use Forgot Password to request a recovery code through a registered contact. Never share your password or verification code.</p><p>For a question about a specific account, sign in or contact the loan team.</p></body></html>`;
+function base64Bytes(value) {
+ const binary=atob(value);
+ return Uint8Array.from(binary,(character)=>character.charCodeAt(0));
+}
+export async function verifyResendWebhookSignature(rawBody,headers,secret,nowSeconds=Math.floor(Date.now()/1000)) {
+ if(!secret||!secret.startsWith("whsec_"))return false;
+ const id=headers.get("svix-id"),timestamp=headers.get("svix-timestamp"),signature=headers.get("svix-signature");
+ if(!id||!timestamp||!signature)return false;
+ const seconds=Number(timestamp);
+ if(!Number.isInteger(seconds)||Math.abs(nowSeconds-seconds)>300)return false;
+ let keyBytes;
+ try{keyBytes=base64Bytes(secret.slice(6));}catch{return false;}
+ const key=await crypto.subtle.importKey("raw",keyBytes,{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+ const signed=await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(id+"."+timestamp+"."+rawBody));
+ const expected=btoa(String.fromCharCode(...new Uint8Array(signed)));
+ return signature.split(" ").some((entry)=>{
+  const [version,value]=entry.split(",");
+  if(version!=="v1"||!value||value.length!==expected.length)return false;
+  let difference=0;
+  for(let i=0;i<value.length;i++)difference|=value.charCodeAt(i)^expected.charCodeAt(i);
+  return difference===0;
+ });
+}
+async function resendWebhook(request,env) {
+ if(!env.RESEND_WEBHOOK_SECRET)throw new PublicError(503,"Email webhook verification is not configured.");
+ const raw=await request.text();
+ if(!(await verifyResendWebhookSignature(raw,request.headers,env.RESEND_WEBHOOK_SECRET)))throw new PublicError(401,"Invalid email webhook signature.");
+ let event;
+ try{event=JSON.parse(raw);}catch{throw new PublicError(400,"Invalid email webhook payload.");}
+ const emailId=event?.data?.email_id??event?.data?.id;
+ if(typeof emailId!=="string"||!emailId)return ok({received:true,matched:false});
+ const type=String(event.type??"");
+ let status=null,error=null,terminal=false;
+ if(type==="email.delivered")status="DELIVERED";
+ else if(type==="email.sent"||type==="email.delivery_delayed")status="SENT";
+ else if(["email.bounced","email.failed","email.complained"].includes(type)){
+  status="FAILED";terminal=true;
+  error=String(event.data?.bounce?.message??event.data?.reason??type).slice(0,1000);
+ } else return ok({received:true,ignored:true});
+ const deliveredAt=status==="DELIVERED"?(event.created_at??event.data?.created_at??now()):null;
+ const result=await env.DB.prepare(`UPDATE NotificationDelivery SET status=?,deliveredAt=COALESCE(?,deliveredAt),
+   error=?,attempts=CASE WHEN ?=1 THEN 5 ELSE attempts END,nextAttemptAt=CASE WHEN ?=1 THEN NULL ELSE nextAttemptAt END
+   WHERE provider='resend' AND channel='EMAIL' AND providerRef=?`)
+  .bind(status,deliveredAt,error,terminal?1:0,terminal?1:0,emailId).run();
+ return ok({received:true,matched:Number(result.meta?.changes??0)>0});
+}
 export async function handlePublicRequest(request,env,path){
  try{
+  if(request.method==="POST"&&path==="/webhooks/resend")return await resendWebhook(request,env);
   if(request.method==="POST"&&path==="/chat"){
    if(env.CHAT_RATE_LIMITER){const ip=request.headers.get("CF-Connecting-IP")||"unknown";const {success}=await env.CHAT_RATE_LIMITER.limit({key:ip});if(!success)throw new PublicError(429,"Too many chat requests. Try again shortly.");}
    return await chat(request,env);
