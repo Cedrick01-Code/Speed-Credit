@@ -38,7 +38,8 @@ jobs:
           cache-dependency-path: Backend/package-lock.json
       - name: Refresh patched backend dependencies
         run: |
-          npm install --package-lock-only --save multer@^2.0.2 --save-dev vitest@^5.1.2
+          npm install --package-lock-only --save multer@^2.0.2
+          npm install --package-lock-only --save-dev vitest@^5.1.2
           npm audit fix --package-lock-only || true
       - run: npm ci
       - name: Inspect dependency advisories
