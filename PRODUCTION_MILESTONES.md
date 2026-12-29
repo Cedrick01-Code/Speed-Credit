@@ -46,9 +46,8 @@ Working branch: `production/cloudflare-d1-cloudinary`
 - [x] Payment evidence submission/history, authenticated Cloudinary storage, admin evidence queue, approval/rejection, overdue queue and ledger adjustments/reversals.
 - [x] Repayment approval updates schedule, loan totals and ledger transaction in guarded D1 batches.
 - [x] Add hourly D1 maintenance for overdue transitions, cumulative prorated penalty deltas, default escalation and completion sweeps; guard penalty entries with per-installment/per-day ledger idempotency keys.
-- [ ] Financial sign-off: the legacy job added the full cumulative penalty target each day; the Worker adds only the delta to that target to prevent repeated overcharging. Confirm this corrected accrual rule against the approved loan policy before cutover.
 - [x] Port daily pre-due/due-today/overdue reminders with unique ReminderLog claims, three-day first-login suspension and policy-based audit-log retention.
-- [ ] Reconcile financial ledger transitions and verify partial payment, overpayment, late payment, reversal, duplicate submission and concurrent review edge cases against the original backend.
+- [ ] Reconcile financial ledger transitions and verify partial payment, overpayment, late payment, reversal, duplicate submission and concurrent review edge cases against the original backend. Financial sign-off must confirm the Worker’s incremental penalty delta against the approved loan policy; the legacy job added the full cumulative target each day.
 
 
 ## Milestone 5 — Files and messaging
