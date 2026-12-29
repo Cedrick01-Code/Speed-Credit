@@ -51,13 +51,15 @@ Working branch: `production/cloudflare-d1-cloudinary`
 
 ## Milestone 5 — Files and messaging
 
-**Status: core file and messaging routes implemented; provider operations and delivery lifecycle pending**
+**Status: Cloudinary deletion and orphan cleanup implemented in source; live provider/lifecycle verification pending**
 
 - [x] Authenticated Cloudinary upload for PDF, JPEG and PNG with MIME/signature validation and D1 ownership records.
 - [x] Short-lived authenticated download URLs; Cloudinary deletion helper.
 - [x] Loan-admin client inbox, email replies through Resend, WhatsApp replies through the existing authenticated Node service contract, and delivery-status polling for WhatsApp.
 - [x] Public contact form, support chat local fallback and optional Gemini integration.
-- [ ] Complete Cloudinary file deletion, orphan cleanup and storage/D1 lifecycle reconciliation.
+- [x] Add admin deletion for rejected payment evidence, removing Cloudinary assets and clearing linked D1 metadata.
+- [x] Add a daily orphan cleanup job with a 24-hour grace period and D1 reference checks.
+- [ ] Verify Cloudinary delete/download behavior with live provider credentials and test cleanup recovery on provider/DB failures.
 - [ ] Complete notification/email delivery tracking, provider status handling and retry workflows.
 - [ ] Deploy and verify the persistent WhatsApp Node service with durable LocalAuth storage.
 
