@@ -37,7 +37,7 @@ Working branch: `production/cloudflare-d1-cloudinary`
 
 ## Milestone 4 — Loan and financial lifecycle
 
-**Status: core client/admin loan and payment route groups implemented; reconciliation and penalty work pending**
+**Status: core client/admin loan and payment routes implemented; scheduled overdue/penalty accrual added; financial reconciliation verification pending**
 
 - [x] Client profile, recovery contacts, contact changes, activity feed and PDF export.
 - [x] Loan application submission, KYC decision handling, application review/rejection, approval, schedule generation and disbursement.
@@ -45,7 +45,8 @@ Working branch: `production/cloudflare-d1-cloudinary`
 - [x] Loan-admin dashboard, client list/detail, application queue and loan details.
 - [x] Payment evidence submission/history, authenticated Cloudinary storage, admin evidence queue, approval/rejection, overdue queue and ledger adjustments/reversals.
 - [x] Repayment approval updates schedule, loan totals and ledger transaction in guarded D1 batches.
-- [ ] Complete penalty accrual/allocation and reconcile all financial transitions and edge cases against the original backend.
+- [x] Add hourly D1 maintenance for overdue transitions, cumulative prorated penalty deltas, default escalation and completion sweeps; guard penalty entries with per-installment/per-day ledger idempotency keys.
+- [ ] Reconcile financial ledger transitions and verify partial payment, overpayment, late payment, reversal, duplicate submission and concurrent review edge cases against the original backend.
 
 
 ## Milestone 5 — Files and messaging
