@@ -9,6 +9,7 @@ import { handleReportsRequest } from "./reports.js";
 import { runFinancialMaintenance, runReminderMaintenance, runSuspensionMaintenance, runAuditRetentionMaintenance } from "./financial-jobs.js";
 import { runCloudinaryOrphanCleanup } from "./cloudinary-cleanup.js";
 import { processNotificationDeliveries } from "./delivery.js";
+import { verifyFirebaseToken, firebaseProtectedResponse, FirebaseTokenError } from "./firebase-token.js";
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 
@@ -50,6 +51,22 @@ export async function handleRequest(request, env = {}) {
         "vary": "Origin",
       },
     });
+  }
+
+  if (url.pathname === "/api/protected" && request.method === "GET") {
+    try {
+      const identity = await verifyFirebaseToken(request, env);
+      const response = firebaseProtectedResponse(identity);
+      const headers = new Headers(response.headers);
+      headers.set("access-control-allow-origin", origin);
+      headers.set("access-control-allow-headers", "Authorization, Content-Type");
+      headers.set("access-control-allow-methods", "GET, OPTIONS");
+      headers.set("vary", "Origin");
+      return new Response(response.body, { status: response.status, headers });
+    } catch (error) {
+      const status = error instanceof FirebaseTokenError ? error.status : 401;
+      return json({ status: "error", message: error.message ?? "Firebase authentication failed." }, status, origin);
+    }
   }
 
   if (url.pathname === "/health" && request.method === "GET") {
