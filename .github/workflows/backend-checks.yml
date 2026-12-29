@@ -17,8 +17,6 @@ jobs:
         ports:
           - 27017:27017
         options: >-
-          --replSet rs0
-          --bind_ip_all
           --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping: 1}).ok'"
           --health-interval 10s
           --health-timeout 5s
@@ -27,7 +25,7 @@ jobs:
       run:
         working-directory: Backend
     env:
-      DATABASE_URL: mongodb://127.0.0.1:27017/speed-credit-ci?replicaSet=rs0
+      DATABASE_URL: mongodb://127.0.0.1:27017/speed-credit-ci
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -36,15 +34,6 @@ jobs:
           cache: npm
           cache-dependency-path: Backend/package-lock.json
       - run: npm ci
-      - name: Initialize MongoDB replica set
-        run: |
-          docker exec "${{ job.services.mongodb.id }}" mongosh --quiet --eval "rs.initiate({_id: 'rs0', members: [{_id: 0, host: '127.0.0.1:27017'}]})"
-          for attempt in {1..30}; do
-            if docker exec "${{ job.services.mongodb.id }}" mongosh --quiet --eval "db.hello().isWritablePrimary" | grep -q true; then exit 0; fi
-            sleep 2
-          done
-          echo 'MongoDB replica set did not become primary' >&2
-          exit 1
       - run: npx prisma generate
       - run: npm test
       - run: npm run build
