@@ -26,6 +26,85 @@ async function notify(db, userId, title, message, type, loanId) {
   await queueNotificationDeliveries(db, notificationId, userId);
 }
 
+async function notifyAdmins(db, roles, title, message, type, loanId) {
+  const placeholders=roles.map(()=>"?").join(",");
+  const admins=await db.prepare(`SELECT id FROM User WHERE role IN (${placeholders}) AND status='ACTIVE'`).bind(...roles).all();
+  for(const admin of admins.results??[]) await notify(db,admin.id,title,message,type,loanId);
+}
+
+async function claimReminder(db, scheduleId, userId, kind, sentOn) {
+  const result=await db.prepare(`INSERT INTO ReminderLog (id,scheduleId,userId,kind,sentOn,createdAt)
+    SELECT ?,?,?,?,?,? WHERE NOT EXISTS (
+      SELECT 1 FROM ReminderLog WHERE scheduleId=? AND kind=? AND sentOn=?
+    )`).bind(uid(),scheduleId,userId,kind,sentOn,nowIso(),scheduleId,kind,sentOn).run();
+  return Number(result.meta?.changes??0)===1;
+}
+
+export async function runReminderMaintenance(db, now = new Date(), reminderLeadDays = 3) {
+  const today=dayKey(now),leadCutoff=new Date(now.getTime()+Math.max(0,Number(reminderLeadDays))*86400000);
+  const due=await db.prepare(`SELECT s.*,l.loanNumber,l.clientId FROM LoanSchedule s
+    JOIN Loan l ON l.id=s.loanId
+    WHERE s.status IN ('UPCOMING','DUE','PARTIALLY_PAID','PAYMENT_UNDER_REVIEW')
+      AND s.remainingBalance>0 AND l.status='ACTIVE'
+      AND date(s.dueDate)>=date(?) AND date(s.dueDate)<=date(?)
+    ORDER BY s.dueDate ASC`).bind(nowIso(now),iso(leadCutoff)).all();
+  let remindersSent=0;
+  for(const schedule of due.results??[]){
+    const kind=String(schedule.dueDate).slice(0,10)===today?"DUE_TODAY":"PRE_DUE";
+    if(!(await claimReminder(db,schedule.id,schedule.clientId,kind,today)))continue;
+    await notify(db,schedule.clientId,
+      kind==="DUE_TODAY"?`Payment due today for ${schedule.loanNumber}`:`Upcoming payment for ${schedule.loanNumber}`,
+      `Installment #${schedule.installmentNumber} of RWF ${Number(schedule.remainingBalance).toLocaleString()} is due on ${new Date(schedule.dueDate).toDateString()}.`,
+      "PAYMENT_DUE",schedule.loanId);
+    remindersSent++;
+  }
+  const overdue=await db.prepare(`SELECT s.*,l.loanNumber,l.clientId FROM LoanSchedule s
+    JOIN Loan l ON l.id=s.loanId WHERE s.status='OVERDUE' AND s.remainingBalance>0
+    ORDER BY s.dueDate ASC`).all();
+  let overdueNotices=0;
+  for(const schedule of overdue.results??[]){
+    if(!(await claimReminder(db,schedule.id,schedule.clientId,"OVERDUE",today)))continue;
+    const days=daysBetween(new Date(schedule.dueDate),now);
+    await notify(db,schedule.clientId,`Overdue payment on ${schedule.loanNumber}`,
+      `Installment #${schedule.installmentNumber} was due on ${new Date(schedule.dueDate).toDateString()} and is still unpaid. RWF ${Number(schedule.remainingBalance).toLocaleString()} outstanding.`,
+      "OVERDUE",schedule.loanId);
+    await notifyAdmins(db,["LOAN_ADMIN"],`Client overdue on ${schedule.loanNumber}`,
+      `Installment #${schedule.installmentNumber} is ${days} days overdue.`,"OVERDUE",schedule.loanId);
+    overdueNotices++;
+  }
+  return {remindersSent,overdueNotices};
+}
+
+export async function runSuspensionMaintenance(db, now = new Date(), suspensionDays = 3) {
+  const cutoff=new Date(now.getTime()-Math.max(1,Number(suspensionDays))*86400000).toISOString();
+  const users=await db.prepare(`SELECT id FROM User WHERE role='CLIENT' AND firstLoginAt IS NULL
+    AND createdAt<? AND status NOT IN ('SUSPENDED','LOCKED')`).bind(cutoff).all();
+  let suspended=0;
+  for(const user of users.results??[]){
+    const stamp=iso(now);
+    const result=await db.prepare(`UPDATE User SET status='SUSPENDED',suspendedAt=?,suspensionReason=?,updatedAt=?
+      WHERE id=? AND role='CLIENT' AND firstLoginAt IS NULL AND status NOT IN ('SUSPENDED','LOCKED')`)
+      .bind(stamp,"No first sign-in within "+suspensionDays+" days.",stamp,user.id).run();
+    if(Number(result.meta?.changes??0)!==1)continue;
+    await db.prepare("UPDATE Session SET revokedAt=?,revokeReason='NEVER_LOGGED_IN' WHERE userId=? AND revokedAt IS NULL")
+      .bind(stamp,user.id).run();
+    await db.prepare(`INSERT INTO SecurityEvent (id,userId,actorId,eventType,severity,resource,resourceId,createdAt)
+      VALUES (?,?,'system','AUTO_SUSPENDED_NO_LOGIN','MEDIUM','User',?,?)`).bind(uid(),user.id,user.id,stamp).run();
+    await notify(db,user.id,"Account suspended",
+      "Your account was suspended because it was never signed into within "+suspensionDays+" days of creation. Contact support to reactivate it.","INFO",null);
+    suspended++;
+  }
+  return {suspended};
+}
+
+export async function runAuditRetentionMaintenance(db, now = new Date()) {
+  const policy=await db.prepare("SELECT auditLogRetentionDays FROM SecurityPolicy WHERE id='GLOBAL_POLICY'").first();
+  const retentionDays=Math.max(1,Number(policy?.auditLogRetentionDays??365));
+  const cutoff=new Date(now.getTime()-retentionDays*86400000).toISOString();
+  const result=await db.prepare("DELETE FROM AuditLog WHERE createdAt<?").bind(cutoff).run();
+  return {deleted:Number(result.meta?.changes??0),retentionDays};
+}
+
 /**
  * Hourly Cloudflare Cron maintenance. Financial writes use prepared D1
  * statements and a per-installment/per-day transaction idempotency key.
