@@ -10,6 +10,7 @@
     "format": "oxfmt"
   },
   "dependencies": {
+    "firebase": "^12.6.0",
     "i": "^0.3.7",
     "lucide-react": "^1.46.0",
     "react": "^19.0.0",
