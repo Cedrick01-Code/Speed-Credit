@@ -65,7 +65,8 @@ Working branch: `production/cloudflare-d1-cloudinary`
 - [x] Add a five-minute delivery worker with five-step retry backoff, idempotency keys, delivery leases and WhatsApp status polling.
 - [x] Apply D1 migration `0002_notification_delivery_retries` for retry and delivery timestamps.
 - [x] Add signed Resend webhook verification and D1 status updates for delivered, bounced, failed and complained events.
-- [ ] Configure live Resend/Cloudinary/WhatsApp credentials, register the Resend webhook and verify delivery, retries and provider failure recovery.
+- [ ] Configure Cloudinary credentials and verify upload/download/delete plus orphan-cleanup recovery against the live provider.
+- [ ] Configure Resend and WhatsApp credentials, register the Resend webhook and verify delivery, retries and provider failure recovery.
 - [x] Add a Docker-based WhatsApp Node service deployment with Chromium, persistent LocalAuth volume, durable request-deduplication state and acknowledgement storage.
 - [x] Pass the WhatsApp service syntax and Docker image build checks in GitHub Actions.
 - [ ] Run it on an always-on host, configure a stable HTTPS tunnel/Worker URL, pair the dedicated account and verify end-to-end delivery/read acknowledgements.
