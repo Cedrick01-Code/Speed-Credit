@@ -79,6 +79,7 @@ Working branch: `production/cloudflare-d1-cloudinary`
 
 - [x] Portfolio, payments, overdue and customer report datasets.
 - [x] Server-side PDF report exports and client activity PDF export.
+- [x] Replace ExcelJS with a bounded JSZip/OOXML XLSX writer; spreadsheet text is emitted as inline strings and exports enforce row/column limits.
 - [x] Authenticated SSE invalidation stream using D1 polling for notifications, business, support and security updates.
 - [x] Add passing GitHub Actions checks for Worker unit tests plus Wrangler dry-run, backend 77/77 unit tests, TypeScript build and clean npm audit, WhatsApp service syntax/Docker image build and frontend production build.
 - [ ] Finish D1 integration, security/concurrency, report/realtime and role-based end-to-end tests for every portal and financial workflow.
