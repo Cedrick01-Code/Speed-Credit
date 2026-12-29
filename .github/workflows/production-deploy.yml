@@ -55,6 +55,8 @@ jobs:
     needs: preflight
     if: needs.preflight.outputs.worker_ready == 'true'
     runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.health.outputs.ready }}
     defaults:
       run:
         working-directory: Worker
