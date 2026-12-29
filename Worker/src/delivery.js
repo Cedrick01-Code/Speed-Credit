@@ -12,11 +12,6 @@ export async function queueNotificationDeliveries(db, notificationId, userId) {
     SELECT ?,?,'EMAIL',?,'email-http','QUEUED',0,?,?
     WHERE NOT EXISTS (SELECT 1 FROM NotificationDelivery WHERE notificationId=? AND channel='EMAIL' AND target=?)
   `).bind(uid(),notificationId,user.email,stamp,stamp,notificationId,user.email));
-  if (user.phone) statements.push(db.prepare(`INSERT INTO NotificationDelivery
-    (id,notificationId,channel,target,provider,status,attempts,createdAt,nextAttemptAt)
-    SELECT ?,?,'WHATSAPP',?,'whatsapp-web-service','QUEUED',0,?,?
-    WHERE NOT EXISTS (SELECT 1 FROM NotificationDelivery WHERE notificationId=? AND channel='WHATSAPP' AND target=?)
-  `).bind(uid(),notificationId,user.phone,stamp,stamp,notificationId,user.phone));
   if (statements.length) await db.batch(statements);
   return { queued: statements.length };
 }
