@@ -36,7 +36,7 @@ test("financial maintenance safely reports an empty portfolio", async () => {
 });
 
 test("reminder and suspension jobs are no-ops when there are no eligible rows", async () => {
-  const db={async batch(){return [];},prepare(){return {bind(){return {all:async()=>({results:[]})};}};}};
+  const db={async batch(){return [];},prepare(){return {all:async()=>({results:[]}),bind(){return {all:async()=>({results:[]})};}};}};
   assert.deepEqual(await runReminderMaintenance(db,new Date("2026-12-29T12:00:00.000Z")),{remindersSent:0,overdueNotices:0});
   assert.deepEqual(await runSuspensionMaintenance(db,new Date("2026-12-29T12:00:00.000Z")),{suspended:0});
 });
