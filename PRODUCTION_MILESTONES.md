@@ -37,7 +37,7 @@ Working branch: `production/cloudflare-d1-cloudinary`
 
 ## Milestone 4 — Loan and financial lifecycle
 
-**Status: core client/admin loan and payment routes implemented; scheduled overdue/penalty accrual added; financial reconciliation verification pending**
+**Status: core loan/payment routes and scheduled financial/account maintenance are implemented; ledger reconciliation and edge-case verification pending**
 
 - [x] Client profile, recovery contacts, contact changes, activity feed and PDF export.
 - [x] Loan application submission, KYC decision handling, application review/rejection, approval, schedule generation and disbursement.
