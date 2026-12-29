@@ -51,7 +51,7 @@ Working branch: `production/cloudflare-d1-cloudinary`
 
 ## Milestone 5 — Files and messaging
 
-**Status: Cloudinary deletion and orphan cleanup implemented in source; live provider/lifecycle verification pending**
+**Status: Cloudinary lifecycle and queued notification retries implemented in source/D1; live provider verification pending**
 
 - [x] Authenticated Cloudinary upload for PDF, JPEG and PNG with MIME/signature validation and D1 ownership records.
 - [x] Short-lived authenticated download URLs; Cloudinary deletion helper.
@@ -59,8 +59,10 @@ Working branch: `production/cloudflare-d1-cloudinary`
 - [x] Public contact form, support chat local fallback and optional Gemini integration.
 - [x] Add admin deletion for rejected payment evidence, removing Cloudinary assets and clearing linked D1 metadata.
 - [x] Add a daily orphan cleanup job with a 24-hour grace period and D1 reference checks.
-- [ ] Verify Cloudinary delete/download behavior with live provider credentials and test cleanup recovery on provider/DB failures.
-- [ ] Complete notification/email delivery tracking, provider status handling and retry workflows.
+- [x] Queue email and WhatsApp deliveries for loan, payment, security, public-support and scheduled financial notifications.
+- [x] Add a five-minute delivery worker with five-step retry backoff, idempotency keys, delivery leases and WhatsApp status polling.
+- [x] Apply D1 migration `0002_notification_delivery_retries` for retry and delivery timestamps.
+- [ ] Verify Cloudinary, Resend and WhatsApp behavior with live provider credentials; add/verify Resend webhook status updates and failure recovery.
 - [ ] Deploy and verify the persistent WhatsApp Node service with durable LocalAuth storage.
 
 ## Milestone 6 — Reports, realtime and production cutover
@@ -75,7 +77,7 @@ Working branch: `production/cloudflare-d1-cloudinary`
 
 ## Remaining work summary
 
-There are **6 remaining production tasks**: financial ledger reconciliation and edge-case verification; live Cloudinary provider/lifecycle verification; notification delivery tracking/retries; persistent WhatsApp service deployment; complete automated/build/end-to-end verification; and staging validation followed by production cutover.
+There are **6 remaining production tasks**: financial ledger reconciliation and edge-case verification; live Cloudinary provider/lifecycle verification; live notification-provider/webhook verification; persistent WhatsApp service deployment; complete automated/build/end-to-end verification; and staging validation followed by production cutover.
 
 ## Current production boundary
 
