@@ -23,6 +23,7 @@ let lastError = null
 let initializePromise = null
 const acceptedMessages = new Map()
 const messageAcknowledgements = new Map()
+const stateFile = path.join(sessionPath, "service-state.json")
 
 const app = express()
 app.disable('x-powered-by')
@@ -49,6 +50,39 @@ const messageLimiter = rateLimit({ windowMs: 60_000, max: 20, standardHeaders: t
 
 function statusPayload() {
   return { state, connected: state === 'CONNECTED', phoneNumber, qrRequired: state === 'QR_REQUIRED', qrVersion, lastError }
+}
+
+async function loadPersistentState() {
+  await fs.mkdir(sessionPath, { recursive: true, mode: 0o700 });
+  await fs.chmod(sessionPath, 0o700);
+  try {
+    const saved = JSON.parse(await fs.readFile(stateFile, "utf8"));
+    for (const [key, value] of Array.isArray(saved.acceptedMessages) ? saved.acceptedMessages : []) {
+      if (typeof key === "string" && value?.messageId) acceptedMessages.set(key, value);
+    }
+    for (const [key, value] of Array.isArray(saved.messageAcknowledgements) ? saved.messageAcknowledgements : []) {
+      if (typeof key === "string" && Number.isFinite(Number(value?.ack))) messageAcknowledgements.set(key, value);
+    }
+  } catch (error) {
+    if (error?.code !== "ENOENT") {
+      lastError = "WhatsApp persistent state could not be read; request deduplication may reset.";
+      console.error("[whatsapp-service] state file could not be read");
+    }
+  }
+}
+let persistQueue = Promise.resolve();
+function persistState() {
+  persistQueue = persistQueue.then(async () => {
+    const snapshot = JSON.stringify({
+      acceptedMessages: [...acceptedMessages.entries()].slice(-10000),
+      messageAcknowledgements: [...messageAcknowledgements.entries()].slice(-10000),
+    });
+    const temporary = stateFile + ".tmp";
+    await fs.writeFile(temporary, snapshot, { encoding: "utf8", mode: 0o600 });
+    await fs.rename(temporary, stateFile);
+    await fs.chmod(stateFile, 0o600);
+  });
+  return persistQueue;
 }
 
 function createClient() {
@@ -109,7 +143,7 @@ async function connect() {
     })
     nextClient.on('message_ack', (message, ack) => {
       const id = message?.id?._serialized
-      if (id) messageAcknowledgements.set(id, { ack, updatedAt: new Date().toISOString() })
+      if (id) { messageAcknowledgements.set(id, { ack, updatedAt: new Date().toISOString() }); void persistState().catch(() => { lastError = "WhatsApp message status could not be persisted." }) }
     })
     await nextClient.initialize()
   })().catch((error) => {
@@ -160,7 +194,7 @@ app.post('/send-message', messageLimiter, async (req, res) => {
     if (!numberId) return res.status(400).json({ status: 'error', message: 'This phone number is not registered on WhatsApp.' })
     const sent = await client.sendMessage(numberId._serialized, message)
     const result = { accepted: true, messageId: sent.id._serialized, state: 'SENT' }
-    if (requestId) acceptedMessages.set(requestId, result)
+    if (requestId) { acceptedMessages.set(requestId, result); await persistState() }
     res.json({ status: 'success', data: result })
   } catch (error) {
     const detail = error instanceof Error ? error.message : 'WhatsApp send failed.'
@@ -175,6 +209,8 @@ app.get('/message-status/:id', (req, res) => {
   res.json({ status: 'success', data: { state, acknowledgement: value.ack, updatedAt: value.updatedAt } })
 })
 
+await loadPersistentState()
+
 const server = app.listen(port, '0.0.0.0', () => {
   if (!serviceSecret) console.error('[whatsapp-service] WHATSAPP_SERVICE_SECRET is missing; protected routes are disabled.')
   console.info(`[whatsapp-service] listening on :${port}`)
@@ -184,6 +220,7 @@ const server = app.listen(port, '0.0.0.0', () => {
 
 async function shutdown() {
   server.close()
+  await persistState().catch(() => undefined)
   if (client) await client.destroy().catch(() => undefined)
   process.exit(0)
 }
