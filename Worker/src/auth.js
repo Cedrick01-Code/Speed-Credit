@@ -328,7 +328,7 @@ async function routeAuth(request, env, path) {
     const data = await bodyOf(request), refreshToken = requiredString(data.refreshToken, "Refresh token", 10, 500);
     const session = await findSessionByRefreshHash(db, await sha256(refreshToken));
     if (!session) throw new HttpError(401, "Invalid refresh token.");
-    if (session.revokedAt) {
+    if (session.revokedAt || session.refreshTokenConsumedAt) {
       await revokeUserSessions(db, session.userId, "REFRESH_REUSE");
       await recordSecurityEvent(db, { userId: session.userId, eventType: "REFRESH_TOKEN_REUSE", severity: "HIGH", ipAddress: context.ipAddress, userAgent: context.userAgent });
       throw new HttpError(401, "Session revoked. Please sign in again.");
@@ -342,8 +342,20 @@ async function routeAuth(request, env, path) {
     }
     const denial = await ipPolicyDenial(db, user.role, context, policy);
     if (denial) { await revokeSession(db, session.sessionId, "IP_POLICY"); throw new HttpError(403, denial); }
-    const next = randomHex(48);
-    await db.prepare("UPDATE Session SET refreshTokenHash = ?, lastActivity = ? WHERE id = ? AND revokedAt IS NULL").bind(await sha256(next), nowIso(), session.id).run();
+    const next = randomHex(48), nextHash = await sha256(next), timestamp = nowIso(), nextId = crypto.randomUUID();
+    const rotated = await db.batch([
+      db.prepare("UPDATE RefreshToken SET consumedAt=?,replacedByHash=? WHERE id=? AND consumedAt IS NULL")
+        .bind(timestamp,nextHash,session.refreshTokenId),
+      db.prepare("INSERT INTO RefreshToken (id,sessionId,tokenHash,createdAt) SELECT ?,?,?,? WHERE changes()=1")
+        .bind(nextId,session.sessionId,nextHash,timestamp),
+      db.prepare("UPDATE Session SET refreshTokenHash=?,lastActivity=? WHERE id=? AND revokedAt IS NULL AND EXISTS (SELECT 1 FROM RefreshToken WHERE id=? AND consumedAt=? AND replacedByHash=?)")
+        .bind(nextHash,timestamp,session.id,session.refreshTokenId,timestamp,nextHash),
+    ]);
+    if (rotated.some((result) => Number(result?.meta?.changes ?? 0) !== 1)) {
+      await revokeUserSessions(db, session.userId, "REFRESH_REUSE");
+      await recordSecurityEvent(db, { userId: session.userId, eventType: "REFRESH_TOKEN_REUSE", severity: "HIGH", ipAddress: context.ipAddress, userAgent: context.userAgent });
+      throw new HttpError(401, "Refresh token was already used. Please sign in again.");
+    }
     const token = await signJwt({ sub: user.id, role: user.role, email: user.email ?? user.phone ?? "", sid: session.sessionId }, env.JWT_ACCESS_SECRET, Number(env.ACCESS_TOKEN_TTL ?? 900));
     return success({ token, refreshToken: next });
   }
