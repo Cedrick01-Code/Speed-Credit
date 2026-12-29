@@ -296,7 +296,7 @@ async function route(request,env,path){
   await audit(auth.context,db,actor,"ADMIN_CREATED","User",id,{role});
   return ok({admin:{id,email,fullName,role,status:"ACTIVE"},temporaryPassword:temporary},201);
  }
- if(method==="GET"&&path.startsWith("/backups/"))throw new SecurityError(501,"D1 backup export/import is being migrated separately; no destructive restore is enabled yet.");
+ if((method==="GET"&&path==="/backups/export")||(method==="POST"&&path==="/backups/import"))throw new SecurityError(501,"D1 backup export/import is being migrated separately; no destructive restore is enabled yet.");
  throw new SecurityError(404,"Endpoint not found.");
 }
 function randomToken(){const bytes=new Uint8Array(18);crypto.getRandomValues(bytes);let s="";for(const b of bytes)s+=String.fromCharCode(b);return btoa(s).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_");}
