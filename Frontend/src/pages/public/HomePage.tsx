@@ -47,7 +47,7 @@ export default function HomePage() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [panel, setPanel] = useState<LandingPanel>(null)
   const [contact, setContact] = useState({ name: "", email: "", phone: "", message: "" })
-  const [numberSaved, setNumberSaved] = useState(false)\n  const [numberSaved, setNumberSaved] = useState(false)
+  const [numberSaved, setNumberSaved] = useState(false)
   const [sending, setSending] = useState(false)
   const [contactError, setContactError] = useState<string | null>(null)
   const [receivedId, setReceivedId] = useState<string | null>(null)
@@ -72,7 +72,7 @@ export default function HomePage() {
       setReceivedId(null)
     }
 
-  const saveWhatsAppNumber = () => {\n    const phone = contact.phone.trim()\n    if (!/^\\+?[0-9 ()-]{8,20}$/.test(phone)) { setContactError("Enter a valid WhatsApp number with country code, then save it."); return }\n    localStorage.setItem("speed-credit-whatsapp-number", phone)\n    setNumberSaved(true)\n    setContactError(null)\n  }\n\n  useEffect(() => {\n    const saved = localStorage.getItem("speed-credit-whatsapp-number")\n    if (saved) setContact((current) => ({ ...current, phone: saved }))\n  }, [])\n\n  const saveWhatsAppNumber = () => {
+  const saveWhatsAppNumber = () => {
     const phone = contact.phone.trim()
     if (!/^\\+?[0-9 ()-]{8,20}$/.test(phone)) {
       setContactError("Enter a valid WhatsApp number with country code, then save it.")
