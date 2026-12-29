@@ -31,7 +31,15 @@ The D1 `NotificationDelivery` table has retry/receipt metadata from migration `0
 
 D1 is a Worker binding, not a secret. The intended binding name is `DB`, bound to database `speed-credit-sql`. Do not put a D1 database ID or database URL in a secret.
 
-## 2. Existing Express backend variables
+## 2. Firebase frontend build variable
+
+Set this Vite build-time variable when building the frontend for Firebase Hosting:
+
+- `VITE_API_URL=https://speed-credit-api.ahub-api.workers.dev`
+
+The Cloudflare account's configured `workers.dev` subdomain is `ahub-api`, so this is the expected API origin after the `speed-credit-api` Worker is deployed. It is not live yet. Rebuild the frontend after setting it; Firebase Hosting does not inject Vite variables at runtime. Never put provider secrets in `VITE_*` variables.
+
+## 3. Existing Express backend variables
 
 These are read by the current Node backend today. They are not a substitute for the Worker migration:
 
@@ -50,7 +58,7 @@ These are read by the current Node backend today. They are not a substitute for 
 
 Do not deploy this Express backend as though it were a D1 Worker. Prisma's current datasource provider is `mongodb`.
 
-## 3. Cloudinary configuration
+## 4. Cloudinary configuration
 
 The current Express `Backend/src/services/storage.ts` supports local and S3 storage only. The Worker branch now contains authenticated Cloudinary upload/download, deletion of rejected payment evidence, and a daily orphan-cleanup job with a 24-hour grace period. Provider credentials have not yet been configured, so live upload/download/delete and failure-recovery verification remain pending. Do not expose any Cloudinary secret in frontend variables.
 
@@ -65,7 +73,7 @@ Planned Cloudinary variables are exactly:
 
 Never expose `CLOUDINARY_API_SECRET` in frontend variables or browser code.
 
-## 4. WhatsApp service
+## 5. WhatsApp service
 
 The separate `WhatsAppService` is a Node process using whatsapp-web.js and LocalAuth. It is not a Cloudflare Worker workload. A Docker Compose deployment is included for a user-owned always-on Linux PC, with persistent LocalAuth and message-deduplication data. This avoids a paid cloud host, but the PC must stay online.
 
