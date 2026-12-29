@@ -1,5 +1,6 @@
 import { handleAuthRequest } from "./auth.js";
 import { handleLoanRequest } from "./loan.js";
+import { handlePaymentRequest } from "./payments.js";
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 
@@ -54,7 +55,7 @@ export async function handleRequest(request, env = {}) {
       apiReady: false,
       migrationStatus: "backend_migration_in_progress",
       completedAreas: ["authentication_routes_partial", "client_profile_and_loan_application_routes_partial", "loan_approval_and_disbursement_partial", "d1_user_sessions", "security_policy_and_audit_repositories"],
-      pendingAreas: ["remaining_client_and_admin_routes", "security_admin_routes", "repayments_and_ledger", "payment_evidence", "notification_delivery", "file_uploads", "whatsapp_bridge_admin_controls", "reports_and_exports", "realtime", "full_authorization_and_integration_tests"],
+      pendingAreas: ["remaining_client_and_admin_routes", "security_admin_routes", "repayments_and_ledger_adjustments_partial", "payment_evidence_and_review_partial", "notification_delivery", "file_uploads", "whatsapp_bridge_admin_controls", "reports_and_exports", "realtime", "full_authorization_and_integration_tests"],
     }, databaseConnected ? 200 : 503, origin);
   }
 
@@ -72,6 +73,25 @@ export async function handleRequest(request, env = {}) {
     authHeaders.set("access-control-allow-methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
     authHeaders.set("vary", "Origin");
     return new Response(authResponse.body, { status: authResponse.status, headers: authHeaders });
+  }
+
+  const paymentPrefix =
+    url.pathname.startsWith("/api/v1/client/payment-evidence") ? "/api/v1/client" :
+    url.pathname.startsWith("/api/v1/admin/payment-evidence") || url.pathname === "/api/v1/admin/overdue" || url.pathname === "/api/v1/admin/repayments/adjust"
+      ? "/api/v1/admin" : null;
+  if (paymentPrefix) {
+    if (env.API_RATE_LIMITER) {
+      const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+      const { success: withinLimit } = await env.API_RATE_LIMITER.limit({ key: ip });
+      if (!withinLimit) return json({ status: "error", message: "Too many requests. Please slow down." }, 429, origin);
+    }
+    const paymentResponse = await handlePaymentRequest(request, env, paymentPrefix);
+    const paymentHeaders = new Headers(paymentResponse.headers);
+    paymentHeaders.set("access-control-allow-origin", origin);
+    paymentHeaders.set("access-control-allow-headers", "Authorization, Content-Type, Idempotency-Key, X-PWA-Installed, X-PWA-Offline-Sync, X-PWA-Queued-At");
+    paymentHeaders.set("access-control-allow-methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
+    paymentHeaders.set("vary", "Origin");
+    return new Response(paymentResponse.body, { status: paymentResponse.status, headers: paymentHeaders });
   }
 
   const routePrefix = url.pathname.startsWith("/api/v1/client/") || url.pathname === "/api/v1/client"
