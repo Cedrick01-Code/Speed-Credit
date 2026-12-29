@@ -331,7 +331,7 @@ async function adminRoute(request, env, path) {
       FROM Loan l JOIN User u ON u.id=l.clientId ORDER BY l.createdAt DESC`).all();
     return ok((rows.results ?? []).map((r) => { const client={id:r.client_id,fullName:r.client_fullName,email:r.client_email,phone:r.client_phone}; const {client_id,client_fullName,client_email,client_phone,...loan}=r; return {...loan,client}; }));
   }
-  const loanDetail = path.match(/^\\/loans\\/([^/]+)$/);
+  const loanDetail = path.match(/^\/loans\/([^/]+)$/);
   if (method === "GET" && loanDetail) {
     const loanId = decodeURIComponent(loanDetail[1]);
     const loan = await db.prepare(`SELECT l.*,u.id AS client_id,u.fullName AS client_fullName,u.email AS client_email,u.phone AS client_phone
