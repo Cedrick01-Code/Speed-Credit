@@ -4,7 +4,7 @@ import { runCloudinaryOrphanCleanup } from "./cloudinary-cleanup.js";
 
 function storageKey() {
   const payload = JSON.stringify({ resourceType: "image", publicId: "speed-credit/u1/test", format: "jpg" });
-  return "cld_" + btoa(payload).replace(/=/g,"").replace(/\\+/g,"-").replace(/\\//g,"_");
+  return "cld_" + btoa(payload).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_");
 }
 
 test("orphan cleanup deletes an unreferenced Cloudinary asset and its D1 record", async () => {
