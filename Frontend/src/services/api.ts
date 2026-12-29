@@ -338,6 +338,6 @@ export async function mutate<T>(
 
 /** Public endpoints do not need a session, and 401s there must not refresh. */
 export const publicApi = {
-  post: <T>(path: string, body?: unknown) => request<T>(path, { method: "POST", body: body ?? {}, skipAuth: true }),
+  post: <T>(path: string, body?: unknown, headers?: Record<string, string>) => request<T>(path, { method: "POST", body: body ?? {}, headers, skipAuth: true }),
   get: <T>(path: string, query?: RequestOptions["query"]) => request<T>(path, { query, skipAuth: true }),
 }
