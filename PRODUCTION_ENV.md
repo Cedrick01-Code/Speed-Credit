@@ -17,8 +17,7 @@ Configure these privately before enabling the Worker authentication routes (neve
 - `FRONTEND_URL` — exact Firebase Hosting origin. Already configured in `Worker/wrangler.toml` as `https://speed-credit-d6443.web.app`; it is a Worker variable, not a secret.
 - `GEMINI_API_KEY` — optional, only if AI support chat is enabled.
 - `GEMINI_MODEL` — optional model override for support chat.
-- `RESEND_API_KEY` and `RESEND_FROM` — email verification, recovery, notifications and admin replies.
-- `RESEND_WEBHOOK_SECRET` — Svix signing secret for Resend delivery-event verification.
+- `EMAIL_API_URL`, `EMAIL_API_KEY`, and `EMAIL_FROM` — provider-neutral email gateway for verification, recovery, notifications and admin replies. The Worker sends authenticated JSON `{from,to,subject,text}` requests and accepts `id` or `messageId` in the response.
 - `WHATSAPP_SERVICE_URL` and `WHATSAPP_SERVICE_SECRET` — authenticated bridge to the persistent WhatsApp Node service.
 - `KYC_PROVIDER`, `KYC_API_KEY`, `KYC_API_URL`, `KYC_COUNTRY` — KYC provider configuration.
 - `MAX_UPLOAD_BYTES` — optional Worker-side upload size ceiling.
@@ -28,7 +27,7 @@ Configure these privately before enabling the Worker authentication routes (neve
 - `FIRST_LOGIN_SUSPENSION_DAYS` — suspend clients who have never signed in after this many days (default `3`).
 - `CLOUDINARY_ORPHAN_GRACE_HOURS` — minimum age before unreferenced Cloudinary assets are eligible for cleanup (default `24`; currently a Wrangler variable).
 
-The D1 `NotificationDelivery` table has retry/receipt metadata from migration `0002_notification_delivery_retries`; migration `0003_operational_query_indexes` adds composite indexes for payment evidence review, overdue scans, inbox ordering and WhatsApp delivery polling; migration `0004_admin_inbox_ordering` aligns the inbox index with its mixed sort order. Notification rows created by the Worker queue email and WhatsApp deliveries; failed deliveries retry with bounded backoff. Resend webhook delivery-state reconciliation is implemented; configure `RESEND_WEBHOOK_SECRET` and register the Worker public webhook URL with Resend before enabling provider events. Register this exact Resend webhook URL after Worker deployment: `https://speed-credit-api.ahub-api.workers.dev/api/v1/public/webhooks/resend`. Subscribe to `email.sent`, `email.delivery_delayed`, `email.delivered`, `email.bounced`, `email.failed`, and `email.complained`. The Svix signing secret provided by Resend is the value for `RESEND_WEBHOOK_SECRET`.
+The D1 `NotificationDelivery` table has retry/receipt metadata from migration `0002_notification_delivery_retries`; migration `0003_operational_query_indexes` adds composite indexes for payment evidence review, overdue scans, inbox ordering and WhatsApp delivery polling; migration `0004_admin_inbox_ordering` aligns the inbox index with its mixed sort order. Notification rows created by the Worker queue email and WhatsApp deliveries; failed deliveries retry with bounded backoff. Email delivery is provider-neutral and uses the configured HTTP gateway. Provider-specific delivery webhooks are not part of this deployment.
 
 D1 is a Worker binding, not a secret. The intended binding name is `DB`, bound to database `speed-credit-sql`. Do not put a D1 database ID or database URL in a secret.
 
