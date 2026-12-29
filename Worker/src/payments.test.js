@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { handlePaymentRequest, paymentEvidenceFingerprint } from "./payments.js";
+import { handlePaymentRequest, paymentEvidenceFingerprint, compensateFailedEvidenceUpload } from "./payments.js";
 
 test("client payment evidence endpoints require a valid client session", async () => {
   const response = await handlePaymentRequest(new Request("https://api.test/api/v1/client/payment-evidence"), {}, "/api/v1/client");
@@ -35,4 +35,43 @@ test("payment evidence idempotency fingerprint includes every field and file byt
   assert.notEqual(await paymentEvidenceFingerprint({ ...base, paymentDate: "2026-12-28T10:00:00.000Z" }), first);
   assert.notEqual(await paymentEvidenceFingerprint({ ...base, reference: "TX-124" }), first);
   assert.notEqual(await paymentEvidenceFingerprint({ ...base, bytes: new Uint8Array([...base.bytes, 4]) }), first);
+});
+
+
+test("failed Cloudinary compensation records an orphan for scheduled cleanup", async () => {
+  const originalFetch = globalThis.fetch;
+  let inserted = null;
+  globalThis.fetch = async () => { throw new Error("Cloudinary unavailable"); };
+  const payload = btoa(JSON.stringify({ resourceType: "image", publicId: "speed-credit/client-1/upload-1", format: "png" }))
+    .replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+  const db = {
+    prepare(sql) {
+      return {
+        bind(...values) {
+          return { async run() { inserted = { sql, values }; return { meta: { changes: 1 } }; } };
+        },
+      };
+    },
+  };
+  try {
+    const result = await compensateFailedEvidenceUpload(
+      db,
+      { CLOUDINARY_CLOUD_NAME: "demo", CLOUDINARY_API_KEY: "key", CLOUDINARY_API_SECRET: "secret" },
+      {
+        uploaded: { key: "cld_" + payload, sizeBytes: 1234 },
+        ownerId: "client-1",
+        fileName: "receipt.png",
+        mimeType: "image/png",
+        sizeBytes: 1234,
+      },
+    );
+    assert.equal(result, "tracked-for-cleanup");
+    assert.match(inserted.sql, /INSERT OR IGNORE INTO FileRecord/);
+    assert.equal(inserted.values[1], "client-1");
+    assert.equal(inserted.values[3], "cld_" + payload);
+    assert.equal(inserted.values[4], "image/png");
+    assert.equal(inserted.values[5], 1234);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
