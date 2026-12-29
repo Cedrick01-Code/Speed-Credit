@@ -27,6 +27,7 @@ Working branch: `production/cloudflare-d1-cloudinary`
 **Status: in progress — first D1 repository slice committed; full authentication routes not yet ported**
 
 - [x] Add prepared-statement repository helpers for user lookup/creation, login failure/success updates, and session creation/lookup/revocation.
+- [x] Add D1 helpers for security-policy reads, audit/security event writes, verified recovery-contact lookup, verification-code replacement/attempt/consume, and password-change request persistence.
 - [ ] Port registration, login, refresh, logout, verification-code persistence, MFA, session middleware, and role authorization.
 - [ ] Add and verify unique nullable email/phone indexes and all remaining auth constraints.
 - Preserve password hashing, token rotation, expiry, lockout, and audit behavior.
