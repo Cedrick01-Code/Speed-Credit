@@ -101,6 +101,20 @@ export async function runFinancialMaintenance(db, now = new Date(), defaultAfter
     }
   }
 
+  const newlyOverdueLoans = await db.prepare(`SELECT id,clientId,loanNumber FROM Loan
+    WHERE status='ACTIVE' AND EXISTS (SELECT 1 FROM LoanSchedule
+      WHERE LoanSchedule.loanId=Loan.id AND LoanSchedule.status='OVERDUE')`).all();
+  const activeAdmins = await db.prepare("SELECT id FROM User WHERE role='LOAN_ADMIN' AND status='ACTIVE'").all();
+  for (const loan of newlyOverdueLoans.results ?? []) {
+    const changed = await db.prepare("UPDATE Loan SET status='OVERDUE',updatedAt=? WHERE id=? AND status='ACTIVE'")
+      .bind(iso(now),loan.id).run();
+    if (Number(changed.meta?.changes ?? 0) !== 1) continue;
+    for (const admin of activeAdmins.results ?? []) {
+      await notify(db,admin.id,`Client overdue on ${loan.loanNumber}`,
+        `Loan ${loan.loanNumber} has at least one overdue installment.`,"OVERDUE",loan.id);
+    }
+  }
+
   const defaultCutoff = new Date(now.getTime() - Number(defaultAfterDays) * 86400000).toISOString();
   const defaultCandidates = await db.prepare(`SELECT l.id,l.clientId,l.loanNumber,l.outstandingBalance,
       MIN(s.dueDate) AS oldestDue
