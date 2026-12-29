@@ -113,16 +113,34 @@ async function ipPolicyDenial(db, role, context, policy) {
   }
   return null;
 }
+function ipAsBigInt(value) {
+  let ip = String(value).replace(/^::ffff:/i, "").split("%")[0];
+  if (/^\\d{1,3}(\\.\\d{1,3}){3}$/.test(ip)) {
+    const parts = ip.split(".").map(Number);
+    if (parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return null;
+    return { bits: 32, value: parts.reduce((a, n) => (a << 8n) | BigInt(n), 0n) };
+  }
+  if (ip.includes(".")) {
+    const i = ip.lastIndexOf(":"), v4 = ip.slice(i + 1).split(".").map(Number);
+    if (v4.length !== 4 || v4.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return null;
+    ip = ip.slice(0, i + 1) + ((v4[0] << 8) | v4[1]).toString(16) + ":" + ((v4[2] << 8) | v4[3]).toString(16);
+  }
+  const parts = ip.toLowerCase().split("::");
+  if (parts.length > 2) return null;
+  const left = parts[0] ? parts[0].split(":") : [], right = parts.length === 2 && parts[1] ? parts[1].split(":") : [];
+  const expanded = parts.length === 2 ? [...left, ...Array(8 - left.length - right.length).fill("0"), ...right] : left;
+  if (expanded.length !== 8 || expanded.some((x) => !/^[0-9a-f]{1,4}$/.test(x))) return null;
+  return { bits: 128, value: expanded.reduce((a, x) => (a << 16n) | BigInt("0x" + x), 0n) };
+}
 function ipMatches(ip, cidr) {
-  // Exact-address matching is safe for plain rules. CIDR rules are normalized for IPv4.
   const [network, prefixText] = String(cidr).split("/");
-  if (prefixText === undefined) return ip === network;
-  const parts = ip.split(".").map(Number), base = network.split(".").map(Number);
-  if (parts.length !== 4 || base.length !== 4 || [...parts, ...base].some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return false;
-  const prefix = Number(prefixText); if (!Number.isInteger(prefix) || prefix < 0 || prefix > 32) return false;
-  const toNum = (a) => a.reduce((v, n) => (v * 256 + n) >>> 0, 0);
-  const mask = prefix === 0 ? 0 : (0xffffffff << (32 - prefix)) >>> 0;
-  return ((toNum(parts) & mask) >>> 0) === ((toNum(base) & mask) >>> 0);
+  const address = ipAsBigInt(ip), base = ipAsBigInt(network);
+  if (!address || !base || address.bits !== base.bits) return false;
+  if (prefixText === undefined) return address.value === base.value;
+  const prefix = Number(prefixText);
+  if (!Number.isInteger(prefix) || prefix < 0 || prefix > address.bits) return false;
+  const shift = BigInt(address.bits - prefix);
+  return (address.value >> shift) === (base.value >> shift);
 }
 async function sendCode(env, channel, target, code, label, ttlMs) {
   const body = `Your Speed Credit ${label} code is ${code}. It expires in ${Math.round(ttlMs / 60000)} minutes.`;
