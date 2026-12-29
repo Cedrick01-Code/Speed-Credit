@@ -1,4 +1,4 @@
-import ExcelJS from 'exceljs'
+import JSZip from 'jszip'
 import PDFDocument from 'pdfkit'
 import crypto from 'node:crypto'
 import {
@@ -85,63 +85,147 @@ function sheetName(title: string): string {
   return cleaned.length > 0 ? cleaned : 'Report'
 }
 
-export async function toXlsx(table: ReportTable): Promise<Buffer> {
-  const workbook = new ExcelJS.Workbook()
-  const sheet = workbook.addWorksheet(sheetName(table.title))
-  sheet.views = [{ state: 'frozen', ySplit: 1 }]
+function xmlEscape(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;')
+}
 
-  const header = sheet.getRow(1)
-  header.values = table.columns.map((c) => c.label)
-  header.font = { bold: true, color: { argb: 'FFFFFFFF' } }
-  header.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF17324D' } }
-  header.alignment = { vertical: 'middle', wrapText: true }
-  header.height = 30
-  const widths = table.columns.map((c) => c.label.length)
-
-  table.rows.forEach((row, i) => {
-    const excelRow = sheet.getRow(i + 2)
-    table.columns.forEach((col, j) => {
-      const value = row[col.key]
-      const cell = excelRow.getCell(j + 1)
-      if (typeof value === 'number' && Number.isFinite(value)) {
-        cell.value = value
-        if (Number.isInteger(value)) cell.numFmt = '#,##0'
-      } else {
-        cell.value = formatCell(value, true)
-      }
-      const text = typeof value === 'number' ? String(value) : cell.value as string
-      if (text.length > widths[j]) widths[j] = text.length
-      cell.alignment = {
-        vertical: 'top',
-        wrapText: true,
-        horizontal: typeof value === 'number' ? 'right' : 'left',
-      }
-      if (i % 2 === 1) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF3F6FA' } }
-    })
-  })
-
-  widths.forEach((w, j) => {
-    sheet.getColumn(j + 1).width = Math.min(Math.max(w + 2, 8), 60)
-  })
-  if (table.rows.length > 0) {
-    sheet.autoFilter = { from: { row: 1, column: 1 }, to: { row: table.rows.length + 1, column: table.columns.length } }
+function columnName(index: number): string {
+  let value = index
+  let result = ''
+  while (value > 0) {
+    const remainder = (value - 1) % 26
+    result = String.fromCharCode(65 + remainder) + result
+    value = Math.floor((value - 1) / 26)
   }
+  return result
+}
 
-  let nextRow = sheet.rowCount + 2
+export async function toXlsx(table: ReportTable): Promise<Buffer> {
+  if (table.columns.length === 0) throw new Error('Cannot export a report without columns.')
+  if (table.columns.length > 100 || table.rows.length > 50_000) throw new Error('Report exceeds the XLSX export limits.')
+
+  const zip = new JSZip()
+  const widths = table.columns.map((column) => column.label.length)
+  for (const row of table.rows) {
+    table.columns.forEach((column, index) => {
+      const value = row[column.key]
+      const text = typeof value === 'number' ? String(value) : formatCell(value, true)
+      widths[index] = Math.max(widths[index] ?? 0, text.length)
+    })
+  }
+  const columnsXml = widths.map((width, index) => {
+    const safeWidth = Math.min(Math.max(width + 2, 8), 60)
+    return `<col min="${index + 1}" max="${index + 1}" width="${safeWidth}" customWidth="1"/>`
+  }).join('')
+
+  const rowsXml: string[] = []
+  const headerCells = table.columns.map((column, index) => {
+    const ref = `${columnName(index + 1)}1`
+    return `<c r="${ref}" s="1" t="inlineStr"><is><t xml:space="preserve">${xmlEscape(column.label)}</t></is></c>`
+  }).join('')
+  rowsXml.push(`<row r="1" ht="30" customHeight="1">${headerCells}</row>`)
+
+  table.rows.forEach((row, rowIndex) => {
+    const rowNumber = rowIndex + 2
+    const cells = table.columns.map((column, columnIndex) => {
+      const ref = `${columnName(columnIndex + 1)}${rowNumber}`
+      const value = row[column.key]
+      if (typeof value === 'number' && Number.isFinite(value)) {
+        const style = Number.isInteger(value) ? 4 : 5
+        return `<c r="${ref}" s="${style}" t="n"><v>${value}</v></c>`
+      }
+      const style = rowIndex % 2 === 1 ? 3 : 2
+      return `<c r="${ref}" s="${style}" t="inlineStr"><is><t xml:space="preserve">${xmlEscape(formatCell(value, true))}</t></is></c>`
+    }).join('')
+    rowsXml.push(`<row r="${rowNumber}">${cells}</row>`)
+  })
+
+  let nextRow = table.rows.length + 3
   if (table.summary) {
     for (const item of table.summary) {
-      const labelCell = sheet.getCell(nextRow, 1)
-      labelCell.value = item.label
-      labelCell.font = { bold: true }
-      sheet.getCell(nextRow, 2).value = formatCell(item.value, true)
+      const labelRef = `A${nextRow}`
+      const valueRef = `B${nextRow}`
+      rowsXml.push(`<row r="${nextRow}"><c r="${labelRef}" s="6" t="inlineStr"><is><t xml:space="preserve">${xmlEscape(item.label)}</t></is></c><c r="${valueRef}" s="2" t="inlineStr"><is><t xml:space="preserve">${xmlEscape(formatCell(item.value, true))}</t></is></c></row>`)
       nextRow += 1
     }
     nextRow += 1
   }
-  sheet.getCell(nextRow, 1).value = `${table.title} — generated ${formatCell(table.generatedAt, true)}`
+  const generated = `${table.title} — generated ${formatCell(table.generatedAt, true)}`
+  rowsXml.push(`<row r="${nextRow}"><c r="A${nextRow}" s="2" t="inlineStr"><is><t xml:space="preserve">${xmlEscape(generated)}</t></is></c></row>`)
 
-  // exceljs types its own Buffer as ArrayBuffer-ish; at runtime it is a node Buffer.
-  return Buffer.from(await workbook.xlsx.writeBuffer())
+  const lastColumn = columnName(table.columns.length)
+  const lastRow = nextRow
+  const autoFilter = table.rows.length > 0
+    ? `<autoFilter ref="A1:${lastColumn}${table.rows.length + 1}"/>`
+    : ''
+  const worksheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <dimension ref="A1:${lastColumn}${lastRow}"/>
+  <sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>
+  <sheetFormatPr defaultRowHeight="15"/>
+  <cols>${columnsXml}</cols>
+  <sheetData>${rowsXml.join('')}</sheetData>
+  ${autoFilter}
+  <pageMargins left="0.25" right="0.25" top="0.5" bottom="0.5" header="0.2" footer="0.2"/>
+</worksheet>`
+
+  const workbook = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <bookViews><workbookView/></bookViews>
+  <sheets><sheet name="${xmlEscape(sheetName(table.title))}" sheetId="1" r:id="rId1"/></sheets>
+</workbook>`
+  const workbookRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+</Relationships>`
+  const rootRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+</Relationships>`
+  const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+  <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+  <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
+</Types>`
+  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0"/></numFmts>
+  <fonts count="3">
+    <font><sz val="11"/><name val="Calibri"/></font>
+    <font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Calibri"/></font>
+    <font><b/><sz val="11"/><name val="Calibri"/></font>
+  </fonts>
+  <fills count="4">
+    <fill><patternFill patternType="none"/></fill>
+    <fill><patternFill patternType="gray125"/></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FF17324D"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFF3F6FA"/><bgColor indexed="64"/></patternFill></fill>
+  </fills>
+  <borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>
+  <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+  <cellXfs count="7">
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+    <xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="3" borderId="0" xfId="0" applyFill="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>
+    <xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyAlignment="1"><alignment vertical="top" horizontal="right" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" horizontal="right" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>
+  </cellXfs>
+  <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
+</styleSheet>`
+
+  zip.file('[Content_Types].xml', contentTypes)
+  zip.file('_rels/.rels', rootRels)
+  zip.file('xl/workbook.xml', workbook)
+  zip.file('xl/_rels/workbook.xml.rels', workbookRels)
+  zip.file('xl/styles.xml', styles)
+  zip.file('xl/worksheets/sheet1.xml', worksheet)
+  return Buffer.from(await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }))
 }
 
 export async function toDocx(table: ReportTable): Promise<Buffer> {

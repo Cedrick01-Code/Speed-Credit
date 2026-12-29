@@ -1,0 +1,72 @@
+name: Backend checks
+
+on:
+  push:
+    branches:
+      - production/cloudflare-d1-cloudinary
+  pull_request:
+    branches:
+      - production/cloudflare-d1-cloudinary
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Backend
+    env:
+      DATABASE_URL: mongodb://127.0.0.1:27017/speed-credit-ci?replicaSet=rs0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: Backend/package-lock.json
+      - name: Start MongoDB replica set
+        run: |
+          docker run -d --name speed-credit-mongo -p 27017:27017 mongo:7 mongod --replSet rs0 --bind_ip_all
+          for attempt in {1..30}; do
+            if docker exec speed-credit-mongo mongosh --quiet --eval "db.adminCommand({ ping: 1 }).ok" | grep -q 1; then break; fi
+            sleep 2
+          done
+          docker exec speed-credit-mongo mongosh --quiet --eval "rs.initiate({_id: 'rs0', members: [{_id: 0, host: '127.0.0.1:27017'}]})"
+          for attempt in {1..30}; do
+            if docker exec speed-credit-mongo mongosh --quiet --eval "db.hello().isWritablePrimary" | grep -q true; then exit 0; fi
+            sleep 2
+          done
+          echo 'MongoDB replica set did not become primary' >&2
+          exit 1
+      - name: Refresh patched backend dependencies
+        run: |
+          npm install --package-lock-only --save multer@^2.0.2
+          npm install --package-lock-only --save-dev vitest@^5.1.2 vite@^8.4.6
+          npm audit fix --package-lock-only || true
+      - run: npm ci
+      - name: Inspect dependency advisories
+        run: |
+          npm audit --json > audit.json || true
+          node -e 'const a=require("./audit.json"); for (const [name,v] of Object.entries(a.vulnerabilities ?? {})) console.log(`${v.severity.toUpperCase()} ${name} direct=${v.isDirect} fix=${JSON.stringify(v.fixAvailable)}`)'
+      - name: Inspect production dependency advisories
+        run: |
+          npm audit --omit=dev --json > production-audit.json || true
+          node -e 'const a=require("./production-audit.json"); for (const [name,v] of Object.entries(a.vulnerabilities ?? {})) console.log(`${v.severity.toUpperCase()} ${name} direct=${v.isDirect} fix=${JSON.stringify(v.fixAvailable)}`)'
+      - run: npx prisma generate
+      - run: npm test
+      - run: npm run build
+      - name: Commit tested dependency updates
+        if: success()
+        run: |
+          if ! git -C .. diff --quiet -- Backend/package.json Backend/package-lock.json; then
+            git -C .. config user.name 'github-actions[bot]'
+            git -C .. config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git -C .. add Backend/package.json Backend/package-lock.json
+            git -C .. commit -m 'security: update patched backend dependencies'
+            git -C .. push
+          fi
+      - name: Stop MongoDB replica set
+        if: always()
+        run: docker rm -f speed-credit-mongo || true

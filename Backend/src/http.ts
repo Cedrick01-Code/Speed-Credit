@@ -53,7 +53,7 @@ export function errorHandler(error: unknown, _req: Request, res: Response, _next
     return
   }
   if (error instanceof ZodError) {
-    res.status(400).json({ status: 'error', message: error.errors[0]?.message ?? 'Invalid request.' })
+    res.status(400).json({ status: 'error', message: error.issues[0]?.message ?? 'Invalid request.' })
     return
   }
   const anyErr = error as { code?: string; message?: string; meta?: { target?: unknown } }

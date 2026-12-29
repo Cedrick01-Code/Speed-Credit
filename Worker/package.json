@@ -1,0 +1,16 @@
+{
+  "name": "speed-credit-worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test src/*.test.js",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.54.0"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.2",
+    "pdf-lib": "^1.17.1"
+  }
+}

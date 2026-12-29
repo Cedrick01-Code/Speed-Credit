@@ -1,0 +1,53 @@
+name = "speed-credit-api"
+main = "src/index.js"
+compatibility_date = "2026-12-29"
+workers_dev = true
+
+[triggers]
+crons = ["*/5 * * * *", "0 * * * *", "30 3 * * *", "0 4 * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "speed-credit-sql"
+database_id = "66680adb-cea6-4bf0-aee7-e8e4240221d4"
+migrations_dir = "migrations"
+
+[vars]
+FRONTEND_URL = "https://speed-credit-d6443.web.app"
+DEFAULT_AFTER_DAYS = "90"
+REMINDER_LEAD_DAYS = "3"
+FIRST_LOGIN_SUSPENSION_DAYS = "3"
+CLOUDINARY_ORPHAN_GRACE_HOURS = "24"
+
+# Approximate per-location edge throttling for auth endpoints; user lockout remains enforced in D1.
+[[ratelimits]]
+name = "AUTH_RATE_LIMITER"
+namespace_id = "610029"
+
+  [ratelimits.simple]
+  limit = 50
+  period = 60
+
+[[ratelimits]]
+name = "API_RATE_LIMITER"
+namespace_id = "610030"
+
+  [ratelimits.simple]
+  limit = 300
+  period = 60
+
+[[ratelimits]]
+name = "CHAT_RATE_LIMITER"
+namespace_id = "610031"
+
+  [ratelimits.simple]
+  limit = 12
+  period = 60
+
+[[ratelimits]]
+name = "CONTACT_RATE_LIMITER"
+namespace_id = "610032"
+
+  [ratelimits.simple]
+  limit = 10
+  period = 60

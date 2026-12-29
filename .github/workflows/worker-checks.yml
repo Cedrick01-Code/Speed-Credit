@@ -1,0 +1,24 @@
+name: Worker checks
+
+on:
+  push:
+    branches:
+      - production/cloudflare-d1-cloudinary
+  pull_request:
+    branches:
+      - production/cloudflare-d1-cloudinary
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Worker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npm test
+      - run: npx wrangler deploy --dry-run
