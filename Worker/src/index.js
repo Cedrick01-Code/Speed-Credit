@@ -58,6 +58,11 @@ export async function handleRequest(request, env = {}) {
   }
 
   if (url.pathname.startsWith("/api/v1/auth/")) {
+    if (env.AUTH_RATE_LIMITER) {
+      const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+      const { success: withinLimit } = await env.AUTH_RATE_LIMITER.limit({ key: `${ip}:${url.pathname}` });
+      if (!withinLimit) return json({ status: "error", message: "Too many authentication attempts. Please try again later." }, 429, origin);
+    }
     const authPath = url.pathname.slice("/api/v1/auth".length);
     const authResponse = await handleAuthRequest(request, env, authPath);
     const authHeaders = new Headers(authResponse.headers);
