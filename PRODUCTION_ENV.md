@@ -6,7 +6,7 @@ This file records the environment-variable names for the production migration. D
 
 The current production backend remains Express/Prisma using MongoDB. The separate Cloudflare Worker branch now contains D1-backed authentication, loan, payment, security, messaging, public support, report and realtime route groups. The Worker is not deployed as the production replacement; financial reconciliation, provider verification and end-to-end tests remain before cutover. Worker Cron Triggers run notification delivery/retries every five minutes; financial, reminder and first-login suspension jobs hourly; Cloudinary orphan cleanup daily at 03:30 UTC; and audit-log retention daily at 04:00 UTC.
 
-## 1. Cloudflare Worker secrets (target API)
+## 1. Cloudflare Worker secrets and variables (target API)
 
 Configure these privately before enabling the Worker authentication routes (never commit real values):
 
@@ -14,7 +14,7 @@ Configure these privately before enabling the Worker authentication routes (neve
 - `CLOUDINARY_CLOUD_NAME` — Cloudinary cloud name.
 - `CLOUDINARY_API_KEY` — Cloudinary API key.
 - `CLOUDINARY_API_SECRET` — Cloudinary API secret; secret only.
-- `FRONTEND_URL` — exact Firebase Hosting origin, e.g. `https://<your-project>.web.app`.
+- `FRONTEND_URL` — exact Firebase Hosting origin. Already configured in `Worker/wrangler.toml` as `https://speed-credit-d6443.web.app`; it is a Worker variable, not a secret.
 - `GEMINI_API_KEY` — optional, only if AI support chat is enabled.
 - `GEMINI_MODEL` — optional model override for support chat.
 - `RESEND_API_KEY` and `RESEND_FROM` — email verification, recovery, notifications and admin replies.
@@ -22,6 +22,7 @@ Configure these privately before enabling the Worker authentication routes (neve
 - `WHATSAPP_SERVICE_URL` and `WHATSAPP_SERVICE_SECRET` — authenticated bridge to the persistent WhatsApp Node service.
 - `KYC_PROVIDER`, `KYC_API_KEY`, `KYC_API_URL`, `KYC_COUNTRY` — KYC provider configuration.
 - `MAX_UPLOAD_BYTES` — optional Worker-side upload size ceiling.
+- `ACCESS_TOKEN_TTL`, `REFRESH_TOKEN_TTL`, `VERIFICATION_CODE_TTL_MS` — optional token/code lifetime overrides.
 - `DEFAULT_AFTER_DAYS` — overdue-to-default escalation threshold (default `90`; currently a Wrangler variable).
 - `REMINDER_LEAD_DAYS` — lead time for pre-due reminders (default `3`).
 - `FIRST_LOGIN_SUSPENSION_DAYS` — suspend clients who have never signed in after this many days (default `3`).
@@ -67,9 +68,7 @@ Planned Cloudinary variables are exactly:
 - `CLOUDINARY_CLOUD_NAME`
 - `CLOUDINARY_API_KEY`
 - `CLOUDINARY_API_SECRET`
-- `CLOUDINARY_FOLDER` (optional; default should be `speed-credit`)
 - `MAX_UPLOAD_BYTES` (optional; enforce server-side)
-- `ALLOWED_UPLOAD_MIME_TYPES` (optional; server-side allowlist)
 
 Never expose `CLOUDINARY_API_SECRET` in frontend variables or browser code.
 
