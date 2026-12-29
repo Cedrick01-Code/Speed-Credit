@@ -12,6 +12,7 @@ const { Client, LocalAuth } = whatsappWeb
 const port = Number(process.env.WHATSAPP_SERVICE_PORT ?? 3001)
 const sessionPath = path.resolve(process.env.WHATSAPP_SESSION_PATH ?? './data')
 const clientId = process.env.WHATSAPP_CLIENT_ID ?? 'speed-credit-main'
+const expectedPhone = String(process.env.WHATSAPP_EXPECTED_PHONE ?? '').replace(/\\D/g, '')
 const serviceSecret = process.env.WHATSAPP_SERVICE_SECRET ?? ''
 
 let client = null
@@ -49,7 +50,7 @@ app.use((req, res, next) => {
 const messageLimiter = rateLimit({ windowMs: 60_000, max: 20, standardHeaders: true, legacyHeaders: false })
 
 function statusPayload() {
-  return { state, connected: state === 'CONNECTED', phoneNumber, qrRequired: state === 'QR_REQUIRED', qrVersion, lastError }
+  return { state, connected: state === 'CONNECTED' && (!expectedPhone || phoneNumber === expectedPhone), phoneNumber, expectedPhone: expectedPhone || null, accountMatches: !expectedPhone || phoneNumber === expectedPhone, qrRequired: state === 'QR_REQUIRED', qrVersion, lastError }
 }
 
 async function loadPersistentState() {
@@ -121,10 +122,16 @@ async function connect() {
       lastError = null
     })
     nextClient.on('ready', () => {
-      state = 'CONNECTED'
-      qrDataUrl = null
-      lastError = null
       phoneNumber = nextClient.info?.wid?.user ?? null
+      qrDataUrl = null
+      if (expectedPhone && phoneNumber !== expectedPhone) {
+        state = 'ACCOUNT_MISMATCH'
+        lastError = 'The linked WhatsApp account does not match WHATSAPP_EXPECTED_PHONE.'
+        console.error('[whatsapp-service] linked account does not match configured sender')
+        return
+      }
+      state = 'CONNECTED'
+      lastError = null
       console.info('[whatsapp-service] session connected')
     })
     nextClient.on('auth_failure', (message) => {
