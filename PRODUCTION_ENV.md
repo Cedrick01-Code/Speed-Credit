@@ -27,7 +27,7 @@ Configure these privately before enabling the Worker authentication routes (neve
 - `FIRST_LOGIN_SUSPENSION_DAYS` — suspend clients who have never signed in after this many days (default `3`).
 - `CLOUDINARY_ORPHAN_GRACE_HOURS` — minimum age before unreferenced Cloudinary assets are eligible for cleanup (default `24`; currently a Wrangler variable).
 
-The D1 `NotificationDelivery` table has retry/receipt metadata from migration `0002_notification_delivery_retries`. Notification rows created by the Worker queue email and WhatsApp deliveries; failed deliveries retry with bounded backoff. Resend webhook delivery-state reconciliation is implemented; configure `RESEND_WEBHOOK_SECRET` and register the Worker public webhook URL with Resend before enabling provider events.
+The D1 `NotificationDelivery` table has retry/receipt metadata from migration `0002_notification_delivery_retries`; migration `0003_operational_query_indexes` also adds composite indexes for payment evidence review, overdue scans, inbox ordering and WhatsApp delivery polling. Notification rows created by the Worker queue email and WhatsApp deliveries; failed deliveries retry with bounded backoff. Resend webhook delivery-state reconciliation is implemented; configure `RESEND_WEBHOOK_SECRET` and register the Worker public webhook URL with Resend before enabling provider events.
 
 D1 is a Worker binding, not a secret. The intended binding name is `DB`, bound to database `speed-credit-sql`. Do not put a D1 database ID or database URL in a secret.
 
