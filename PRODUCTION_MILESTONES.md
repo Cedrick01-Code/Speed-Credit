@@ -61,6 +61,7 @@ Working branch: `production/cloudflare-d1-cloudinary`
 - [x] Public contact form, support chat local fallback and optional Gemini integration.
 - [x] Add admin deletion for rejected payment evidence, removing Cloudinary assets and clearing linked D1 metadata.
 - [x] Add a daily orphan cleanup job with a 24-hour grace period and D1 reference checks.
+- [x] Record Cloudinary uploads whose compensating delete fails, allowing the scheduled orphan cleanup to recover them after the grace period.
 - [x] Queue email and WhatsApp deliveries for loan, payment, security, public-support and scheduled financial notifications.
 - [x] Add a five-minute delivery worker with five-step retry backoff, idempotency keys, delivery leases and WhatsApp status polling.
 - [x] Apply D1 migration `0002_notification_delivery_retries` for retry and delivery timestamps.
