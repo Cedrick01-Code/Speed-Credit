@@ -86,5 +86,5 @@ test("refresh session lookup maps revocation and expiry dates", async () => {
   assert.equal(session.revokedAt, null);
   assert.equal(session.refreshTokenConsumedAt, null);
   assert.ok(session.expiresAt instanceof Date);
-  assert.match(db.calls[0].sql, /JOIN RefreshToken/);
+  assert.match(db.calls[0].sql, /FROM RefreshToken rt JOIN Session/);
 });
