@@ -62,7 +62,17 @@ export async function handleRequest(request, env = {}) {
   if (url.pathname.startsWith("/api/v1/auth/")) {
     if (env.AUTH_RATE_LIMITER) {
       const ip = request.headers.get("CF-Connecting-IP") || "unknown";
-      const { success: withinLimit } = await env.AUTH_RATE_LIMITER.limit({ key: `${ip}:auth` });
+      let identity = null;
+      try {
+        const body = await request.clone().json();
+        identity = body.identifier ?? body.target ?? body.email ?? body.phone ?? null;
+        if (!identity && typeof body.challenge === "string") {
+          const part = body.challenge.split(".")[1];
+          if (part) { const padded = part.replace(/-/g,"+").replace(/_/g,"/") + "=".repeat((4-part.length%4)%4); identity = JSON.parse(atob(padded)).sub ?? null; }
+        }
+      } catch {}
+      const rateKey = identity ? `account:${String(identity).trim().toLowerCase()}` : `${ip}:auth`;
+      const { success: withinLimit } = await env.AUTH_RATE_LIMITER.limit({ key: rateKey });
       if (!withinLimit) return json({ status: "error", message: "Too many authentication attempts. Please try again later." }, 429, origin);
     }
     const authPath = url.pathname.slice("/api/v1/auth".length);
@@ -80,11 +90,6 @@ export async function handleRequest(request, env = {}) {
     url.pathname.startsWith("/api/v1/admin/payment-evidence") || url.pathname === "/api/v1/admin/overdue" || url.pathname === "/api/v1/admin/repayments" || url.pathname === "/api/v1/admin/repayments/adjust"
       ? "/api/v1/admin" : null;
   if (paymentPrefix) {
-    if (env.API_RATE_LIMITER) {
-      const ip = request.headers.get("CF-Connecting-IP") || "unknown";
-      const { success: withinLimit } = await env.API_RATE_LIMITER.limit({ key: ip });
-      if (!withinLimit) return json({ status: "error", message: "Too many requests. Please slow down." }, 429, origin);
-    }
     const paymentResponse = await handlePaymentRequest(request, env, paymentPrefix);
     const paymentHeaders = new Headers(paymentResponse.headers);
     paymentHeaders.set("access-control-allow-origin", origin);
@@ -99,11 +104,6 @@ export async function handleRequest(request, env = {}) {
     : url.pathname.startsWith("/api/v1/admin/") || url.pathname === "/api/v1/admin"
       ? "/api/v1/admin" : null;
   if (routePrefix) {
-    if (env.API_RATE_LIMITER) {
-      const ip = request.headers.get("CF-Connecting-IP") || "unknown";
-      const { success: withinLimit } = await env.API_RATE_LIMITER.limit({ key: ip });
-      if (!withinLimit) return json({ status: "error", message: "Too many requests. Please slow down." }, 429, origin);
-    }
     const routeResponse = await handleLoanRequest(request, env, routePrefix);
     const routeHeaders = new Headers(routeResponse.headers);
     routeHeaders.set("access-control-allow-origin", origin);
