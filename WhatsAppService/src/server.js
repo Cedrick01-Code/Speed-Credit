@@ -12,7 +12,7 @@ const { Client, LocalAuth } = whatsappWeb
 const port = Number(process.env.WHATSAPP_SERVICE_PORT ?? 3001)
 const sessionPath = path.resolve(process.env.WHATSAPP_SESSION_PATH ?? './data')
 const clientId = process.env.WHATSAPP_CLIENT_ID ?? 'speed-credit-main'
-const expectedPhone = String(process.env.WHATSAPP_EXPECTED_PHONE ?? '').replace(/\\D/g, '')
+const expectedPhone = String(process.env.WHATSAPP_EXPECTED_PHONE ?? '').replace(/\D/g, '')
 const serviceSecret = process.env.WHATSAPP_SERVICE_SECRET ?? ''
 
 let client = null
