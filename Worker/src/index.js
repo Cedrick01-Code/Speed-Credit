@@ -5,7 +5,7 @@ const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache
 function json(data, status = 200, origin = "*") {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { ...JSON_HEADERS, "access-control-allow-origin": origin, "access-control-allow-headers": "Authorization, Content-Type, Idempotency-Key", "access-control-allow-methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS", "vary": "Origin" },
+    headers: { ...JSON_HEADERS, "access-control-allow-origin": origin, "access-control-allow-headers": "Authorization, Content-Type, Idempotency-Key, X-PWA-Installed, X-PWA-Offline-Sync, X-PWA-Queued-At", "access-control-allow-methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS", "vary": "Origin" },
   });
 }
 
@@ -59,7 +59,13 @@ export async function handleRequest(request, env = {}) {
 
   if (url.pathname.startsWith("/api/v1/auth/")) {
     const authPath = url.pathname.slice("/api/v1/auth".length);
-    return handleAuthRequest(request, env, authPath);
+    const authResponse = await handleAuthRequest(request, env, authPath);
+    const authHeaders = new Headers(authResponse.headers);
+    authHeaders.set("access-control-allow-origin", origin);
+    authHeaders.set("access-control-allow-headers", "Authorization, Content-Type, Idempotency-Key, X-PWA-Installed, X-PWA-Offline-Sync, X-PWA-Queued-At");
+    authHeaders.set("access-control-allow-methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
+    authHeaders.set("vary", "Origin");
+    return new Response(authResponse.body, { status: authResponse.status, headers: authHeaders });
   }
 
   if (url.pathname === "/api/v1" && request.method === "GET") {
