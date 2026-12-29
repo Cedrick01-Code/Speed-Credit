@@ -17,7 +17,7 @@ This deployment runs on your own Kali/Linux PC and uses its disk for both the Wh
    docker compose up -d --build
    docker compose logs -f whatsapp-service
    ```
-4. The service is bound to `127.0.0.1:3001` on the host. Its persistent data is stored in `./data`; do not delete this folder or change `WHATSAPP_CLIENT_ID` after linking.
+4. The service is bound to `127.0.0.1:3001` on the host. Its persistent data is stored in the Docker named volume `whatsapp-data`; `docker compose down` preserves it, but `docker compose down -v` deletes it. Do not remove that volume or change `WHATSAPP_CLIENT_ID` after linking.
 5. Start a Cloudflare Quick Tunnel (free) in another terminal:
    ```bash
    cloudflared tunnel --url http://127.0.0.1:3001
