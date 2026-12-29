@@ -37,7 +37,7 @@ async function claimReminder(db, scheduleId, userId, kind, sentOn) {
     const result=await db.prepare(`INSERT INTO ReminderLog (id,scheduleId,userId,kind,sentOn,createdAt)
       SELECT ?,?,?,?,?,? WHERE NOT EXISTS (
         SELECT 1 FROM ReminderLog WHERE scheduleId=? AND kind=? AND sentOn=?
-      )`).bind(uid(),scheduleId,userId,kind,sentOn,nowIso(),scheduleId,kind,sentOn).run();
+      )`).bind(uid(),scheduleId,userId,kind,sentOn,iso(),scheduleId,kind,sentOn).run();
     return Number(result.meta?.changes??0)===1;
   } catch (error) {
     if (/UNIQUE constraint failed|SQLITE_CONSTRAINT/i.test(String(error?.message??error))) return false;
@@ -52,7 +52,7 @@ export async function runReminderMaintenance(db, now = new Date(), reminderLeadD
     WHERE s.status IN ('UPCOMING','DUE','PARTIALLY_PAID','PAYMENT_UNDER_REVIEW')
       AND s.remainingBalance>0 AND l.status='ACTIVE'
       AND date(s.dueDate)>=date(?) AND date(s.dueDate)<=date(?)
-    ORDER BY s.dueDate ASC`).bind(nowIso(now),iso(leadCutoff)).all();
+    ORDER BY s.dueDate ASC`).bind(iso(now),iso(leadCutoff)).all();
   let remindersSent=0;
   for(const schedule of due.results??[]){
     const kind=String(schedule.dueDate).slice(0,10)===today?"DUE_TODAY":"PRE_DUE";
