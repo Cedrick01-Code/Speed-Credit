@@ -74,7 +74,7 @@ export default function HomePage() {
 
   const saveWhatsAppNumber = () => {
     const phone = contact.phone.trim()
-    if (!/^\\+?[0-9 ()-]{8,20}$/.test(phone)) {
+    if (!/^\+?[0-9 ()-]{8,20}$/.test(phone)) {
       setContactError("Enter a valid WhatsApp number with country code, then save it.")
       return
     }
@@ -100,7 +100,7 @@ export default function HomePage() {
 
     if (name.length < 2) return setContactError("Enter your name (at least 2 characters).")
     if (!email.includes("@")) return setContactError("Enter a valid email address.")
-    if (!/^\\+?[0-9 ()-]{8,20}$/.test(phone)) return setContactError("Enter your WhatsApp number with country code.")
+    if (!/^\+?[0-9 ()-]{8,20}$/.test(phone)) return setContactError("Enter your WhatsApp number with country code.")
     if (message.length < 5) return setContactError("Write a message of at least 5 characters.")
 
     const whatsappWindow = window.open("about:blank", "_blank")
