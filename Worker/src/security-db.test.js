@@ -60,7 +60,7 @@ test("security events and audit logs are parameterized", async () => {
   await recordAudit(db, { action: "LOGIN", userId: "u1", entityType: "Session", entityId: "s1" });
   assert.match(db.calls[0].sql, /INSERT INTO SecurityEvent/);
   assert.deepEqual(JSON.parse(db.calls[0].values[9]), { attempts: 2 });
-  assert.match(db.calls[1].sql, /INSERT INTO AuditLog/);
+  assert.match(db.calls[2].sql, /INSERT INTO AuditLog/);
 });
 
 test("recovery contact lookup only returns verified contacts", async () => {
