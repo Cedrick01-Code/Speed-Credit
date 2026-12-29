@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { handlePaymentRequest, paymentEvidenceFingerprint, compensateFailedEvidenceUpload } from "./payments.js";
+import { handlePaymentRequest, paymentEvidenceFingerprint, compensateFailedEvidenceUpload, nextVersionTimestamp } from "./payments.js";
 
 test("client payment evidence endpoints require a valid client session", async () => {
   const response = await handlePaymentRequest(new Request("https://api.test/api/v1/client/payment-evidence"), {}, "/api/v1/client");
@@ -74,4 +74,11 @@ test("failed Cloudinary compensation records an orphan for scheduled cleanup", a
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+
+test("loan version timestamps always advance beyond the prior value", () => {
+  const previous = "2026-12-29T10:00:00.000Z";
+  assert.equal(nextVersionTimestamp(previous, Date.parse(previous)), "2026-12-29T10:00:00.001Z");
+  assert.equal(nextVersionTimestamp(previous, Date.parse(previous) + 5000), "2026-12-29T10:00:05.000Z");
 });
