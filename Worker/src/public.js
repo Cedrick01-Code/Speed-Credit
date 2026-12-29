@@ -15,8 +15,11 @@ function localSupportReply(question){
 }
 async function notifyLoanAdmins(db,title,message){
  const admins=await db.prepare("SELECT id FROM User WHERE role='LOAN_ADMIN' AND status='ACTIVE'").all();
- const statements=(admins.results??[]).map(u=>db.prepare("INSERT INTO Notification (id,userId,title,message,type,read,createdAt) VALUES (?,?,?,?,?,0,?)").bind(uid(),u.id,title,message,"INFO",now()));
- if(statements.length)await db.batch(statements);
+ for(const admin of admins.results??[]){
+  const notificationId=uid();
+  await db.prepare("INSERT INTO Notification (id,userId,title,message,type,read,createdAt) VALUES (?,?,?,?,?,0,?)").bind(notificationId,admin.id,title,message,"INFO",now()).run();
+  await queueNotificationDeliveries(db,notificationId,admin.id);
+ }
 }
 async function chat(request,env){
  let data=await body(request),message=str(data.message,"Message",1,1500),history=Array.isArray(data.history)?data.history.slice(-8):[];
