@@ -1,3 +1,5 @@
+import { queueNotificationDeliveries } from "./delivery.js";
+
 const uid = () => crypto.randomUUID();
 const iso = (date = new Date()) => date.toISOString();
 const dayKey = (date = new Date()) => date.toISOString().slice(0, 10);
@@ -18,8 +20,10 @@ export function calculatePenaltyDelta({ baseBalance, penaltyRate, daysOverdue, a
 }
 
 async function notify(db, userId, title, message, type, loanId) {
+  const notificationId = uid();
   await db.prepare(`INSERT INTO Notification (id,userId,title,message,type,read,loanId,createdAt)
-    VALUES (?,?,?,?,?,0,?,?)`).bind(uid(), userId, title, message, type, loanId, iso()).run();
+    VALUES (?,?,?,?,?,0,?,?)`).bind(notificationId, userId, title, message, type, loanId, iso()).run();
+  await queueNotificationDeliveries(db, notificationId, userId);
 }
 
 /**
