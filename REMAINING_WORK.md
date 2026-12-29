@@ -75,7 +75,7 @@
 - [ ] No offline-authoritative financial transactions
 
 ## 10. Database and advanced backend requirements
-- [ ] PostgreSQL schema finalization
+- [ ] MongoDB schema finalization
 - [ ] Prisma migrations
 - [ ] Seed scripts for demo users and loan scenarios
 - [ ] Indexes for email, phone, national ID, due date, status, and events

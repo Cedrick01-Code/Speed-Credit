@@ -48,7 +48,7 @@ The following major parts still need to be implemented to fully match the specif
 7. Offline queue sync logic with IndexedDB and backend reconciliation.
 8. Full admin dashboards and reports with export generation.
 9. Security administration actions, suspension flows, and audit trails.
-10. Productionized Prisma/PostgreSQL integration and full migration setup.
+10. Productionized Prisma/MongoDB integration and full migration setup.
 11. More extensive automated tests for loan, payment, security, and authorization flows.
 
 ## Verification status

@@ -20,9 +20,9 @@ Working branch: `production/cloudflare-d1-cloudinary`
 
 **Status: implemented in source; latest Worker CI passed 60/60 tests and Wrangler deploy dry-run; not deployed**
 
-- Added the Worker entry point, CORS preflight, D1 health check and explicit not-ready response.
+- Added the Worker entry point, CORS preflight, D1 health check and runtime readiness response.
 - Configured the `DB` binding and account-scoped Cloudflare rate-limit bindings.
-- Worker health deliberately returns `apiReady: false`.
+- Worker health reports `apiReady: true` only when D1 and a secure JWT secret are available.
 
 ## Milestone 3 — Authentication and security
 

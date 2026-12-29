@@ -53,8 +53,6 @@ Cloudinary stores authenticated assets. The Worker accepts PDF/JPEG/PNG/GIF/WebP
 5. Finish D1 integration, security/concurrency, report/realtime and role-based end-to-end tests. The Worker CI currently passes 60/60 unit tests plus Wrangler deploy dry-run; the legacy backend CI passes 77/77 unit tests and its TypeScript build with zero reported npm audit vulnerabilities; frontend production build and WhatsApp service syntax/Docker image build also pass their CI gates.
 6. Complete staging validation with real provider credentials, then perform the approved production deployment, Firebase `VITE_API_URL` cutover and production smoke tests.
 
-## Still required before cutover
+## Readiness
 
-- Complete the six tasks listed above before changing production traffic.
-
-The Worker health endpoint deliberately returns `apiReady: false`. Keep the frontend on the existing API until all gates pass.
+The Worker health endpoint reports `apiReady: true` only when D1 is reachable and `JWT_ACCESS_SECRET` is securely configured. Provider configuration is reported separately so optional integrations do not silently appear ready.

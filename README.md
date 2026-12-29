@@ -6,7 +6,7 @@ Speed Credit is a production-oriented loan management platform for managing borr
 
 - Frontend: React + TypeScript + Vite + Tailwind CSS + PWA support
 - Backend: Node.js + TypeScript + Express.js + JWT authentication
-- Database: PostgreSQL + Prisma ORM
+- Database: MongoDB + Prisma ORM
 - Security: Role-based authorization, audit logging, rate limiting, session tracking
 - Offline support: IndexedDB-guided queueing and service worker caching
 
@@ -19,15 +19,15 @@ Speed Credit is a production-oriented loan management platform for managing borr
 ## Local development
 
 1. Copy .env.example to .env and fill in the required values.
-2. Start PostgreSQL and ensure DATABASE_URL points to a valid database.
+2. Start MongoDB as a replica set and ensure DATABASE_URL points to a valid database.
 3. Install frontend dependencies:
    - cd Frontend && npm install
 4. Install backend dependencies:
    - cd Backend && npm install
 5. Generate Prisma client:
    - cd Backend && npx prisma generate
-6. Run database migrations:
-   - cd Backend && npx prisma migrate dev
+6. Generate database indexes if needed:
+   - cd Backend && npx prisma db push
 7. Seed initial data:
    - cd Backend && npm run prisma:seed
 8. Start the backend:
@@ -84,7 +84,7 @@ Run the following before declaring the app production-ready:
 ## Deployment
 
 - Use environment-based secret storage.
-- Keep PostgreSQL credentials outside source control.
+- Keep MongoDB credentials outside source control.
 - Use secure HTTPS and production cookies or secure tokens.
 - Configure provider adapters for email, SMS, WhatsApp, and KYC before production use.
 

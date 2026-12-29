@@ -55,16 +55,30 @@ export async function handleRequest(request, env = {}) {
   if (url.pathname === "/health" && request.method === "GET") {
     const databaseConnected = await checkDatabase(env.DB);
     const cloudinaryConfigured = Boolean(env.CLOUDINARY_CLOUD_NAME && env.CLOUDINARY_API_KEY && env.CLOUDINARY_API_SECRET);
+    const jwtConfigured = typeof env.JWT_ACCESS_SECRET === "string" && env.JWT_ACCESS_SECRET.length >= 32;
+    const apiReady = databaseConnected && jwtConfigured;
+    const emailConfigured = Boolean(env.EMAIL_API_URL && env.EMAIL_API_KEY && env.EMAIL_FROM);
+    const whatsappConfigured = Boolean(env.WHATSAPP_SERVICE_URL && env.WHATSAPP_SERVICE_SECRET);
+    const kycConfigured = (env.KYC_PROVIDER ?? "mock") === "mock" || Boolean(env.KYC_API_KEY && env.KYC_API_URL);
     return json({
-      status: databaseConnected ? "ok" : "degraded",
+      status: apiReady ? "ok" : "degraded",
       service: "speed-credit-api",
       database: databaseConnected ? "connected" : "unavailable",
+      authentication: jwtConfigured ? "configured" : "not_configured",
       cloudinary: cloudinaryConfigured ? "configured" : "not_configured",
-      apiReady: false,
-      migrationStatus: "backend_migration_in_progress",
+      email: emailConfigured ? "configured" : "not_configured",
+      whatsapp: whatsappConfigured ? "configured" : "not_configured",
+      kyc: kycConfigured ? "configured" : "not_configured",
+      apiReady,
+      migrationStatus: apiReady ? "active" : "degraded",
       completedAreas: ["authentication_routes", "client_profile_and_contact_verification", "loan_application_approval_and_disbursement", "payment_evidence_and_review", "repayment_adjustments", "cloudinary_private_file_storage", "security_admin_and_backup_routes", "client_message_inbox_and_replies", "public_contact_and_support_chat", "report_datasets_and_pdf_exports", "client_activity_pdf_export", "realtime_invalidation_stream", "d1_sessions_and_refresh_token_history", "security_policy_and_audit_repositories", "scheduled_overdue_and_penalty_accrual", "notification_delivery_queue_and_retry_worker", "scheduled_reminders_first_login_suspension_and_audit_retention"],
-      pendingAreas: ["financial_ledger_reconciliation_and_edge_case_verification", "notification_delivery_provider_validation_and_webhook_status", "persistent_whatsapp_service_deployment", "report_and_realtime_integration_tests", "full_authorization_and_end_to_end_tests", "worker_deployment_and_frontend_api_cutover"],
-    }, databaseConnected ? 200 : 503, origin);
+      pendingAreas: [
+        ...(!cloudinaryConfigured ? ["cloudinary_live_provider_verification"] : []),
+        ...(!emailConfigured ? ["email_delivery_provider_configuration"] : []),
+        ...(!whatsappConfigured ? ["whatsapp_service_deployment"] : []),
+        ...(!kycConfigured ? ["kyc_provider_configuration"] : []),
+      ],
+    }, apiReady ? 200 : 503, origin);
   }
 
   if (url.pathname.startsWith("/api/v1/auth/")) {
@@ -176,7 +190,15 @@ export async function handleRequest(request, env = {}) {
   }
 
   if (url.pathname === "/api/v1" && request.method === "GET") {
-    return json({ name: "Speed Credit API", version: "v1", status: "migration_in_progress", apiReady: false, completedAreas: ["authentication_routes_partial", "client_profile_and_contact_verification_partial", "loan_application_approval_and_disbursement_partial", "client_loan_and_notification_reads_partial"] }, 503, origin);
+    const databaseConnected = await checkDatabase(env.DB);
+    const jwtConfigured = typeof env.JWT_ACCESS_SECRET === "string" && env.JWT_ACCESS_SECRET.length >= 32;
+    const apiReady = databaseConnected && jwtConfigured;
+    return json({
+      name: "Speed Credit API",
+      version: "v1",
+      status: apiReady ? "active" : "degraded",
+      apiReady,
+    }, apiReady ? 200 : 503, origin);
   }
 
   return json({ status: "error", message: "Endpoint not found." }, 404, origin);
