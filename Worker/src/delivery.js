@@ -17,6 +17,19 @@ export async function queueNotificationDeliveries(db, notificationId, userId) {
 }
 
 async function sendDelivery(env, delivery) {
+  if (delivery.channel === "EMAIL") {
+    if (!env.EMAIL_API_URL || !env.EMAIL_API_KEY || !env.EMAIL_FROM) return { ok:false, provider:"email-http", error:"Email provider is not configured." };
+    try {
+      const response = await fetch(env.EMAIL_API_URL, {
+        method:"POST",
+        headers:{ authorization:"Bearer "+env.EMAIL_API_KEY, "content-type":"application/json", "Idempotency-Key":delivery.id },
+        body:JSON.stringify({ from:env.EMAIL_FROM, to:delivery.target, subject:delivery.title, text:delivery.message }),
+        signal:AbortSignal.timeout(12000),
+      });
+      const payload = await response.json().catch(()=>({}));
+      return { ok:response.ok, provider:"email-http", reference:payload.id??payload.messageId??null, error:response.ok?null:"Email provider rejected the delivery." };
+    } catch { return { ok:false, provider:"email-http", error:"Email provider is unavailable." }; }
+  }
   if (delivery.channel === "WHATSAPP") {
     if (!env.WHATSAPP_SERVICE_URL || !env.WHATSAPP_SERVICE_SECRET) return { ok:false, provider:"whatsapp-web-service", error:"WhatsApp service is not configured." };
     try {
