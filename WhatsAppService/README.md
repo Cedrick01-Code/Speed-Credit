@@ -1,49 +1,49 @@
-# Speed Credit WhatsApp Web service
+# Speed Credit WhatsApp service (Baileys)
 
-This is a separate Node process for the unofficial WhatsApp Web connection. The Cloudflare Worker calls it over HTTPS with a shared bearer secret. Browser clients never receive that secret or call this service directly.
+This is a separate Node.js service using the Baileys WhatsApp Web protocol library. The Cloudflare Worker calls it over HTTPS with a shared bearer secret. Browser clients never receive that secret or call this service directly.
 
 ## No-card self-hosted deployment
 
-This deployment runs on your own Kali/Linux PC and uses its disk for both the WhatsApp LocalAuth session and a durable send/acknowledgement store. It does not require a paid cloud host or credit card. The PC must remain powered on and connected whenever WhatsApp delivery is required.
+Run this service on an always-on Linux PC or VPS. It does not require Chromium or a paid WhatsApp API account. The host must remain powered on and connected whenever automated WhatsApp delivery is required.
 
 1. Install Docker Engine and the Docker Compose plugin.
-2. Create `.env` in this directory (never commit it) with:
+2. Create an untracked `.env` file in this directory:
    ```env
    WHATSAPP_SERVICE_SECRET=<long-random-secret>
    WHATSAPP_CLIENT_ID=speed-credit-main
-   WHATSAPP_EXPECTED_PHONE=<your WhatsApp number in international format>
+   WHATSAPP_EXPECTED_PHONE=<your WhatsApp number in international format, digits only>
    ```
 3. Start the service:
    ```bash
    docker compose up -d --build
    docker compose logs -f whatsapp-service
    ```
-4. The service is bound to `127.0.0.1:3001` on the host. Its persistent data is stored in the Docker named volume `whatsapp-data`; `docker compose down` preserves it, but `docker compose down -v` deletes it. Do not remove that volume or change `WHATSAPP_CLIENT_ID` after linking.
-5. Start a Cloudflare Quick Tunnel (free) in another terminal:
+4. Data is stored in the persistent Docker volume `whatsapp-data`. Do not run `docker compose down -v` or delete the volume; it contains the linked WhatsApp credentials and message deduplication records.
+5. Start a Cloudflare Quick Tunnel in another terminal:
    ```bash
    cloudflared tunnel --url http://127.0.0.1:3001
    ```
-   Copy the generated `https://….trycloudflare.com` URL. In Cloudflare Worker settings, set `WHATSAPP_SERVICE_URL` to that URL and set `WHATSAPP_SERVICE_SECRET` to the same random secret used in this service.
-6. In Speed Credit Security Admin, open WhatsApp link, request the pairing QR and scan it from WhatsApp → Linked devices → Link a device using the account whose number matches `WHATSAPP_EXPECTED_PHONE`. The service checks the linked account against `WHATSAPP_EXPECTED_PHONE` and refuses to send if a different WhatsApp account is paired.
+   Set the resulting HTTPS URL as Worker variable `WHATSAPP_SERVICE_URL`. Set Worker secret `WHATSAPP_SERVICE_SECRET` to the same secret in the service's `.env`.
+6. In Speed Credit Security Admin, open WhatsApp link and request the pairing QR. Scan it using WhatsApp → Linked devices → Link a device. Use the account whose number matches `WHATSAPP_EXPECTED_PHONE`.
 
-A Quick Tunnel URL changes when the tunnel is restarted. When that happens, update the Worker `WHATSAPP_SERVICE_URL` variable. For a stable URL, use a named Cloudflare Tunnel with a hostname in a domain managed by your Cloudflare account. Keep the service port private; do not publish port 3001 directly to the internet.
+A Quick Tunnel URL changes when restarted; update `WHATSAPP_SERVICE_URL` in Worker settings after that. Keep port 3001 private; do not expose it directly to the internet.
 
-## Local non-Docker development
+## Environment variables
 
-```bash
-npm ci
-npm test
-npm run dev
-```
+- `WHATSAPP_SERVICE_SECRET`: required shared bearer secret.
+- `WHATSAPP_CLIENT_ID`: retained deployment identifier; use `speed-credit-main`.
+- `WHATSAPP_EXPECTED_PHONE`: expected sender number, international digits only, e.g. `2507XXXXXXXX`.
+- `WHATSAPP_SERVICE_PORT`: optional, defaults to `3001`.
+- `WHATSAPP_SESSION_PATH`: optional persistent data directory, defaults to `./data`.
+- `WHATSAPP_AUTH_PATH`: optional Baileys credential directory, defaults to `<session path>/auth`.
 
-Set `WHATSAPP_SERVICE_SECRET`, `WHATSAPP_SESSION_PATH` and `PUPPETEER_EXECUTABLE_PATH` in your ignored local `.env` file. The service listens on port 3001 by default.
+## API compatibility
 
-## Persistence and delivery behavior
+The service preserves the existing `/health`, `/status`, `/qr`, `/connect`, `/disconnect`, `/send-message`, and `/message-status/:id` routes used by the Worker. Protected routes require `Authorization: Bearer <secret>`.
 
-- `LocalAuth` session data is stored under `WHATSAPP_SESSION_PATH`.
-- Accepted send request IDs and WhatsApp acknowledgement states are persisted atomically to `service-state.json` on the same volume. This prevents a Worker retry from sending the same request again after a process restart.
-- The Worker polls `/message-status/:id` to update SENT, DELIVERED and READ states.
-- A successful API response means WhatsApp accepted the send; it does not guarantee delivery.
-- The `/health` endpoint is public and contains no account information. All other routes require the shared bearer secret. QR and connection controls must only be reached through the authenticated Speed Credit Security Admin flow.
+- Baileys credentials and encryption keys are saved under the persistent auth directory.
+- Accepted request IDs and delivery acknowledgement states are persisted to `service-state.json`.
+- A successful send response means WhatsApp accepted the message; it does not guarantee delivery.
+- The expected sender number is checked after the socket opens. A mismatched account cannot send.
 
-This uses an unofficial WhatsApp Web connection and may be disconnected or restricted by WhatsApp. Use a dedicated WhatsApp account and follow WhatsApp's applicable terms.
+Baileys is an unofficial WhatsApp Web integration, not the official WhatsApp Business Platform. WhatsApp may change its protocol or restrict linked accounts. Use a dedicated account and follow WhatsApp's terms. Protect the persistent auth volume as it contains credentials capable of accessing the linked account.
