@@ -24,7 +24,7 @@ Do not point the production frontend at this Worker until authentication, author
 
 `src/security-db.js` adds D1 persistence for security policy reads, audit/security events, verified recovery-contact lookup, verification-code replacement/attempt/consume operations, and pending password-change requests. Verification-code replacement uses a D1 batch; consume is conditional on not already being consumed, not expired, and staying under the attempt limit. `src/security-db.test.js` covers these repository contracts.
 
-The repository layer is a first authentication/data-access slice, not yet the complete authentication API. Route handlers, password hashing/JWT integration, actual MFA/code delivery, authorization middleware, and the rest of the application domain still need to be ported before the Worker can replace Express.
+The authentication route handlers and bcrypt/JWT integration are now present in `src/auth.js`. This is still a partial backend migration: full authorization middleware for the remaining API, IP-rule/security administration routes, request throttling, notification delivery tracking, and the loan/financial/file/report domains must be ported and tested before the Worker can replace Express.
 
 ## Authentication API (first route migration)
 
