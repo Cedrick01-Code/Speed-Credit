@@ -115,7 +115,7 @@ async function ipPolicyDenial(db, role, context, policy) {
 }
 function ipAsBigInt(value) {
   let ip = String(value).replace(/^::ffff:/i, "").split("%")[0];
-  if (/^\\d{1,3}(\\.\\d{1,3}){3}$/.test(ip)) {
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) {
     const parts = ip.split(".").map(Number);
     if (parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return null;
     return { bits: 32, value: parts.reduce((a, n) => (a << 8n) | BigInt(n), 0n) };
