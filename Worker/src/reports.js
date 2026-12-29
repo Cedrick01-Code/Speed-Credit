@@ -99,10 +99,8 @@ export async function toPdf(table){
  };
  drawRow(columns.map(c=>c.label),true);
  for(const row of table.rows)drawRow(columns.map(c=>row[c.key]));
- y-=10;
- if(y<margin+70)addPage();
- page.drawText("Summary",{x:margin,y,size:11,font:bold});y-=18;
- for(const item of table.summary){page.drawText(item.label+": "+(typeof item.value==="number"?new Intl.NumberFormat("en-RW").format(item.value):String(item.value)),{x:margin,y,size:8,font});y-=12;}
+ const summary=table.summary??[];
+ if(summary.length){y-=10;if(y<margin+70)addPage();page.drawText("Summary",{x:margin,y,size:11,font:bold});y-=18;for(const item of summary){page.drawText(pdfSafe(item.label+": "+(typeof item.value==="number"?new Intl.NumberFormat("en-RW").format(item.value):String(item.value))),{x:margin,y,size:8,font});y-=12;}}
  pages.forEach((p,i)=>p.drawText(`Page ${i+1} of ${pages.length}`,{x:pageSize[0]-margin-65,y:16,size:7,font}));
  return await pdf.save();
 }
