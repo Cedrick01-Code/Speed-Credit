@@ -17,11 +17,13 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       worker_ready: ${{ steps.check.outputs.worker_ready }}
+      jwt_ready: ${{ steps.check.outputs.jwt_ready }}
       firebase_ready: ${{ steps.check.outputs.firebase_ready }}
     steps:
       - id: check
         env:
           CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          JWT_SECRET: ${{ secrets.JWT_ACCESS_SECRET }}
           FIREBASE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SPEED_CREDIT_D6443 }}
         run: |
           if [[ -n "$CF_TOKEN" ]]; then
@@ -29,6 +31,12 @@ jobs:
           else
             echo "worker_ready=false" >> "$GITHUB_OUTPUT"
             echo "Missing CLOUDFLARE_API_TOKEN" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [[ ${#JWT_SECRET} -ge 32 ]]; then
+            echo "jwt_ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "jwt_ready=false" >> "$GITHUB_OUTPUT"
+            echo "Missing or too-short JWT_ACCESS_SECRET (must be at least 32 characters)" >> "$GITHUB_STEP_SUMMARY"
           fi
           if [[ -n "$FIREBASE_ACCOUNT" ]]; then
             echo "firebase_ready=true" >> "$GITHUB_OUTPUT"
@@ -39,7 +47,7 @@ jobs:
 
   deploy-worker:
     needs: preflight
-    if: needs.preflight.outputs.worker_ready == 'true'
+    if: needs.preflight.outputs.worker_ready == 'true' && needs.preflight.outputs.jwt_ready == 'true'
     runs-on: ubuntu-latest
     outputs:
       ready: ${{ steps.health.outputs.ready }}
@@ -53,6 +61,12 @@ jobs:
           node-version: 22
       - name: Install Worker dependencies
         run: npm install --no-audit --no-fund
+      - name: Configure Worker authentication secret
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: f72dfa231e243c287876edead790aa11
+          JWT_SECRET: ${{ secrets.JWT_ACCESS_SECRET }}
+        run: printf '%s' "$JWT_SECRET" | npx wrangler secret put JWT_ACCESS_SECRET
       - name: Deploy Cloudflare Worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
