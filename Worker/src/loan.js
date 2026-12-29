@@ -83,6 +83,7 @@ async function notifyRole(db, role, title, message, type, entityType, entityId, 
 function ctxMeta(auth) { return { ipAddress: auth.context.ipAddress, userAgent: auth.context.userAgent }; }
 async function clientRoute(request, env, path) {
   const auth = await authenticate(request, env);
+  if (env.API_RATE_LIMITER) { const { success } = await env.API_RATE_LIMITER.limit({ key: `user:${auth.user.id}` }); if (!success) throw new RouteError(429, "Too many requests. Please slow down."); }
   if (auth.user.role !== "CLIENT") throw new RouteError(403, "Client portal only.");
   const db = env.DB, userId = auth.user.id, method = request.method;
   if (method === "GET" && path === "/profile") {
@@ -303,6 +304,7 @@ async function clientRoute(request, env, path) {
 }
 async function adminRoute(request, env, path) {
   const auth = await requireRoles(request, env, ["LOAN_ADMIN"]);
+  if (env.API_RATE_LIMITER) { const { success } = await env.API_RATE_LIMITER.limit({ key: `user:${auth.user.id}` }); if (!success) throw new RouteError(429, "Too many requests. Please slow down."); }
   const db = env.DB, actorId = auth.user.id, method = request.method;
   if (method === "GET" && path === "/applications") {
     const rows = await db.prepare(`SELECT a.*, u.id AS client_id, u.fullName AS client_fullName, u.email AS client_email, u.phone AS client_phone, u.status AS client_status
