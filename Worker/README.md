@@ -19,7 +19,7 @@ npx wrangler deploy --dry-run
 
 ## Worker secrets and variables
 
-- Auth and delivery: `JWT_ACCESS_SECRET` (32+ random characters), `ACCESS_TOKEN_TTL`, `REFRESH_TOKEN_TTL`, `VERIFICATION_CODE_TTL_MS`, `RESEND_API_KEY`, `RESEND_FROM`, `RESEND_WEBHOOK_SECRET`, `WHATSAPP_SERVICE_URL`, `WHATSAPP_SERVICE_SECRET`.
+- Auth and delivery: `JWT_ACCESS_SECRET` (32+ random characters), `ACCESS_TOKEN_TTL`, `REFRESH_TOKEN_TTL`, `VERIFICATION_CODE_TTL_MS`, `EMAIL_API_URL`, `EMAIL_API_KEY`, `EMAIL_FROM`, `WHATSAPP_SERVICE_URL`, `WHATSAPP_SERVICE_SECRET`.
 - Cloudinary: `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, optional `MAX_UPLOAD_BYTES`.
 - KYC: `KYC_PROVIDER` (defaults to `mock`), `KYC_API_KEY`, `KYC_API_URL`, optional `KYC_COUNTRY`.
 - Support chat: optional `GEMINI_API_KEY` and `GEMINI_MODEL`.
@@ -42,13 +42,13 @@ Never commit real values. Do not expose Cloudinary or provider secrets as `VITE_
 - Messaging/public: loan-admin inbox, email/WhatsApp replies, contact form, support chat fallback/Gemini and public guide/config.
 - Reports/realtime: portfolio, payments, overdue and customer datasets, server-side PDF exports, and authenticated D1-polled SSE invalidation events.
 
-Cloudinary stores authenticated assets. The Worker accepts PDF/JPEG/PNG/GIF/WebP, validates file signatures, enforces the D1 upload policy, stores file ownership metadata in D1 and returns short-lived authenticated download URLs. Loan admins can delete rejected evidence; a daily scheduled cleanup removes unreferenced Cloudinary assets after a 24-hour grace period. If an upload succeeds but the D1 commit fails and Cloudinary deletion is unavailable, the Worker records the orphan in `FileRecord` so the scheduled cleanup can retry it. Notifications queue email/WhatsApp deliveries in D1 and retry failed sends with backoff; the worker runs every five minutes and polls WhatsApp delivery/read state. The public Resend webhook verifies Svix signatures and records delivered/bounced/failed events.
+Cloudinary stores authenticated assets. The Worker accepts PDF/JPEG/PNG/GIF/WebP, validates file signatures, enforces the D1 upload policy, stores file ownership metadata in D1 and returns short-lived authenticated download URLs. Loan admins can delete rejected evidence; a daily scheduled cleanup removes unreferenced Cloudinary assets after a 24-hour grace period. If an upload succeeds but the D1 commit fails and Cloudinary deletion is unavailable, the Worker records the orphan in `FileRecord` so the scheduled cleanup can retry it. Notifications queue email/WhatsApp deliveries in D1 and retry failed sends with backoff; the worker runs every five minutes and polls WhatsApp delivery/read state. Email notifications use a provider-neutral authenticated HTTP gateway configured with `EMAIL_API_URL`, `EMAIL_API_KEY`, and `EMAIL_FROM`; the gateway accepts `{from,to,subject,text}` JSON and may return an `id` or `messageId`.
 
 ## Six remaining production tasks
 
 1. Reconcile financial ledger transitions and verify partial, late, reversed, duplicate and concurrent payment edge cases against the original Express behavior.
 2. Verify Cloudinary upload/download/delete with live provider credentials and test cleanup recovery after provider or D1 failures.
-3. Configure and verify live Resend/WhatsApp notification delivery, Resend webhook events and retry/failure recovery with real credentials.
+3. Configure and verify the generic email HTTP gateway and WhatsApp notification delivery, including retry/failure recovery with real credentials.
 4. Run the packaged WhatsApp Node service on an always-on host, configure a stable HTTPS tunnel and verify pairing plus end-to-end send/delivery/read acknowledgements.
 5. Finish D1 integration, security/concurrency, report/realtime and role-based end-to-end tests. The Worker CI currently passes 60/60 unit tests plus Wrangler deploy dry-run; the legacy backend CI passes 77/77 unit tests and its TypeScript build with zero reported npm audit vulnerabilities; frontend production build and WhatsApp service syntax/Docker image build also pass their CI gates.
 6. Complete staging validation with real provider credentials, then perform the approved production deployment, Firebase `VITE_API_URL` cutover and production smoke tests.
