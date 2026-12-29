@@ -84,13 +84,22 @@ export async function processNotificationDeliveries(db, env, now = new Date(), b
     ORDER BY d.createdAt ASC LIMIT ?`).bind(nowIso(now),Math.min(100,Math.max(1,batchSize))).all();
   let sent=0,failed=0;
   for (const delivery of rows.results??[]) {
-    const attempt=Number(delivery.attempts??0)+1;
+    const previousAttempts=Number(delivery.attempts??0),attempt=previousAttempts+1;
+    // A short lease prevents overlapping Cron invocations from sending the
+    // same delivery concurrently. A crashed attempt becomes eligible again.
+    const leaseUntil=new Date(now.getTime()+15*60000).toISOString();
+    const claimed=await db.prepare(`UPDATE NotificationDelivery SET nextAttemptAt=?,lastAttemptAt=?
+      WHERE id=? AND status IN ('QUEUED','FAILED') AND attempts=?
+        AND (nextAttemptAt IS NULL OR nextAttemptAt<=?)`)
+      .bind(leaseUntil,nowIso(now),delivery.id,previousAttempts,nowIso(now)).run();
+    if(Number(claimed.meta?.changes??0)!==1) continue;
     const result=await sendDelivery(env,delivery);
     const retryAt=result.ok||attempt>=5?null:new Date(now.getTime()+RETRY_MINUTES[attempt-1]*60000).toISOString();
-    await db.prepare(`UPDATE NotificationDelivery SET provider=?,status=?,attempts=?,error=?,providerRef=?,sentAt=?,lastAttemptAt=?,nextAttemptAt=?
-      WHERE id=? AND status IN ('QUEUED','FAILED') AND attempts=?`)
+    const updated=await db.prepare(`UPDATE NotificationDelivery SET provider=?,status=?,attempts=?,error=?,providerRef=?,sentAt=?,lastAttemptAt=?,nextAttemptAt=?
+      WHERE id=? AND status IN ('QUEUED','FAILED') AND attempts=? AND lastAttemptAt=?`)
       .bind(result.provider,result.ok?"SENT":"FAILED",attempt,result.error,result.reference,result.ok?nowIso(now):delivery.sentAt??null,
-        nowIso(now),retryAt,delivery.id,Number(delivery.attempts??0)).run();
+        nowIso(now),retryAt,delivery.id,previousAttempts,nowIso(now)).run();
+    if(Number(updated.meta?.changes??0)!==1) continue;
     if (result.ok) sent++; else failed++;
   }
   const statusUpdates=await syncWhatsappStatuses(db,env,now);
