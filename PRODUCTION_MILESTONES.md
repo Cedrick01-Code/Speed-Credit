@@ -1,6 +1,6 @@
 # Speed Credit production milestones
 
-Updated: 2026-12-29
+Updated: 2026-12-29  
 Working branch: `production/cloudflare-d1-cloudinary`
 
 ## Milestone 1 — D1 baseline audit
@@ -10,69 +10,68 @@ Working branch: `production/cloudflare-d1-cloudinary`
 - Confirmed the Cloudflare database `speed-credit-sql`.
 - Audited the existing PascalCase schema and confirmed all 21 application model tables are present.
 - Verified representative core tables (`User`, `LoanApplication`, `Loan`, `PaymentSubmission`, `FileRecord`) currently contain no rows.
-- Removed the temporary empty snake_case duplicate tables created during the initial metadata reconciliation. The original PascalCase tables were retained.
-- Added `D1_SCHEMA_AUDIT.md` to record the finding and migration boundary.
+- Removed temporary duplicate snake_case tables; the original Prisma-derived tables were retained.
+- Added `D1_SCHEMA_AUDIT.md`.
 
 ## Milestone 2 — Worker foundation
 
 **Status: implemented in source; 5/5 foundation tests passed locally with Node 22; not deployed**
 
-- Added `Worker/src/index.js` with D1 connectivity health check, CORS preflight handling, and explicit migration-in-progress responses.
-- Added `Worker/wrangler.toml` with the `DB` binding to `speed-credit-sql`.
-- Added Node test cases for healthy/unavailable D1, preflight, unknown routes, and the not-ready API response.
-- The Worker deliberately reports `apiReady: false`. It must not receive production frontend traffic yet.
+- Added the Worker entry point, CORS preflight, D1 health check and explicit not-ready response.
+- Configured the `DB` binding and account-scoped Cloudflare rate-limit bindings.
+- Worker health deliberately returns `apiReady: false`.
 
-## Milestone 3 — Authentication and D1 data access
+## Milestone 3 — Authentication and security
 
-**Status: in progress — authentication route slice implemented in Worker source; verification and remaining security routes pending**
+**Status: route implementation in progress verification; full auth/security route groups now present**
 
-- [x] Add prepared-statement repository helpers for user lookup/creation, login failure/success updates, and session creation/lookup/revocation.
-- [x] Add D1 helpers for security-policy reads, audit/security event writes, verified recovery-contact lookup, verification-code replacement/attempt/consume, and password-change request persistence.
-- [x] Implement Worker routes for registration, account verification, login, admin MFA challenge, refresh, logout, current-user lookup, password recovery/reset, and password change.
-- [x] Add bcrypt-compatible password hashing, Web Crypto HS256 access JWTs, opaque hashed refresh tokens, session idle checks, lockout checks, and role-based IP-policy checks during authentication.
-- [x] Connect email code delivery to Resend and WhatsApp code delivery to the separate authenticated WhatsApp service contract.
-- [x] Configure Cloudflare edge rate limiting for auth endpoints (50 authentication requests per 60 seconds per account key and 300 application requests per 60 seconds per authenticated user; approximate per location).
-- [x] Verify existing D1 User table has unique email and phone indexes.
-- [ ] Port full reusable authorization middleware and security-admin/IP-rule management routes.
-- [ ] Add and verify unique nullable email/phone indexes and all remaining auth constraints.
-- Preserve password hashing, token rotation, expiry, lockout, and audit behavior.
-- [ ] Run the Worker test suite and add integration tests against a local D1-compatible SQLite database and Cloudflare staging.
-- [ ] Add distributed authentication rate limiting and verify token rotation/reuse behavior under concurrent requests.
+- [x] Prepared-statement repositories for users, lockout, sessions, security policy, audit/security events, recovery contacts, verification codes and password requests.
+- [x] Port registration, verification, login, admin MFA, refresh, logout, current user, forgot/reset password and change-password.
+- [x] Bcrypt-compatible password hashing and Web Crypto HS256 access JWTs.
+- [x] Opaque hashed refresh tokens with D1 token history and replay-triggered session-family revocation.
+- [x] Session expiry/idle checks, lockout, verified MFA contact selection, IP/CIDR policy enforcement for IPv4 and IPv6.
+- [x] Security-admin policy, IP rules, user/session controls, events, audit logs/CSV, password approvals, admin creation, provider status, WhatsApp session controls and D1 backup/restore.
+- [x] Added the idempotent D1 migration `Worker/migrations/0001_refresh_token_history.sql`; the additive table is present in D1.
+- [ ] Run and pass the full auth/security tests, D1 integration tests, concurrent refresh/replay tests and staging smoke tests.
 
 ## Milestone 4 — Loan and financial lifecycle
 
-**Status: in progress — client application and loan approval/disbursement slice committed; payment and ledger parity pending**
+**Status: core client/admin loan and payment route groups implemented; reconciliation and penalty work pending**
 
-- [x] Port client loan application creation/listing and local/Smile ID KYC decision handling.
-- [x] Port loan application review/rejection, approval, schedule generation, and disbursement using D1 SQL and atomic batches.
-- [x] Port client loan lists/details, eligible installment calculations, overdue summary, and core notifications.
-- [x] Port client profile, recovery contacts, primary-contact verification, and activity feed.
-- [x] Port loan-admin dashboard, client list/detail, application queues, and loan details.
-- [x] Port payment evidence upload/retrieval using authenticated Cloudinary assets, D1 file ownership records, MIME/signature checks, and short-lived private downloads.
-- [x] Port client payment-evidence listing and admin paginated evidence queue, approve/reject, overdue queue, and ledger adjustment/reversal.
-- [x] Port repayment allocation to the targeted installment and update LoanSchedule, LoanTransaction, Loan and PaymentSubmission in one guarded D1 batch.
-- [ ] Complete penalty calculation/allocation, repayment reconciliation, and idempotent replay integration tests.
-- [ ] Complete all remaining admin/security/client routes and notification delivery tracking.
-- [ ] Verify every financial transition with D1 integration tests and reconciliation before cutover.
+- [x] Client profile, recovery contacts, contact changes, activity feed and PDF export.
+- [x] Loan application submission, KYC decision handling, application review/rejection, approval, schedule generation and disbursement.
+- [x] Client loans, installment eligibility, overdue summary and notifications.
+- [x] Loan-admin dashboard, client list/detail, application queue and loan details.
+- [x] Payment evidence submission/history, authenticated Cloudinary storage, admin evidence queue, approval/rejection, overdue queue and ledger adjustments/reversals.
+- [x] Repayment approval updates schedule, loan totals and ledger transaction in guarded D1 batches.
+- [ ] Port and verify penalty accrual/allocation, repayment reconciliation and all edge cases (partial, overpayment, late payment, reversal, duplicate submissions).
+- [ ] Complete financial integration tests and compare D1 results against the original backend.
 
 ## Milestone 5 — Files and messaging
 
-**Status: pending**
+**Status: core file and messaging routes implemented; provider operations and delivery lifecycle pending**
 
-- Implement private Cloudinary uploads and authenticated retrieval/deletion for PDF, JPEG, and PNG.
-- Preserve file ownership checks and validate MIME type plus file signatures.
-- Connect the persistent WhatsApp service through a restricted authenticated bridge; do not run whatsapp-web.js inside Workers.
-- Add notification delivery status, retries, and audit coverage.
+- [x] Authenticated Cloudinary upload for PDF, JPEG and PNG with MIME/signature validation and D1 ownership records.
+- [x] Short-lived authenticated download URLs; Cloudinary deletion helper.
+- [x] Loan-admin client inbox, email replies through Resend, WhatsApp replies through the existing authenticated Node service contract, and delivery-status polling for WhatsApp.
+- [x] Public contact form, support chat local fallback and optional Gemini integration.
+- [ ] Add Cloudinary orphan cleanup, file deletion routes and lifecycle reconciliation.
+- [ ] Add email delivery webhooks/status tracking, retries and notification delivery tracking.
+- [ ] Deploy and verify the persistent WhatsApp Node service with durable LocalAuth storage.
 
-## Milestone 6 — Frontend cutover and production verification
+## Milestone 6 — Reports, realtime and production cutover
 
-**Status: pending**
+**Status: report and realtime route groups implemented; testing and deployment pending**
 
-- Port reports, exports, admin/security routes, and realtime behavior.
-- Run frontend and backend builds/tests, end-to-end role tests, security checks, and financial reconciliation tests.
-- Deploy Worker only after route parity is verified; then set frontend `VITE_API_URL` to the Worker origin.
-- Configure production secrets privately and verify Firebase Hosting, Worker, D1, Cloudinary, and WhatsApp from real smoke tests.
+- [x] Portfolio, payments, overdue and customer report datasets.
+- [x] Server-side PDF report exports and client activity PDF export.
+- [x] Authenticated SSE invalidation stream using D1 polling for notifications, business, support and security updates.
+- [ ] Complete report and realtime integration/performance tests.
+- [ ] Run all Worker unit tests and local D1 integration tests; build the Worker and frontend.
+- [ ] Deploy a staging Worker and test all roles and workflows with real provider credentials.
+- [ ] Deploy production only after parity is verified, then update Firebase `VITE_API_URL`.
+- [ ] Run production smoke tests and financial reconciliation after cutover.
 
 ## Current production boundary
 
-The Express backend still uses Prisma with a MongoDB datasource. The frontend still uses its existing API client contract. The Worker scaffold is not a replacement backend. Do not claim the application is production-ready or change the frontend API URL until Milestones 3–6 pass.
+The Express backend still uses Prisma with a MongoDB datasource. The Firebase frontend still uses its existing API URL. The Cloudflare Worker is not deployed as the production replacement. Do not claim the migration is complete or change frontend traffic until Milestones 3–6 pass.
