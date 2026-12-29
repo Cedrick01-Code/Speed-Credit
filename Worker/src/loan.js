@@ -331,6 +331,22 @@ async function adminRoute(request, env, path) {
       FROM Loan l JOIN User u ON u.id=l.clientId ORDER BY l.createdAt DESC`).all();
     return ok((rows.results ?? []).map((r) => { const client={id:r.client_id,fullName:r.client_fullName,email:r.client_email,phone:r.client_phone}; const {client_id,client_fullName,client_email,client_phone,...loan}=r; return {...loan,client}; }));
   }
+  const loanDetail = path.match(/^\\/loans\\/([^/]+)$/);
+  if (method === "GET" && loanDetail) {
+    const loanId = decodeURIComponent(loanDetail[1]);
+    const loan = await db.prepare(`SELECT l.*,u.id AS client_id,u.fullName AS client_fullName,u.email AS client_email,u.phone AS client_phone
+      FROM Loan l JOIN User u ON u.id=l.clientId WHERE l.id=?`).bind(loanId).first();
+    if (!loan) throw new RouteError(404,"Loan not found.");
+    const client={id:loan.client_id,fullName:loan.client_fullName,email:loan.client_email,phone:loan.client_phone};
+    const {client_id,client_fullName,client_email,client_phone,...record}=loan;
+    const [schedules,transactions,payments,application]=await Promise.all([
+      db.prepare("SELECT * FROM LoanSchedule WHERE loanId=? ORDER BY installmentNumber").bind(loanId).all(),
+      db.prepare("SELECT * FROM LoanTransaction WHERE loanId=? ORDER BY createdAt ASC").bind(loanId).all(),
+      db.prepare("SELECT * FROM PaymentSubmission WHERE loanId=? ORDER BY createdAt DESC").bind(loanId).all(),
+      db.prepare("SELECT * FROM LoanApplication WHERE id=?").bind(record.applicationId).first(),
+    ]);
+    return ok({...record,client,schedules:schedules.results ?? [],transactions:transactions.results ?? [],payments:payments.results ?? [],application});
+  }
   const approve = path.match(/^\/applications\/([^/]+)\/approve$/);
   if (method === "POST" && approve) {
     const data = await readBody(request), interestRate = Number(data.interestRate), penaltyRate = Number(data.penaltyRate ?? 0);
