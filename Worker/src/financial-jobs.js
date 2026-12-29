@@ -129,12 +129,15 @@ export async function runFinancialMaintenance(db, now = new Date(), defaultAfter
     const pending = await db.prepare(`SELECT id,paymentDate FROM PaymentSubmission
       WHERE scheduleId=? AND status IN ('PENDING_REVIEW','RESUBMITTED')
       ORDER BY createdAt DESC LIMIT 1`).bind(schedule.id).first();
-    if (pending && Date.parse(pending.paymentDate) <= Date.parse(schedule.dueDate)) {
-      if (schedule.status !== "PAYMENT_UNDER_REVIEW") {
+    if (pending) {
+      if (Date.parse(pending.paymentDate) <= Date.parse(schedule.dueDate) && schedule.status !== "PAYMENT_UNDER_REVIEW") {
         await db.prepare("UPDATE LoanSchedule SET status='PAYMENT_UNDER_REVIEW',updatedAt=? WHERE id=? AND status=?")
           .bind(iso(now), schedule.id, schedule.status).run();
         heldForReview++;
       }
+      // Do not accrue or escalate while any evidence is awaiting human review.
+      // If the evidence is rejected, the review route restores DUE/OVERDUE and
+      // the next hourly pass resumes the overdue calculation.
       continue;
     }
 
