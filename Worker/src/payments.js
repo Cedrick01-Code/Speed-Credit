@@ -286,21 +286,48 @@ async function adminPaymentRoute(request,env,path){
     if(!["ADJUSTMENT","REVERSAL"].includes(type))throw new PaymentError(400,"Adjustment type is invalid.");
     const loan=await db.prepare("SELECT * FROM Loan WHERE id=?").bind(loanId).first();
     if(!loan)throw new PaymentError(404,"Loan not found.");
-    const token=nextVersionTimestamp(loan.updatedAt),transactionId=uid(),currentOutstanding=BigInt(loan.outstandingBalance),currentPaid=BigInt(loan.totalPaid);
+    const direction=type==="REVERSAL"?"DESC":"ASC";
+    const schedulesResult=await db.prepare("SELECT * FROM LoanSchedule WHERE loanId=? ORDER BY dueDate "+direction+",installmentNumber "+direction).bind(loanId).all();
+    const schedules=schedulesResult.results??[];
+    let left=amount;
+    const allocations=[];
+    for(const schedule of schedules){
+      const capacity=BigInt(type==="REVERSAL"?schedule.amountPaid:schedule.remainingBalance);
+      if(capacity<=0n)continue;
+      const applied=left<capacity?left:capacity;
+      allocations.push({schedule,applied});
+      left-=applied;
+      if(left===0n)break;
+    }
+    if(left>0n)throw new PaymentError(409,type==="REVERSAL"?"Reversal exceeds the amount actually allocated to installments.":"Adjustment exceeds the remaining scheduled balance.");
+    const currentOutstanding=BigInt(loan.outstandingBalance),currentPaid=BigInt(loan.totalPaid);
     const outstanding=type==="REVERSAL"?currentOutstanding+amount:currentOutstanding-amount;
     const totalPaid=type==="REVERSAL"?currentPaid-amount:currentPaid+amount;
-    if(outstanding<0n||totalPaid<0n)throw new PaymentError(400,"Adjustment exceeds the current loan balance.");
-    const results=await db.batch([
-      db.prepare("UPDATE Loan SET updatedAt=? WHERE id=? AND updatedAt=?").bind(token,loanId,loan.updatedAt),
-      db.prepare(`INSERT INTO LoanTransaction (id,loanId,type,amount,reference,reason,idempotencyKey,createdBy,createdAt)
-        SELECT ?,?,?,?,?,?,?,?,? WHERE changes()=1 AND EXISTS (SELECT 1 FROM Loan WHERE id=? AND updatedAt=?)`)
-        .bind(transactionId,loanId,type,amount.toString(),`ADJ-${token}`,reason,`adjust:${transactionId}`,auth.user.id,token,loanId,token),
-      db.prepare("UPDATE Loan SET outstandingBalance=?,totalPaid=?,status=?,updatedAt=? WHERE id=? AND updatedAt=? AND EXISTS (SELECT 1 FROM LoanTransaction WHERE id=?)")
-        .bind(outstanding.toString(),totalPaid.toString(),outstanding===0n?"COMPLETED":loan.status,token,loanId,token,transactionId),
-    ]);
-    if(results.some((r)=>Number(r?.meta?.changes??0)!==1))throw new PaymentError(409,"Loan changed during adjustment. Refresh and try again.");
-    await recordAudit(db,{userId:loan.clientId,actorId:auth.user.id,action:"LEDGER_ADJUSTMENT",entityType:"Loan",entityId:loanId,ipAddress:auth.context.ipAddress,userAgent:auth.context.userAgent,metadata:{amount:String(amount),reason,type}});
-    return json(await db.prepare("SELECT * FROM LoanTransaction WHERE id=?").bind(transactionId).first(),201);
+    if(outstanding<0n||totalPaid<0n)throw new PaymentError(409,"Adjustment conflicts with the loan-level balance.");
+    const token=nextVersionTimestamp(loan.updatedAt),transactionIds=allocations.map(()=>uid());
+    const statements=[db.prepare("UPDATE Loan SET updatedAt=? WHERE id=? AND updatedAt=?").bind(token,loanId,loan.updatedAt)];
+    for(let i=0;i<allocations.length;i++){
+      const {schedule,applied}=allocations[i],transactionId=transactionIds[i];
+      const oldPaid=BigInt(schedule.amountPaid),oldRemaining=BigInt(schedule.remainingBalance);
+      const newPaid=type==="REVERSAL"?oldPaid-applied:oldPaid+applied;
+      const newRemaining=type==="REVERSAL"?oldRemaining+applied:oldRemaining-applied;
+      const newStatus=newRemaining===0n?"PAID":newPaid>0n?"PARTIALLY_PAID":(Date.parse(schedule.dueDate)<Date.now()?"OVERDUE":"DUE");
+      statements.push(
+        db.prepare("UPDATE LoanSchedule SET amountPaid=?,remainingBalance=?,status=?,paidAt=?,updatedAt=? WHERE id=? AND loanId=? AND amountPaid=? AND remainingBalance=? AND EXISTS (SELECT 1 FROM Loan WHERE id=? AND updatedAt=?)")
+          .bind(newPaid.toString(),newRemaining.toString(),newStatus,newRemaining===0n?token:null,token,schedule.id,loanId,oldPaid.toString(),oldRemaining.toString(),loanId,token),
+        db.prepare(`INSERT INTO LoanTransaction (id,loanId,scheduleId,type,amount,reference,reason,idempotencyKey,createdBy,createdAt)
+          SELECT ?,?,?,?,?,?,?,?,?,? WHERE changes()=1`)
+          .bind(transactionId,loanId,schedule.id,type,applied.toString(),`ADJ-${token}-${i+1}`,reason,`adjust:${transactionId}`,auth.user.id,token),
+        db.prepare("INSERT INTO LoanTransaction (id,loanId,type,amount,createdBy,createdAt) SELECT ?,NULL,'ADJUSTMENT',0,'system',? WHERE changes()!=1")
+          .bind(uid(),token),
+      );
+    }
+    statements.push(db.prepare("UPDATE Loan SET outstandingBalance=?,totalPaid=?,status=?,updatedAt=? WHERE id=? AND updatedAt=?")
+      .bind(outstanding.toString(),totalPaid.toString(),outstanding===0n?"COMPLETED":(loan.status==="COMPLETED"?"ACTIVE":loan.status),token,loanId,token));
+    const results=await db.batch(statements);
+    if(results.some((r)=>Number(r?.meta?.changes??0)!==1))throw new PaymentError(409,"Loan or installment changed during adjustment. No changes were committed; refresh and try again.");
+    await recordAudit(db,{userId:loan.clientId,actorId:auth.user.id,action:"LEDGER_ADJUSTMENT",entityType:"Loan",entityId:loanId,ipAddress:auth.context.ipAddress,userAgent:auth.context.userAgent,metadata:{amount:String(amount),reason,type,allocations:allocations.map(({schedule,applied})=>({scheduleId:schedule.id,amount:String(applied)}))}});
+    return json({loanId,type,amount:Number(amount),allocations:allocations.map(({schedule,applied},i)=>({transactionId:transactionIds[i],scheduleId:schedule.id,installmentNumber:schedule.installmentNumber,amount:Number(applied)}))},201);
   }
   throw new PaymentError(404,"Endpoint not found.");
 }
