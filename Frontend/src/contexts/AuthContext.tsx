@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react"
 import type { ApiUser, UserRole } from "../types"
+import { auth } from "../lib/firebase"
 import { api, publicApi, onSignedOut, clearSession, getAccessToken, readStoredUser, storeTokens, writeStoredUser, startRealtime } from "../services/api"
 
 type LoginResult = {
@@ -113,6 +114,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const login = async (identifier: string, password: string): Promise<LoginResult> => {
     try {
+      const firebaseUser = auth.currentUser
+      if (!firebaseUser || !firebaseUser.emailVerified) {
+        return { success: false, error: "Verify your email with Firebase before signing in." }
+      }
+      const firebaseToken = await firebaseUser.getIdToken(true)
       const result = await publicApi.post<{
         token?: string
         refreshToken?: string
@@ -120,7 +126,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         mfaRequired?: boolean
         challenge?: string
         channel?: string
-      }>("/api/v1/auth/login", { identifier, password })
+      }>("/api/v1/auth/login", { identifier, password }, {
+        Authorization: `Bearer ${firebaseToken}`,
+      })
 
       if (result.mfaRequired) {
         return { success: false, mfaRequired: true, challenge: result.challenge, channel: result.channel }
