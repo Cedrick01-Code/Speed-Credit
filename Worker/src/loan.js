@@ -165,7 +165,7 @@ async function clientRoute(request, env, path) {
   }
   if (method === "GET" && path === "/dashboard") {
     const [aggregates, clients, overdue, disbursements] = await Promise.all([
-      db.prepare("SELECT status,SUM(principalAmount) AS principal,SUM(outstandingBalance) AS outstanding,SUM(totalPaid) AS repaid,SUM(totalInterest) AS interest,SUM(totalPenalties) AS penalties FROM Loan GROUP BY status").all(),
+      db.prepare("SELECT status,COUNT(*) AS count,SUM(principalAmount) AS principal,SUM(outstandingBalance) AS outstanding,SUM(totalPaid) AS repaid,SUM(totalInterest) AS interest,SUM(totalPenalties) AS penalties FROM Loan GROUP BY status").all(),
       db.prepare("SELECT COUNT(*) AS total FROM User WHERE role='CLIENT'").first(),
       db.prepare("SELECT COUNT(DISTINCT loanId) AS total FROM LoanSchedule WHERE status='OVERDUE'").first(),
       db.prepare("SELECT COALESCE(SUM(amount),0) AS total FROM LoanTransaction WHERE type='DISBURSEMENT'").first(),
@@ -174,9 +174,9 @@ async function clientRoute(request, env, path) {
     const byStatus = (status) => rows.find((r) => r.status === status);
     return ok({
       totalClients:Number(clients?.total ?? 0),
-      activeLoans:rows.filter((r) => r.status === "ACTIVE").length,
-      pendingLoans:rows.filter((r) => ["APPROVED","PENDING_REVIEW","APPLICATION"].includes(r.status)).length,
-      completedLoans:rows.filter((r) => r.status === "COMPLETED").length,
+      activeLoans:Number(byStatus("ACTIVE")?.count ?? 0),
+      pendingLoans:["APPROVED","PENDING_REVIEW","APPLICATION"].reduce((n,s) => n + Number(byStatus(s)?.count ?? 0),0),
+      completedLoans:Number(byStatus("COMPLETED")?.count ?? 0),
       overdueLoans:Number(overdue?.total ?? 0),
       totalLoaned:sum("principal"),totalRepaid:sum("repaid"),totalOutstanding:sum("outstanding"),
       totalInterest:sum("interest"),totalPenalties:sum("penalties"),
@@ -229,7 +229,7 @@ async function clientRoute(request, env, path) {
     const kyc = await runKyc({ fullName, nationalId, phone, email }, auth.user, env);
     const open = await db.prepare("SELECT id,kycStatus FROM LoanApplication WHERE clientId = ? AND status IN ('SUBMITTED','UNDER_REVIEW') LIMIT 1").bind(userId).first();
     if (open && open.kycStatus === "VERIFIED") throw new RouteError(409, "You already have an application under review.");
-    const id = uid(), reference = "APP-" + Date.now().toString(36).toUpperCase(), timestamp = iso();
+    const id = uid(), reference = "APP-" + Date.now().toString(36).toUpperCase() + "-" + id.slice(0,5).toUpperCase(), timestamp = iso();
     const status = kyc.verified ? "UNDER_REVIEW" : "REJECTED";
     await db.prepare(`INSERT INTO LoanApplication (id,reference,clientId,fullName,nationalId,phone,email,address,principalAmount,repaymentPeriod,paymentFrequency,purpose,status,kycStatus,kycProvider,kycReference,kycMessage,reviewNote,reviewedAt,createdAt,updatedAt)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
