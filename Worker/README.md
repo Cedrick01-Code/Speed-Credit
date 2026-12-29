@@ -50,7 +50,7 @@ Cloudinary stores authenticated assets. The Worker accepts PDF/JPEG/PNG/GIF/WebP
 2. Verify Cloudinary upload/download/delete with live provider credentials and test cleanup recovery after provider or D1 failures.
 3. Configure and verify live Resend/WhatsApp notification delivery, Resend webhook events and retry/failure recovery with real credentials.
 4. Run the packaged WhatsApp Node service on an always-on host, configure a stable HTTPS tunnel and verify pairing plus end-to-end send/delivery/read acknowledgements.
-5. Finish D1 integration, security/concurrency, report/realtime and role-based end-to-end tests. The Worker CI currently passes 60/60 unit tests plus Wrangler deploy dry-run; frontend production build and WhatsApp service syntax/Docker image build also pass their CI gates.
+5. Finish D1 integration, security/concurrency, report/realtime and role-based end-to-end tests. The Worker CI currently passes 60/60 unit tests plus Wrangler deploy dry-run; the legacy backend CI passes 75/75 unit tests and its TypeScript build; frontend production build and WhatsApp service syntax/Docker image build also pass their CI gates.
 6. Complete staging validation with real provider credentials, then perform the approved production deployment, Firebase `VITE_API_URL` cutover and production smoke tests.
 
 ## Still required before cutover
