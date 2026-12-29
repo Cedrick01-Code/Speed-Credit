@@ -82,7 +82,7 @@ async function clientPaymentRoute(request,env,path){
     const carrier=form.get("carrier")?text(form.get("carrier"),"Carrier",1,100):null;
     const reference=form.get("reference")?text(form.get("reference"),"Reference",1,120):null;
     const notes=form.get("notes")?text(form.get("notes"),"Notes",1,1000):null;
-    const payload={loanId,scheduleId,amount:String(amount),paymentDate:paymentDate.toISOString(),method,carrier,reference,notes,fileName:file.name||"evidence",mimeType,fileSize:file.size,fileDigest:await digest(bytes)};
+    const payload={fingerprint:await paymentEvidenceFingerprint({loanId,scheduleId,amount,paymentDate:paymentDate.toISOString(),method,carrier,reference,notes,fileName:file.name||"evidence",mimeType,bytes})};
     const key=request.headers.get("Idempotency-Key")||`${auth.user.id}:${uid()}`;
     const claim=await claimIdempotency(db,{key,userId:auth.user.id,scope:"payment-evidence",payload});
     if(claim.cached)return json(claim.cached,201);
