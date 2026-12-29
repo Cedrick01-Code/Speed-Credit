@@ -19,3 +19,11 @@ namespace_id = "610029"
   [ratelimits.simple]
   limit = 50
   period = 60
+
+[[ratelimits]]
+name = "API_RATE_LIMITER"
+namespace_id = "610030"
+
+  [ratelimits.simple]
+  limit = 300
+  period = 60
