@@ -7,23 +7,8 @@ const ok=(data,status=200)=>new Response(JSON.stringify({status:"success",data})
 const fail=(e)=>{const status=Number.isInteger(e?.status)?e.status:500;return new Response(JSON.stringify({status:"error",message:status===500?"Message service failed.":e.message}),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});};
 const str=(v,name,min=1,max=4000)=>{if(typeof v!=="string"||v.trim().length<min||v.length>max)throw new MessageError(400,name+" is invalid.");return v.trim();};
 async function sendMessage(env,channel,{to,subject,body,requestId}){
-  if(channel==="EMAIL"){
-    if(!env.RESEND_API_KEY||!env.RESEND_FROM)return {ok:false,skipped:true,provider:"resend",error:"Email provider is not configured."};
-    try{
-      const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{authorization:"Bearer "+env.RESEND_API_KEY,"content-type":"application/json","Idempotency-Key":requestId},body:JSON.stringify({from:env.RESEND_FROM,to:[to],subject:subject??"Reply from Speed Credit",text:body})});
-      const result=await response.json().catch(()=>({}));
-      return {ok:response.ok,provider:"resend",reference:result.id,error:response.ok?undefined:"Email delivery failed."};
-    }catch{return {ok:false,provider:"resend",error:"Email service is unavailable."};}
-  }
-  if(channel==="WHATSAPP"){
-    if(!env.WHATSAPP_SERVICE_URL||!env.WHATSAPP_SERVICE_SECRET)return {ok:false,skipped:true,provider:"whatsapp-web-service",error:"WhatsApp service is not configured."};
-    try{
-      const response=await fetch(env.WHATSAPP_SERVICE_URL.replace(/\/$/,"")+"/send-message",{method:"POST",headers:{authorization:"Bearer "+env.WHATSAPP_SERVICE_SECRET,"content-type":"application/json"},body:JSON.stringify({to,message:body,requestId}),signal:AbortSignal.timeout(12000)});
-      const result=await response.json().catch(()=>({}));
-      return {ok:response.ok,provider:"whatsapp-web-service",reference:result.data?.messageId??result.messageId,error:response.ok?undefined:"WhatsApp delivery failed."};
-    }catch{return {ok:false,provider:"whatsapp-web-service",error:"WhatsApp service is unavailable."};}
-  }
-  return {ok:false,skipped:true,provider:"none",error:"Unsupported delivery channel."};
+  if(channel==="WHATSAPP") return {ok:false,skipped:true,provider:"manual-whatsapp",error:"WhatsApp replies are opened by the administrator in WhatsApp Web or the mobile app."};
+  return {ok:false,skipped:true,provider:"disabled",error:"Automated messaging is disabled. Use the WhatsApp link in the admin inbox."};
 }
 async function serviceRequest(env,path,method="GET"){
   if(!env.WHATSAPP_SERVICE_URL||!env.WHATSAPP_SERVICE_SECRET)throw new MessageError(503,"WhatsApp service authentication is not configured.");
@@ -65,11 +50,11 @@ export async function handleMessagingRequest(request,env,path){
     if(request.method==="POST"&&replyMatch){
       let data;try{data=await request.json();}catch{throw new MessageError(400,"Invalid JSON body.");}
       const channel=data.channel,body=str(data.body,"Reply",1,4000);
-      if(!["EMAIL","WHATSAPP"].includes(channel))throw new MessageError(400,"Reply channel is invalid.");
+      if(channel!=="WHATSAPP")throw new MessageError(400,"Reply channel is invalid.");
       const messageId=decodeURIComponent(replyMatch[1]),message=await db.prepare("SELECT * FROM ClientMessage WHERE id=?").bind(messageId).first();
       if(!message)throw new MessageError(404,"Message not found.");
-      const target=channel==="EMAIL"?message.email:message.phone;
-      if(!target)throw new MessageError(400,`This message has no ${channel==="EMAIL"?"email address":"phone number"} to reply to.`);
+      const target=message.phone;
+      if(!target)throw new MessageError(400,"This message has no saved WhatsApp number.");
       const id=uid(),timestamp=now();
       await db.prepare("INSERT INTO ClientMessageReply (id,messageId,actorId,channel,body,status,createdAt) VALUES (?,?,?,?,?,'QUEUED',?)").bind(id,messageId,auth.user.id,channel,body,timestamp).run();
       const delivery=await sendMessage(env,channel,{to:target,subject:channel==="EMAIL"?`Re: ${message.subject||"Your message to Speed Credit"}`:undefined,body,requestId:id});
