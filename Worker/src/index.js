@@ -1,6 +1,9 @@
 import { handleAuthRequest } from "./auth.js";
 import { handleLoanRequest } from "./loan.js";
 import { handlePaymentRequest } from "./payments.js";
+import { handleMessagingRequest } from "./messaging.js";
+import { handleSecurityRequest } from "./security.js";
+import { handlePublicRequest } from "./public.js";
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 
@@ -54,7 +57,7 @@ export async function handleRequest(request, env = {}) {
       cloudinary: cloudinaryConfigured ? "configured" : "not_configured",
       apiReady: false,
       migrationStatus: "backend_migration_in_progress",
-      completedAreas: ["authentication_routes_partial", "client_profile_and_loan_application_routes_partial", "loan_approval_and_disbursement_partial", "payment_evidence_and_review_partial", "repayment_adjustments_partial", "cloudinary_private_file_storage_partial", "d1_user_sessions", "security_policy_and_audit_repositories"],
+      completedAreas: ["authentication_routes_partial", "client_profile_and_loan_application_routes_partial", "loan_approval_and_disbursement_partial", "payment_evidence_and_review_partial", "repayment_adjustments_partial", "cloudinary_private_file_storage_partial", "security_admin_routes_partial", "client_message_inbox_partial", "public_contact_and_support_chat_partial", "d1_user_sessions", "security_policy_and_audit_repositories"],
       pendingAreas: ["remaining_client_and_admin_routes", "security_admin_routes", "repayments_and_ledger_adjustments_partial", "payment_evidence_and_review_partial", "notification_delivery_tracking", "cloudinary_orphan_cleanup_and_file_lifecycle", "whatsapp_bridge_admin_controls", "reports_and_exports", "realtime", "full_authorization_and_integration_tests"],
     }, databaseConnected ? 200 : 503, origin);
   }
@@ -83,6 +86,39 @@ export async function handleRequest(request, env = {}) {
     authHeaders.set("access-control-allow-methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
     authHeaders.set("vary", "Origin");
     return new Response(authResponse.body, { status: authResponse.status, headers: authHeaders });
+  }
+
+  const messagePrefix = url.pathname.startsWith("/api/v1/admin/messages") ? "/api/v1/admin" : null;
+  if (messagePrefix) {
+    const messageResponse = await handleMessagingRequest(request, env, url.pathname.slice(messagePrefix.length) || "/");
+    const messageHeaders = new Headers(messageResponse.headers);
+    messageHeaders.set("access-control-allow-origin", origin);
+    messageHeaders.set("access-control-allow-headers", "Authorization, Content-Type, Idempotency-Key, X-PWA-Installed, X-PWA-Offline-Sync, X-PWA-Queued-At");
+    messageHeaders.set("access-control-allow-methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
+    messageHeaders.set("vary", "Origin");
+    return new Response(messageResponse.body, { status: messageResponse.status, headers: messageHeaders });
+  }
+
+  const securityPrefix = url.pathname.startsWith("/api/v1/security") ? "/api/v1/security" : null;
+  if (securityPrefix) {
+    const securityResponse = await handleSecurityRequest(request, env, url.pathname.slice(securityPrefix.length) || "/");
+    const securityHeaders = new Headers(securityResponse.headers);
+    securityHeaders.set("access-control-allow-origin", origin);
+    securityHeaders.set("access-control-allow-headers", "Authorization, Content-Type, Idempotency-Key, X-PWA-Installed, X-PWA-Offline-Sync, X-PWA-Queued-At");
+    securityHeaders.set("access-control-allow-methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
+    securityHeaders.set("vary", "Origin");
+    return new Response(securityResponse.body, { status: securityResponse.status, headers: securityHeaders });
+  }
+
+  const publicPrefix = url.pathname.startsWith("/api/v1/public") ? "/api/v1/public" : null;
+  if (publicPrefix) {
+    const publicResponse = await handlePublicRequest(request, env, url.pathname.slice(publicPrefix.length) || "/");
+    const publicHeaders = new Headers(publicResponse.headers);
+    publicHeaders.set("access-control-allow-origin", origin);
+    publicHeaders.set("access-control-allow-headers", "Authorization, Content-Type, Idempotency-Key, X-PWA-Installed, X-PWA-Offline-Sync, X-PWA-Queued-At");
+    publicHeaders.set("access-control-allow-methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
+    publicHeaders.set("vary", "Origin");
+    return new Response(publicResponse.body, { status: publicResponse.status, headers: publicHeaders });
   }
 
   const paymentPrefix =
