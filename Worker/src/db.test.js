@@ -13,11 +13,16 @@ function mockD1({ firstRows = [] } = {}) {
       return {
         bind(...values) {
           return {
+            sql, values,
             async first() { calls.push({ kind: "first", sql, values }); return firstRows.shift() ?? null; },
             async run() { calls.push({ kind: "run", sql, values }); return { success: true, meta: { changes: 1 } }; },
           };
         },
       };
+    },
+    async batch(statements) {
+      calls.push({ kind: "batch", statements: statements.map((s) => ({ sql: s.sql, values: s.values })) });
+      return statements.map(() => ({ success: true, meta: { changes: 1 } }));
     },
   };
   return db;
@@ -67,15 +72,19 @@ test("session creation and revocation bind values safely", async () => {
   await revokeSession(db, "s1", "LOGOUT");
   await revokeUserSessions(db, "u1", "PASSWORD_RESET");
   assert.equal(db.calls.length, 3);
-  assert.match(db.calls[0].sql, /INSERT INTO Session/);
+  assert.equal(db.calls[0].kind, "batch");
+  assert.match(db.calls[0].statements[0].sql, /INSERT INTO Session/);
+  assert.match(db.calls[0].statements[1].sql, /INSERT INTO RefreshToken/);
   assert.equal(db.calls[1].values[1], "LOGOUT");
   assert.equal(db.calls[2].values[1], "PASSWORD_RESET");
 });
 
 test("refresh session lookup maps revocation and expiry dates", async () => {
-  const db = mockD1({ firstRows: [{ sessionId: "s1", isPwaInstalled: 1, lastActivity: "2026-12-29T00:00:00Z", expiresAt: "2027-01-01T00:00:00Z", revokedAt: null, createdAt: "2026-12-29T00:00:00Z" }] });
+  const db = mockD1({ firstRows: [{ sessionId: "s1", refreshTokenId: "rt1", refreshTokenConsumedAt: null, isPwaInstalled: 1, lastActivity: "2026-12-29T00:00:00Z", expiresAt: "2027-01-01T00:00:00Z", revokedAt: null, createdAt: "2026-12-29T00:00:00Z" }] });
   const session = await findSessionByRefreshHash(db, "hash");
   assert.equal(session.isPwaInstalled, true);
   assert.equal(session.revokedAt, null);
+  assert.equal(session.refreshTokenConsumedAt, null);
   assert.ok(session.expiresAt instanceof Date);
+  assert.match(db.calls[0].sql, /JOIN RefreshToken/);
 });
