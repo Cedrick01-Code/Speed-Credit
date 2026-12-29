@@ -23,11 +23,11 @@ function addPeriods(date, frequency, count) {
   else d.setMonth(d.getMonth() + count);
   return d;
 }
-function installmentsForTerm(months, frequency) {
+export function installmentsForTerm(months, frequency) {
   const perYear = frequency === "WEEKLY" ? 52 : frequency === "BIWEEKLY" ? 26 : 12;
   return Math.max(1, Math.round(months * perYear / 12));
 }
-function buildSchedule({ principal, interestRate, interestMethod, periods, frequency, startDate }) {
+export function buildSchedule({ principal, interestRate, interestMethod, periods, frequency, startDate }) {
   const perYear = frequency === "WEEKLY" ? 52 : frequency === "BIWEEKLY" ? 26 : 12;
   const rate = interestRate / 100 / perYear;
   const base = principal / BigInt(periods);
