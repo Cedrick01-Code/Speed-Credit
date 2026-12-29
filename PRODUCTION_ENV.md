@@ -4,7 +4,7 @@ This file records the environment-variable names for the production migration. D
 
 ## Important implementation status
 
-The current backend in this repository is still an Express/Prisma application using MongoDB. The Cloudflare D1 database exists separately, but this repository does not yet contain a deployed Speed-Credit Worker or a completed D1 adapter. Therefore, D1 bindings and Cloudinary variables listed below must not be treated as active until the Worker/storage migration is implemented and deployed.
+The current application backend is still Express/Prisma using MongoDB. A foundation-only Cloudflare Worker and a D1 binding configuration now exist in the repository, and the existing D1 schema has been audited. The Worker is not deployed and does not implement the application routes or a D1 data adapter. Therefore, the Worker and Cloudinary values below are not yet active application settings.
 
 ## 1. Cloudflare Worker secrets (target API)
 
@@ -41,7 +41,7 @@ Do not deploy this Express backend as though it were a D1 Worker. Prisma's curre
 
 ## 3. Cloudinary configuration
 
-The current `Backend/src/services/storage.ts` supports local and S3 storage only. It does not yet read Cloudinary environment variables. Do not add Cloudinary credentials until the Cloudinary upload/signature implementation is merged; otherwise the values will be unused.
+The current `Backend/src/services/storage.ts` supports local and S3 storage only. The Worker foundation only checks whether Cloudinary values are present; it does not upload, retrieve, or delete files yet. Do not add Cloudinary credentials until the secure Cloudinary adapter is implemented and tested; otherwise the values will be unused.
 
 Planned Cloudinary variables are exactly:
 
