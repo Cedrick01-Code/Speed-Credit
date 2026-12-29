@@ -226,8 +226,13 @@ export async function runFinancialMaintenance(db, now = new Date(), defaultAfter
     await db.prepare(`INSERT INTO AuditLog (id,userId,actorId,action,category,severity,outcome,entityType,entityId,metadata,createdAt)
       VALUES (?,?,'system','LOAN_FLAGGED_DEFAULT','FINANCIAL','WARNING','SUCCESS','Loan',?,?,?)`)
       .bind(uid(),loan.clientId,loan.id,JSON.stringify({daysOverdue:daysBetween(new Date(loan.oldestDue),now)}),iso(now)).run();
+    const days=daysBetween(new Date(loan.oldestDue),now);
+    await notifyAdmins(db,["LOAN_ADMIN","SECURITY_ADMIN"],
+      `${loan.loanNumber} is ${days} days overdue (defaulted)`,
+      `Loan ${loan.loanNumber} has RWF ${Number(loan.outstandingBalance).toLocaleString()} outstanding; first missed installment was due ${new Date(loan.oldestDue).toDateString()}.`,
+      "OVERDUE",loan.id);
     await notify(db,loan.clientId,"Loan flagged as defaulted",
-      `Loan ${loan.loanNumber} has passed the ${defaultAfterDays}-day overdue threshold and has been flagged as DEFAULTED. Contact support to arrange settlement.`,
+      `Loan ${loan.loanNumber} is ${days} days past due and has been flagged as DEFAULTED. Contact support to arrange settlement.`,
       "OVERDUE",loan.id);
   }
 
