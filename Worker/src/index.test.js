@@ -72,3 +72,12 @@ test("preflight responds without touching D1", async () => {
   assert.equal(response.status, 204);
   assert.match(response.headers.get("access-control-allow-headers"), /X-PWA-Queued-At/);
 });
+
+test("Firebase protected route rejects requests without a bearer token", async () => {
+  const response = await handleRequest(request("/api/protected"), {
+    FIREBASE_PROJECT_ID: "speed-credit-d6443",
+    FRONTEND_URL: "https://speed-credit.example",
+  });
+  assert.equal(response.status, 401);
+  assert.match((await response.json()).message, /Firebase bearer token is required/);
+});
