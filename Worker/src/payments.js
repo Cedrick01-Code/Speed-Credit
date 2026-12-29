@@ -155,18 +155,20 @@ async function allocatePayment(db,{submission,loan,schedule,actorId,context}){
 async function adminPaymentRoute(request,env,path){
   const auth=await requireRoles(request,env,["LOAN_ADMIN"]),db=env.DB;
   if(request.method==="GET"&&path==="/payment-evidence"){
-    const params=new URL(request.url).searchParams,page=Math.max(1,Number(params.get("page")??1)),limit=Math.min(100,Math.max(1,Number(params.get("limit")??20)));
+    const params=new URL(request.url).searchParams;
+    const pageRaw=Number(params.get("page")??1),limitRaw=Number(params.get("limit")??20);
+    const page=Number.isInteger(pageRaw)&&pageRaw>0?pageRaw:1,limit=Number.isInteger(limitRaw)?Math.min(100,Math.max(1,limitRaw)):20;
     const status=params.get("status"),loanId=params.get("loanId"),clientId=params.get("clientId");
     const where="(? IS NULL OR p.status=?) AND (? IS NULL OR p.loanId=?) AND (? IS NULL OR p.clientId=?)";
     const values=[status,status,loanId,loanId,clientId,clientId];
-    const [rows,total]=await Promise.all([
-      db.prepare(`SELECT p.*,l.loanNumber,u.fullName AS clientFullName,u.email AS clientEmail,u.phone AS clientPhone,
-        s.installmentNumber,s.dueDate,s.amountDue,s.remainingBalance,s.status AS installmentStatus
-        FROM PaymentSubmission p JOIN Loan l ON l.id=p.loanId JOIN User u ON u.id=p.clientId JOIN LoanSchedule s ON s.id=p.scheduleId
-        WHERE ${where} ORDER BY p.createdAt DESC LIMIT ? OFFSET ?`).bind(...values,limit,(page-1)*limit).all(),
-      db.prepare(`SELECT COUNT(*) AS total FROM PaymentSubmission p WHERE ${where}`).bind(...values).first(),
-    ]);
-    return json({items:rows.results??[],pagination:{total:Number(total?.total??0),page,limit,totalPages:Math.ceil(Number(total?.total??0)/limit)}});
+    const rows=await db.prepare(`SELECT p.*,l.loanNumber,u.fullName AS clientFullName,u.email AS clientEmail,u.phone AS clientPhone,
+      s.installmentNumber,s.dueDate,s.amountDue,s.remainingBalance,s.status AS installmentStatus
+      FROM PaymentSubmission p JOIN Loan l ON l.id=p.loanId JOIN User u ON u.id=p.clientId JOIN LoanSchedule s ON s.id=p.scheduleId
+      WHERE ${where} ORDER BY p.createdAt DESC LIMIT ? OFFSET ?`).bind(...values,limit,(page-1)*limit).all();
+    return json((rows.results??[]).map((row)=>{
+      const {loanNumber,clientFullName,clientEmail,clientPhone,installmentNumber,dueDate,amountDue,remainingBalance,installmentStatus,...submission}=row;
+      return {...submission,loan:{loanNumber},client:{fullName:clientFullName,email:clientEmail,phone:clientPhone},schedule:{installmentNumber,dueDate,amountDue:Number(amountDue),remainingBalance:Number(remainingBalance),status:installmentStatus}};
+    }));
   }
   const file=path.match(/^\/payment-evidence\/file\/([^/]+)$/);
   if(request.method==="GET"&&file){
@@ -216,6 +218,10 @@ async function adminPaymentRoute(request,env,path){
       .bind(uid(),submission.clientId,"Payment evidence rejected",`Evidence for installment #${schedule.installmentNumber} was rejected. Reason: ${reason}`,"INFO",submission.loanId,"PaymentSubmission",id,timestamp).run();
     await recordAudit(db,{userId:submission.clientId,actorId:auth.user.id,action:"PAYMENT_EVIDENCE_REJECTED",entityType:"PaymentSubmission",entityId:id,ipAddress:auth.context.ipAddress,userAgent:auth.context.userAgent,metadata:{reason}});
     return json({rejected:true});
+  }
+  if(request.method==="GET"&&path==="/repayments"){
+    const rows=await db.prepare(`SELECT t.*,l.loanNumber,l.clientId FROM LoanTransaction t JOIN Loan l ON l.id=t.loanId ORDER BY t.createdAt DESC LIMIT 200`).all();
+    return json((rows.results??[]).map((row)=>{const {loanNumber,clientId,...transaction}=row;return {...transaction,loan:{loanNumber,clientId}};}));
   }
   if(request.method==="GET"&&path==="/overdue"){
     const rows=await db.prepare(`SELECT s.*,l.loanNumber,l.clientId,u.fullName AS clientName,u.email AS clientEmail,u.phone AS clientPhone,
