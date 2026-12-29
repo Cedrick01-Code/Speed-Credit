@@ -495,7 +495,7 @@ model SecurityPolicy {
   enforceAdminIpAllowlist     Boolean  @default(false)
   allowedCountries            String[] @default([])
   maxUploadSizeMb             Int      @default(5)
-  allowedUploadMimeTypes      String[] @default(["application/pdf", "image/jpeg", "image/png"])
+  allowedUploadMimeTypes      String[] @default(["application/pdf", "image/jpeg", "image/png", "image/gif", "image/webp"])
   auditLogRetentionDays       Int      @default(365)
   updatedBy                   String?
   updatedAt                   DateTime @updatedAt
