@@ -66,7 +66,7 @@ export default function ClientProfile() {
     () => void profile.reload(),
   )
 
-  const [contactType, setContactType] = useState<"EMAIL" | "PHONE">("EMAIL")
+  const [whatsappNumber, setWhatsappNumber] = useState("")\n  const [whatsappSaved, setWhatsappSaved] = useState(false)\n  const saveWhatsapp = useAction<{ whatsappNumber: string }, { whatsappNumber: string | null }>((body) => api.put("/api/v1/client/profile", body), () => { setWhatsappSaved(true); void profile.reload() })\n  const [contactType, setContactType] = useState<"EMAIL" | "PHONE">("EMAIL")
   const [contactValue, setContactValue] = useState("")
   const [code, setCode] = useState("")
   const [pendingVerification, setPendingVerification] = useState<string | null>(null)
@@ -217,6 +217,19 @@ export default function ClientProfile() {
           ))}
         </div>
       </div>
+
+      <form onSubmit={(event) => { event.preventDefault(); void saveWhatsapp.execute({ whatsappNumber: whatsappNumber.trim() }) }} className="bg-[#111827] border border-[#1e2d45] rounded-2xl p-4 md:p-6 space-y-3">
+        <div>
+          <h2 className="text-slate-200 font-semibold">WhatsApp feedback number</h2>
+          <p className="mt-1 text-xs text-slate-500">Save the number you use on WhatsApp. It stays in your account until you update it and is used for feedback conversations only.</p>
+        </div>
+        <div className="flex flex-col sm:flex-row gap-3">
+          <input value={whatsappNumber || user.whatsappNumber || ""} onChange={(event) => { setWhatsappNumber(event.target.value); setWhatsappSaved(false) }} placeholder="+2507XXXXXXXX" inputMode="tel" className="flex-1 bg-[#0d1626] border border-[#1e2d45] rounded-xl px-3 py-2.5 text-sm text-slate-200 outline-none focus:border-emerald-500/50" />
+          <button type="submit" disabled={saveWhatsapp.pending || !(whatsappNumber || user.whatsappNumber)} className="rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-medium text-white disabled:opacity-50">{saveWhatsapp.pending ? "Saving…" : "Save number"}</button>
+        </div>
+        {saveWhatsapp.error && <p role="alert" className="text-xs text-red-300">{saveWhatsapp.error}</p>}
+        {whatsappSaved && <p className="text-xs text-emerald-400">WhatsApp number saved to your account.</p>}
+      </form>
 
       {/* Verification state */}
       <div className="bg-[#111827] border border-[#1e2d45] rounded-2xl p-4 md:p-6">
