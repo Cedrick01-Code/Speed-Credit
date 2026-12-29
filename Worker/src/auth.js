@@ -283,21 +283,23 @@ async function routeAuth(request, env, path) {
     if (user.role !== "CLIENT" && policy.passwordExpiryDays > 0 && Date.now() - user.passwordChangedAt.getTime() > policy.passwordExpiryDays * 86400000) throw new HttpError(403, "Your admin password has expired. Reset it before signing in.");
     const mfaRequired = user.role === "LOAN_ADMIN" ? policy.requireMfaForLoanAdmins : user.role === "SECURITY_ADMIN" ? policy.requireMfaForSecurityAdmins : false;
     if (user.role !== "CLIENT" && (user.mfaEnabled || mfaRequired)) {
-      const target = user.phone ?? user.email ?? "", channel = user.phone ? "WHATSAPP" : "EMAIL";
+      const mfaContact = user.phone && user.phoneVerified ? { target: user.phone, channel: "WHATSAPP" } : user.email && user.emailVerified ? { target: user.email, channel: "EMAIL" } : null;
+      if (!mfaContact) throw new HttpError(403, "Admin MFA requires a verified email address or phone number. Contact support to update your account.");
+      const { target, channel } = mfaContact;
       const issued = await issueCode(db, env, { userId: user.id, target, purpose: "ADMIN_MFA", channel, label: "admin sign-in" });
       await recordSecurityEvent(db, { userId: user.id, eventType: "ADMIN_MFA_SENT", severity: "LOW", ipAddress: context.ipAddress, userAgent: context.userAgent, metadata: { delivered: issued.ok } });
-      return success({ mfaRequired: true, challenge: await signJwt({ sub: user.id, purpose: "MFA_PENDING", role: user.role }, env.JWT_ACCESS_SECRET, 300), channel, delivered: issued.ok });
+      return success({ mfaRequired: true, challenge: await signJwt({ sub: user.id, purpose: "MFA_PENDING", role: user.role, ipHash: await sha256(context.ipAddress) }, env.JWT_ACCESS_SECRET, 300), channel, delivered: issued.ok });
     }
     const session = await recordLoginSession(db, user, context, env);
     return success({ token: session.token, refreshToken: session.refreshToken, user: publicUser(user) });
   }
   if (request.method === "POST" && path === "/login-mfa") {
     const data = await bodyOf(request), challenge = await verifyJwt(requiredString(data.challenge, "Challenge", 20, 5000), env.JWT_ACCESS_SECRET);
-    if (challenge.purpose !== "MFA_PENDING" || !challenge.sub) throw new HttpError(400, "MFA challenge is invalid or expired. Sign in again.");
+    if (challenge.purpose !== "MFA_PENDING" || !challenge.sub || challenge.ipHash !== await sha256(context.ipAddress)) throw new HttpError(400, "MFA challenge is invalid, expired, or from another device. Sign in again.");
     const code = requiredString(data.code, "Code", 4, 10), user = await findUserById(db, challenge.sub);
     if (!user) throw new HttpError(401, "Account no longer exists.");
     if (user.status !== "ACTIVE") throw new HttpError(403, `Account is ${user.status.toLowerCase()}.`);
-    await consumeCode(db, user.phone ?? user.email ?? "", "ADMIN_MFA", code, user.id);
+    await consumeCode(db, (user.phone && user.phoneVerified ? user.phone : user.email) ?? "", "ADMIN_MFA", code, user.id);
     const policy = await getSecurityPolicy(db), denial = await ipPolicyDenial(db, user.role, context, policy);
     if (denial) throw new HttpError(403, denial);
     const session = await recordLoginSession(db, user, context, env);
