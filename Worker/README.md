@@ -49,7 +49,7 @@ Cloudinary stores authenticated assets. The Worker accepts PDF/JPEG/PNG only, va
 1. Reconcile financial ledger transitions and verify partial, late, reversed, duplicate and concurrent payment edge cases against the original Express behavior.
 2. Verify Cloudinary upload/download/delete with live provider credentials and test cleanup recovery after provider or D1 failures.
 3. Configure and verify live Resend/WhatsApp notification delivery, Resend webhook events and retry/failure recovery with real credentials.
-4. Deploy and verify the persistent WhatsApp Node service with durable LocalAuth storage.
+4. Run the packaged WhatsApp Node service on an always-on host, configure a stable HTTPS tunnel and verify pairing plus end-to-end send/delivery/read acknowledgements.
 5. Pass the full Worker, D1 integration, security/concurrency, report/realtime, frontend-build and role-based end-to-end test gates.
 6. Complete staging validation with real provider credentials, then perform the approved production deployment, Firebase `VITE_API_URL` cutover and production smoke tests.
 
