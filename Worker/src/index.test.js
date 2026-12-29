@@ -46,9 +46,14 @@ test("throttles authentication requests when the edge limit is exceeded", async 
   assert.equal(response.status, 429);
 });
 
-test("throttles application API requests at the edge", async () => {
-  const response = await handleRequest(request("/api/v1/client/profile", { headers: { Origin: "https://speed-credit.example" } }), { FRONTEND_URL: "https://speed-credit.example", API_RATE_LIMITER: { limit: async () => ({ success: false }) } });
-  assert.equal(response.status, 429);
+test("requires authentication before per-user application API throttling", async () => {
+  let limiterCalled = false;
+  const response = await handleRequest(request("/api/v1/client/profile", { headers: { Origin: "https://speed-credit.example" } }), {
+    FRONTEND_URL: "https://speed-credit.example",
+    API_RATE_LIMITER: { limit: async () => { limiterCalled = true; return { success: false }; } },
+  });
+  assert.equal(response.status, 401);
+  assert.equal(limiterCalled, false);
 });
 
 test("rejects an unapproved browser origin", async () => {
