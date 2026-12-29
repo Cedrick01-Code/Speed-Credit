@@ -35,9 +35,9 @@ test("version endpoint refuses to imply route parity", async () => {
   assert.equal((await response.json()).status, "migration_in_progress");
 });
 
-test("auth routes are routed to the D1 authentication handler", async () => {
+test("auth login requires a verified Firebase identity before D1 session creation", async () => {
   const response = await handleRequest(request("/api/v1/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({}) }), { DB: { prepare: () => ({ bind: () => ({ first: async () => null }) }) }, JWT_ACCESS_SECRET: "x".repeat(40), FRONTEND_URL: "https://speed-credit.example" });
-  assert.equal(response.status, 400);
+  assert.equal(response.status, 401);
   assert.equal((await response.json()).status, "error");
 });
 
