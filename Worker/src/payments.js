@@ -62,7 +62,7 @@ async function clientPaymentRoute(request,env,path){
     const key=request.headers.get("Idempotency-Key")||`${auth.user.id}:${uid()}`;
     const claim=await claimIdempotency(db,{key,userId:auth.user.id,scope:"payment-evidence",payload});
     if(claim.cached)return json(claim.cached,201);
-    let uploaded=null;
+    let uploaded=null,committed=false;
     try{
       const schedule=await db.prepare(`SELECT s.*,l.clientId,l.loanNumber FROM LoanSchedule s JOIN Loan l ON l.id=s.loanId WHERE s.id=? AND s.loanId=? AND l.clientId=?`).bind(scheduleId,loanId,auth.user.id).first();
       if(!schedule)throw new PaymentError(403,"That installment does not belong to you.");
@@ -84,7 +84,7 @@ async function clientPaymentRoute(request,env,path){
             WHERE s.id=? AND s.loanId=? AND l.clientId=? AND s.status IN ('DUE','OVERDUE','UPCOMING','PARTIALLY_PAID','PAYMENT_UNDER_REVIEW')
             AND ? <= (s.remainingBalance - COALESCE((SELECT SUM(p.amount) FROM PaymentSubmission p WHERE p.scheduleId=s.id AND p.status IN ('PENDING_REVIEW','RESUBMITTED')),0))
           )`)
-          .bind(submissionId,loanId,scheduleId,auth.user.id,amount.toString(),paymentDate.toISOString(),method,carrier,reference,evidenceUrl,file.name||"evidence",mimeType,notes,timestamp,timestamp,scheduleId,loanId,auth.user.id,amount.toString()),
+          .bind(submissionId,loanId,scheduleId,auth.user.id,amount.toString(),paymentDate.toISOString(),method,carrier,reference,evidenceUrl,file.name||"evidence",mimeType,notes,timestamp,timestamp,scheduleId,loanId,auth.user.id,Number(amount)),
         db.prepare("INSERT INTO FileRecord (id,ownerId,fileName,storageKey,mimeType,sizeBytes,createdAt) SELECT ?,?,?,?,?,?,? WHERE changes()=1")
           .bind(fileId,auth.user.id,file.name||"evidence",storageKey,mimeType,file.size,timestamp),
         ...(paymentDate.getTime()<=Date.parse(schedule.dueDate)?[db.prepare("UPDATE LoanSchedule SET status='PAYMENT_UNDER_REVIEW',updatedAt=? WHERE id=? AND status IN ('DUE','OVERDUE','UPCOMING','PARTIALLY_PAID') AND EXISTS (SELECT 1 FROM PaymentSubmission WHERE id=?)").bind(timestamp,scheduleId,submissionId)]:[]),
@@ -93,12 +93,15 @@ async function clientPaymentRoute(request,env,path){
       ];
       const results=await db.batch(statements);
       if(Number(results?.[0]?.meta?.changes??0)!==1)throw new PaymentError(409,"The installment balance changed. Refresh the installment and submit again.");
+      committed=true;
       await notifyRole(db,"LOAN_ADMIN","Payment evidence submitted",`${auth.user.email??auth.user.phone} submitted RWF ${Number(amount).toLocaleString()} for ${schedule.loanNumber} installment #${schedule.installmentNumber}.`,"PAYMENT_DUE",loanId,"PaymentSubmission",submissionId);
       await recordAudit(db,{userId:auth.user.id,actorId:auth.user.id,action:"PAYMENT_EVIDENCE_SUBMITTED",entityType:"PaymentSubmission",entityId:submissionId,ipAddress:auth.context.ipAddress,userAgent:auth.context.userAgent,metadata:{amount:String(amount),scheduleId}});
       return json(submission,201);
     }catch(error){
-      if(uploaded)await deleteCloudinaryFile(env,uploaded.key).catch(()=>{});
-      await releaseClaim(db,claim.id);
+      if(!committed){
+        if(uploaded)await deleteCloudinaryFile(env,uploaded.key).catch(()=>{});
+        await releaseClaim(db,claim.id);
+      }
       throw error;
     }
   }
