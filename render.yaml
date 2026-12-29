@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: speed-credit-whatsapp
+    runtime: docker
+    rootDir: WhatsAppService
+    region: frankfurt
+    plan: 0.5c-512mb
+    healthCheckPath: /health
+    autoDeployTrigger: checksPass
+    disk:
+      name: whatsapp-session
+      mountPath: /app/data
+      sizeGB: 1
+    envVars:
+      - key: WHATSAPP_SESSION_PATH
+        value: /app/data
+      - key: WHATSAPP_AUTH_PATH
+        value: /app/data/auth
+      - key: WHATSAPP_SERVICE_SECRET
+        sync: false
