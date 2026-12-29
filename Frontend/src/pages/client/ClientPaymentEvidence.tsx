@@ -175,7 +175,7 @@ export default function ClientPaymentEvidence() {
     if (!file) return
 
     if (!ALLOWED_MIME_TYPES.includes(file.type)) {
-      setFileError("Only JPG, PNG, and PDF files are allowed.")
+      setFileError("Only JPG, PNG, GIF, WebP, and PDF files are allowed.")
       return
     }
 
