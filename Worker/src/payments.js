@@ -183,13 +183,13 @@ async function adminPaymentRoute(request,env,path){
     if(!linked)throw new PaymentError(404,"Evidence file is not attached to a payment.");
     return Response.redirect(await cloudinaryDownloadUrl(env,storageKey,60),302);
   }
-  const deleteEvidence=path.match(/^\\/payment-evidence\\/([^/]+)\\/file$/);
+  const deleteEvidence=path.match(/^\/payment-evidence\/([^/]+)\/file$/);
   if(request.method==="DELETE"&&deleteEvidence){
     const id=decodeURIComponent(deleteEvidence[1]);
     const submission=await db.prepare("SELECT * FROM PaymentSubmission WHERE id=?").bind(id).first();
     if(!submission)throw new PaymentError(404,"Submission not found.");
     if(submission.status!=="REJECTED")throw new PaymentError(409,"Evidence can only be deleted after its submission is rejected.");
-    const match=String(submission.evidenceUrl??"").match(/^\\/api\\/v1\\/client\\/payment-evidence\\/file\\/(cld_[A-Za-z0-9_-]+)$/);
+    const match=String(submission.evidenceUrl??"").match(/^\/api\/v1\/client\/payment-evidence\/file\/(cld_[A-Za-z0-9_-]+)$/);
     if(!match)throw new PaymentError(404,"No managed evidence file is attached to this submission.");
     const storageKey=match[1],record=await db.prepare("SELECT * FROM FileRecord WHERE storageKey=? AND ownerId=?").bind(storageKey,submission.clientId).first();
     if(!record)throw new PaymentError(404,"Evidence file record not found.");
