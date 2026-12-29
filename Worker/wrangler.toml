@@ -10,3 +10,12 @@ database_id = "66680adb-cea6-4bf0-aee7-e8e4240221d4"
 
 [vars]
 # Set FRONTEND_URL as a Worker variable after the Firebase Hosting URL is confirmed.
+
+# Approximate per-location edge throttling for auth endpoints; user lockout remains enforced in D1.
+[[ratelimits]]
+name = "AUTH_RATE_LIMITER"
+namespace_id = "610029"
+
+  [ratelimits.simple]
+  limit = 50
+  period = 60
