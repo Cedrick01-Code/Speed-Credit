@@ -96,7 +96,8 @@ async function clientRoute(request, env, path) {
   }
   if (method === "PUT" && path === "/profile") {
     const data = await readBody(request), fields = [];
-    for (const key of ["fullName", "nationalId", "address"]) if (data[key] !== undefined) fields.push([key, str(data[key], key, key === "address" ? 3 : key === "nationalId" ? 5 : 2, 300)]);\n    if (data.whatsappNumber !== undefined) { const value = str(data.whatsappNumber, "WhatsApp number", 8, 20); if (!/^\\+?[0-9 ()-]{8,20}$/.test(value)) throw new RouteError(400, "Enter a valid WhatsApp number with country code."); fields.push(["whatsappNumber", value.replace(/[^0-9+]/g, "")]); }
+    for (const key of ["fullName", "nationalId", "address"]) if (data[key] !== undefined) fields.push([key, str(data[key], key, key === "address" ? 3 : key === "nationalId" ? 5 : 2, 300)]);
+    if (data.whatsappNumber !== undefined) { const value = str(data.whatsappNumber, "WhatsApp number", 8, 20); if (!/^\+?[0-9 ()-]{8,20}$/.test(value)) throw new RouteError(400, "Enter a valid WhatsApp number with country code."); fields.push(["whatsappNumber", value.replace(/[^0-9+]/g, "")]); }
     if (!fields.length) throw new RouteError(400, "No profile fields were provided.");
     const sets = fields.map(([key]) => `${key} = ?`).join(", ");
     await db.prepare(`UPDATE User SET ${sets}, updatedAt = ? WHERE id = ?`).bind(...fields.map((x) => x[1]), iso(), userId).run();
