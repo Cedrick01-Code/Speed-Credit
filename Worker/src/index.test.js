@@ -41,6 +41,11 @@ test("auth routes are routed to the D1 authentication handler", async () => {
   assert.equal((await response.json()).status, "error");
 });
 
+test("throttles authentication requests when the edge limit is exceeded", async () => {
+  const response = await handleRequest(request("/api/v1/auth/login", { method: "POST", headers: { Origin: "https://speed-credit.example" } }), { FRONTEND_URL: "https://speed-credit.example", AUTH_RATE_LIMITER: { limit: async () => ({ success: false }) } });
+  assert.equal(response.status, 429);
+});
+
 test("rejects an unapproved browser origin", async () => {
   const response = await handleRequest(request("/health", { headers: { Origin: "https://attacker.example" } }), { FRONTEND_URL: "https://speed-credit.example" });
   assert.equal(response.status, 403);
