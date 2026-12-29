@@ -14,21 +14,11 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    services:
-      mongodb:
-        image: mongo:7
-        ports:
-          - 27017:27017
-        options: >-
-          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping: 1}).ok'"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 10
     defaults:
       run:
         working-directory: Backend
     env:
-      DATABASE_URL: mongodb://127.0.0.1:27017/speed-credit-ci
+      DATABASE_URL: mongodb://127.0.0.1:27017/speed-credit-ci?replicaSet=rs0
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -36,6 +26,20 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: Backend/package-lock.json
+      - name: Start MongoDB replica set
+        run: |
+          docker run -d --name speed-credit-mongo -p 27017:27017 mongo:7 mongod --replSet rs0 --bind_ip_all
+          for attempt in {1..30}; do
+            if docker exec speed-credit-mongo mongosh --quiet --eval "db.adminCommand({ ping: 1 }).ok" | grep -q 1; then break; fi
+            sleep 2
+          done
+          docker exec speed-credit-mongo mongosh --quiet --eval "rs.initiate({_id: 'rs0', members: [{_id: 0, host: '127.0.0.1:27017'}]})"
+          for attempt in {1..30}; do
+            if docker exec speed-credit-mongo mongosh --quiet --eval "db.hello().isWritablePrimary" | grep -q true; then exit 0; fi
+            sleep 2
+          done
+          echo 'MongoDB replica set did not become primary' >&2
+          exit 1
       - name: Refresh patched backend dependencies
         run: |
           npm install --package-lock-only --save multer@^2.0.2
@@ -63,3 +67,6 @@ jobs:
             git -C .. commit -m 'security: update patched backend dependencies'
             git -C .. push
           fi
+      - name: Stop MongoDB replica set
+        if: always()
+        run: docker rm -f speed-credit-mongo || true
