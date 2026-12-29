@@ -22,7 +22,6 @@ jobs:
       - id: check
         env:
           CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CF_ACCOUNT: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           JWT_SECRET: ${{ secrets.JWT_ACCESS_SECRET }}
           CLOUDINARY_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
           CLOUDINARY_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
@@ -35,7 +34,7 @@ jobs:
           FIREBASE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SPEED_CREDIT_D6443 }}
         run: |
           missing_worker=()
-          for name in CF_TOKEN CF_ACCOUNT JWT_SECRET CLOUDINARY_NAME CLOUDINARY_KEY CLOUDINARY_SECRET RESEND_KEY RESEND_FROM RESEND_WEBHOOK WHATSAPP_URL WHATSAPP_SECRET; do
+          for name in CF_TOKEN JWT_SECRET CLOUDINARY_NAME CLOUDINARY_KEY CLOUDINARY_SECRET RESEND_KEY RESEND_FROM RESEND_WEBHOOK WHATSAPP_URL WHATSAPP_SECRET; do
             if [[ -z "${!name}" ]]; then missing_worker+=("$name"); fi
           done
           if [[ ${#missing_worker[@]} -eq 0 ]]; then
@@ -87,7 +86,7 @@ jobs:
       - name: Deploy Cloudflare Worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_ACCOUNT_ID: f72dfa231e243c287876edead790aa11
         run: npx wrangler deploy
       - name: Check API readiness without switching the frontend
         id: health
