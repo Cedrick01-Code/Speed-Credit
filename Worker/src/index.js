@@ -1,4 +1,5 @@
 import { handleAuthRequest } from "./auth.js";
+import { handleLoanRequest } from "./loan.js";
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 
@@ -52,8 +53,8 @@ export async function handleRequest(request, env = {}) {
       cloudinary: cloudinaryConfigured ? "configured" : "not_configured",
       apiReady: false,
       migrationStatus: "authentication_in_progress",
-      completedAreas: ["authentication_routes_partial", "d1_user_sessions", "security_policy_and_audit_repositories"],
-      pendingAreas: ["authorization_and_security_admin_routes", "loan_lifecycle", "repayments_and_ledger", "notifications", "file_uploads", "whatsapp_bridge", "reports"],
+      completedAreas: ["authentication_routes_partial", "client_profile_and_loan_application_routes_partial", "loan_approval_and_disbursement_partial", "d1_user_sessions", "security_policy_and_audit_repositories"],
+      pendingAreas: ["remaining_client_and_admin_routes", "security_admin_routes", "repayments_and_ledger", "notification_delivery", "file_uploads", "whatsapp_bridge", "reports", "realtime"],
     }, databaseConnected ? 200 : 503, origin);
   }
 
@@ -73,8 +74,22 @@ export async function handleRequest(request, env = {}) {
     return new Response(authResponse.body, { status: authResponse.status, headers: authHeaders });
   }
 
+  const routePrefix = url.pathname.startsWith("/api/v1/client/") || url.pathname === "/api/v1/client"
+    ? "/api/v1/client"
+    : url.pathname.startsWith("/api/v1/admin/") || url.pathname === "/api/v1/admin"
+      ? "/api/v1/admin" : null;
+  if (routePrefix) {
+    const routeResponse = await handleLoanRequest(request, env, routePrefix);
+    const routeHeaders = new Headers(routeResponse.headers);
+    routeHeaders.set("access-control-allow-origin", origin);
+    routeHeaders.set("access-control-allow-headers", "Authorization, Content-Type, Idempotency-Key, X-PWA-Installed, X-PWA-Offline-Sync, X-PWA-Queued-At");
+    routeHeaders.set("access-control-allow-methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
+    routeHeaders.set("vary", "Origin");
+    return new Response(routeResponse.body, { status: routeResponse.status, headers: routeHeaders });
+  }
+
   if (url.pathname === "/api/v1" && request.method === "GET") {
-    return json({ name: "Speed Credit API", version: "v1", status: "migration_in_progress", apiReady: false, completedAreas: ["authentication_routes_partial"] }, 503, origin);
+    return json({ name: "Speed Credit API", version: "v1", status: "migration_in_progress", apiReady: false, completedAreas: ["authentication_routes_partial", "loan_application_approval_and_disbursement_partial"] }, 503, origin);
   }
 
   return json({ status: "error", message: "Endpoint not found." }, 404, origin);
