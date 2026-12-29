@@ -1,4 +1,4 @@
-import { authenticate, requireRoles } from "./auth.js";
+import { authenticate, requireRoles, issueCode, consumeCode } from "./auth.js";
 import { recordAudit } from "./security-db.js";
 
 const enc = new TextEncoder();
@@ -98,6 +98,70 @@ async function clientRoute(request, env, path) {
     await recordAudit(db, { userId, actorId: userId, action: "PROFILE_UPDATED", entityType: "User", entityId: userId, ...ctxMeta(auth), metadata: { changedFields: fields.map((x) => x[0]) } });
     const updated = await db.prepare("SELECT id,fullName,email,phone,nationalId,address FROM User WHERE id = ?").bind(userId).first();
     return ok(updated);
+  }
+  if (method === "GET" && path === "/activity") {
+    const rows = await db.prepare("SELECT action,category,severity,outcome,ipAddress,deviceInfo,userAgent,createdAt FROM AuditLog WHERE userId = ? OR actorId = ? ORDER BY createdAt DESC LIMIT 250").bind(userId,userId).all();
+    return ok((rows.results ?? []).map(({ userAgent, ...row }) => ({ ...row, deviceInfo: row.deviceInfo || (userAgent ? userAgent.slice(0,180) : "Device unavailable") })));
+  }
+  if (method === "POST" && path === "/profile/recovery-contact") {
+    const data = await readBody(request), type = data.type;
+    if (!["EMAIL","PHONE"].includes(type)) throw new RouteError(400,"Contact type is invalid.");
+    const value = str(data.value,"Contact value",5,254);
+    if (type === "EMAIL" && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value)) throw new RouteError(400,"Enter a valid email address.");
+    if (type === "PHONE" && !/^\\+?[0-9 ()-]{7,20}$/.test(value)) throw new RouteError(400,"Enter a valid phone number.");
+    const exists = await db.prepare("SELECT id FROM RecoveryContact WHERE userId = ? AND type = ? AND value = ?").bind(userId,type,value).first();
+    const contactId = exists?.id ?? uid();
+    if (!exists) await db.prepare("INSERT INTO RecoveryContact (id,userId,type,value,verified,createdAt) VALUES (?,?,?,?,0,?)").bind(contactId,userId,type,value,iso()).run();
+    const issued = await issueCode(db,env,{userId,target:value,purpose:"SIGNUP_VERIFICATION",channel:type === "EMAIL" ? "EMAIL" : "WHATSAPP",label:"recovery contact verification"});
+    const contact = await db.prepare("SELECT id,type,value,verified,createdAt FROM RecoveryContact WHERE id = ?").bind(contactId).first();
+    return ok({ contact, delivered: issued.ok },201);
+  }
+  if (method === "POST" && path === "/recovery-contact/verify") {
+    const data = await readBody(request), value = str(data.value,"Contact value",5,254), code = str(data.code,"Code",4,10);
+    const record = await consumeCode(db,value,"SIGNUP_VERIFICATION",code);
+    if (record.userId !== userId) throw new RouteError(403,"Verification code does not belong to this account.");
+    const updated = await db.prepare("UPDATE RecoveryContact SET verified=1 WHERE userId=? AND value=?").bind(userId,value).run();
+    return ok({ verified: Number(updated.meta?.changes ?? 0) > 0 });
+  }
+  if (method === "POST" && path === "/profile/contact-change/request") {
+    const data = await readBody(request), type = data.type, value = str(data.value,"Contact value",5,254);
+    if (!["EMAIL","PHONE"].includes(type)) throw new RouteError(400,"Contact type is invalid.");
+    if (type === "EMAIL" && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value)) throw new RouteError(400,"Enter a valid email address.");
+    if (type === "PHONE" && !/^\\+?[0-9 ()-]{7,20}$/.test(value)) throw new RouteError(400,"Enter a valid phone number.");
+    const current = type === "EMAIL" ? auth.user.phone : auth.user.email;
+    const currentVerified = type === "EMAIL" ? auth.user.phoneVerified : auth.user.emailVerified;
+    if (!current || !currentVerified) throw new RouteError(400,`A verified ${type === "EMAIL" ? "phone" : "email"} contact is required to change this contact.`);
+    const collision = await db.prepare("SELECT id FROM User WHERE id != ? AND " + (type === "EMAIL" ? "email = ?" : "phone = ?") + " LIMIT 1").bind(userId,type === "EMAIL" ? value.toLowerCase() : value).first();
+    if (collision) throw new RouteError(409,"That contact is already linked to another account.");
+    const issued = await issueCode(db,env,{userId,target:current,purpose:"CONTACT_CHANGE",channel:type === "EMAIL" ? "WHATSAPP" : "EMAIL",label:`${type.toLowerCase()} change verification`});
+    return ok({ requested:true, delivered:issued.ok, verifiedVia:type === "EMAIL" ? "existing phone" : "existing email" });
+  }
+  if (method === "POST" && path === "/profile/contact-change/confirm") {
+    const data = await readBody(request), type = data.type, value = str(data.value,"Contact value",5,254), code = str(data.code,"Code",4,10);
+    if (!["EMAIL","PHONE"].includes(type)) throw new RouteError(400,"Contact type is invalid.");
+    const old = type === "EMAIL" ? auth.user.phone : auth.user.email;
+    const verified = type === "EMAIL" ? auth.user.phoneVerified : auth.user.emailVerified;
+    if (!old || !verified) throw new RouteError(400,"The existing verification contact is unavailable.");
+    const record = await consumeCode(db,old,"CONTACT_CHANGE",code);
+    if (record.userId !== userId) throw new RouteError(403,"Verification code does not belong to this account.");
+    const collision = await db.prepare("SELECT id FROM User WHERE id != ? AND " + (type === "EMAIL" ? "email = ?" : "phone = ?") + " LIMIT 1").bind(userId,type === "EMAIL" ? value.toLowerCase() : value).first();
+    if (collision) throw new RouteError(409,"That contact is already linked to another account.");
+    const newValue = type === "EMAIL" ? value.toLowerCase() : value;
+    await db.prepare(`UPDATE User SET ${type === "EMAIL" ? "email" : "phone"}=?,${type === "EMAIL" ? "emailVerified" : "phoneVerified"}=0,updatedAt=? WHERE id=?`).bind(newValue,iso(),userId).run();
+    await recordAudit(db,{userId,actorId:userId,action:"PRIMARY_CONTACT_CHANGED",entityType:"User",entityId:userId,...ctxMeta(auth),metadata:{type}});
+    const issued = await issueCode(db,env,{userId,target:newValue,purpose:"SIGNUP_VERIFICATION",channel:type === "EMAIL" ? "EMAIL" : "WHATSAPP",label:"new contact verification"});
+    const updated = await db.prepare("SELECT email,phone FROM User WHERE id=?").bind(userId).first();
+    return ok({changed:true,email:updated.email,phone:updated.phone,verificationSent:issued.ok});
+  }
+  if (method === "POST" && path === "/profile/contact-change/verify-new") {
+    const data = await readBody(request), type = data.type, code = str(data.code,"Code",4,10);
+    if (!["EMAIL","PHONE"].includes(type)) throw new RouteError(400,"Contact type is invalid.");
+    const target = type === "EMAIL" ? auth.user.email : auth.user.phone;
+    if (!target) throw new RouteError(400,"There is no contact to verify.");
+    const record = await consumeCode(db,target,"SIGNUP_VERIFICATION",code);
+    if (record.userId !== userId) throw new RouteError(403,"Verification code does not belong to this account.");
+    await db.prepare(`UPDATE User SET ${type === "EMAIL" ? "emailVerified" : "phoneVerified"}=1,updatedAt=? WHERE id=?`).bind(iso(),userId).run();
+    return ok({verified:true});
   }
   if (method === "GET" && path === "/applications") {
     const rows = await db.prepare(`SELECT a.*, l.id AS loan_id, l.loanNumber AS loan_number, l.status AS loan_status
