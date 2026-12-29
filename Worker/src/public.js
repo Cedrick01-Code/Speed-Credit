@@ -45,51 +45,8 @@ function base64Bytes(value) {
  const binary=atob(value);
  return Uint8Array.from(binary,(character)=>character.charCodeAt(0));
 }
-export async function verifyResendWebhookSignature(rawBody,headers,secret,nowSeconds=Math.floor(Date.now()/1000)) {
- if(!secret||!secret.startsWith("whsec_"))return false;
- const id=headers.get("svix-id"),timestamp=headers.get("svix-timestamp"),signature=headers.get("svix-signature");
- if(!id||!timestamp||!signature)return false;
- const seconds=Number(timestamp);
- if(!Number.isInteger(seconds)||Math.abs(nowSeconds-seconds)>300)return false;
- let keyBytes;
- try{keyBytes=base64Bytes(secret.slice(6));}catch{return false;}
- const key=await crypto.subtle.importKey("raw",keyBytes,{name:"HMAC",hash:"SHA-256"},false,["sign"]);
- const signed=await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(id+"."+timestamp+"."+rawBody));
- const expected=btoa(String.fromCharCode(...new Uint8Array(signed)));
- return signature.split(" ").some((entry)=>{
-  const [version,value]=entry.split(",");
-  if(version!=="v1"||!value||value.length!==expected.length)return false;
-  let difference=0;
-  for(let i=0;i<value.length;i++)difference|=value.charCodeAt(i)^expected.charCodeAt(i);
-  return difference===0;
- });
-}
-async function resendWebhook(request,env) {
- if(!env.RESEND_WEBHOOK_SECRET)throw new PublicError(503,"Email webhook verification is not configured.");
- const raw=await request.text();
- if(!(await verifyResendWebhookSignature(raw,request.headers,env.RESEND_WEBHOOK_SECRET)))throw new PublicError(401,"Invalid email webhook signature.");
- let event;
- try{event=JSON.parse(raw);}catch{throw new PublicError(400,"Invalid email webhook payload.");}
- const emailId=event?.data?.email_id??event?.data?.id;
- if(typeof emailId!=="string"||!emailId)return ok({received:true,matched:false});
- const type=String(event.type??"");
- let status=null,error=null,terminal=false;
- if(type==="email.delivered")status="DELIVERED";
- else if(type==="email.sent"||type==="email.delivery_delayed")status="SENT";
- else if(["email.bounced","email.failed","email.complained"].includes(type)){
-  status="FAILED";terminal=true;
-  error=String(event.data?.bounce?.message??event.data?.reason??type).slice(0,1000);
- } else return ok({received:true,ignored:true});
- const deliveredAt=status==="DELIVERED"?(event.created_at??event.data?.created_at??now()):null;
- const result=await env.DB.prepare(`UPDATE NotificationDelivery SET status=?,deliveredAt=COALESCE(?,deliveredAt),
-   error=?,attempts=CASE WHEN ?=1 THEN 5 ELSE attempts END,nextAttemptAt=CASE WHEN ?=1 THEN NULL ELSE nextAttemptAt END
-   WHERE provider='resend' AND channel='EMAIL' AND providerRef=?`)
-  .bind(status,deliveredAt,error,terminal?1:0,terminal?1:0,emailId).run();
- return ok({received:true,matched:Number(result.meta?.changes??0)>0});
-}
 export async function handlePublicRequest(request,env,path){
  try{
-  if(request.method==="POST"&&path==="/webhooks/resend")return await resendWebhook(request,env);
   if(request.method==="POST"&&path==="/chat"){
    if(env.CHAT_RATE_LIMITER){const ip=request.headers.get("CF-Connecting-IP")||"unknown";const {success}=await env.CHAT_RATE_LIMITER.limit({key:ip});if(!success)throw new PublicError(429,"Too many chat requests. Try again shortly.");}
    return await chat(request,env);
