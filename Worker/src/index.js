@@ -62,7 +62,7 @@ export async function handleRequest(request, env = {}) {
       apiReady: false,
       migrationStatus: "backend_migration_in_progress",
       completedAreas: ["authentication_routes", "client_profile_and_contact_verification", "loan_application_approval_and_disbursement", "payment_evidence_and_review", "repayment_adjustments", "cloudinary_private_file_storage", "security_admin_and_backup_routes", "client_message_inbox_and_replies", "public_contact_and_support_chat", "report_datasets_and_pdf_exports", "client_activity_pdf_export", "realtime_invalidation_stream", "d1_sessions_and_refresh_token_history", "security_policy_and_audit_repositories", "scheduled_overdue_and_penalty_accrual"],
-      pendingAreas: ["financial_ledger_reconciliation_and_edge_case_verification", "notification_delivery_tracking_and_retries", "cloudinary_orphan_cleanup_and_file_deletion_routes", "persistent_whatsapp_service_deployment", "report_and_realtime_integration_tests", "full_authorization_and_end_to_end_tests", "worker_deployment_and_frontend_api_cutover"],
+      pendingAreas: ["financial_ledger_reconciliation_and_edge_case_verification", "notification_delivery_tracking_and_retries", "persistent_whatsapp_service_deployment", "report_and_realtime_integration_tests", "full_authorization_and_end_to_end_tests", "worker_deployment_and_frontend_api_cutover"],
     }, databaseConnected ? 200 : 503, origin);
   }
 
