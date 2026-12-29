@@ -156,18 +156,6 @@ async function sendCode(env, channel, target, code, label, ttlMs) {
       return { ok: res.ok, provider: "email-http", reference: payload.id ?? payload.messageId, error: res.ok ? undefined : "Email delivery failed." };
     } catch { return { ok: false, provider: "email-http", error: "Email gateway is unavailable." }; }
   }
-  if (channel === "WHATSAPP") {
-    if (!env.WHATSAPP_SERVICE_URL || !env.WHATSAPP_SERVICE_SECRET) return { ok: false, provider: "whatsapp-web-service", error: "WhatsApp service is not configured." };
-    try {
-      const res = await fetch(`${env.WHATSAPP_SERVICE_URL.replace(/\/$/, "")}/send-message`, {
-        method: "POST", headers: { authorization: `Bearer ${env.WHATSAPP_SERVICE_SECRET}`, "content-type": "application/json" },
-        body: JSON.stringify({ to: target, message: body, requestId: newId() }),
-        signal: AbortSignal.timeout(12000),
-      });
-      const payload = await res.json().catch(() => ({}));
-      return { ok: res.ok, provider: "whatsapp-web-service", reference: payload.data?.messageId ?? payload.messageId, error: res.ok ? undefined : "WhatsApp delivery failed." };
-    } catch { return { ok: false, provider: "whatsapp-web-service", error: "WhatsApp service is unavailable." }; }
-  }
   return { ok: false, provider: "unsupported", error: "This verification channel is not enabled." };
 }
 export async function issueCode(db, env, { userId, target, purpose, channel, label }) {
@@ -262,7 +250,7 @@ async function routeAuth(request, env, path) {
     const phone = data.phone ? requiredString(data.phone, "Phone", 7, 20) : null;
     const password = requiredString(data.password, "Password", 8, 200);
     const fullName = requiredString(data.fullName, "Full name", 2, 200);
-    if (!email && !phone) throw new HttpError(400, "Email or phone is required.");
+    if (!email) throw new HttpError(400, "Email is required. WhatsApp and phone numbers cannot be used for account verification.");
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new HttpError(400, "Email is invalid.");
     const policy = await getSecurityPolicy(db); await assertPasswordPolicy(password, policy);
     const clash = await db.prepare("SELECT id FROM User WHERE (? IS NOT NULL AND email = ?) OR (? IS NOT NULL AND phone = ?) LIMIT 1").bind(email,email,phone,phone).first();
@@ -275,7 +263,8 @@ async function routeAuth(request, env, path) {
     const data = await bodyOf(request), target = requiredString(data.target, "Target", 3, 200), code = requiredString(data.code, "Code", 4, 10);
     const record = await consumeCode(db, target, "SIGNUP_VERIFICATION", code);
     if (!record.userId) throw new HttpError(400, "This code is not linked to an account.");
-    const field = isEmail(target) ? "emailVerified" : "phoneVerified";
+    if (!isEmail(target)) throw new HttpError(400, "Account verification is email-only. WhatsApp is reserved for customer feedback messaging.");
+    const field = "emailVerified";
     await db.prepare(`UPDATE User SET status = 'ACTIVE', ${field} = 1, updatedAt = ? WHERE id = ?`).bind(nowIso(), record.userId).run();
     const user = await findUserById(db, record.userId);
     await recordAudit(db, { userId: user.id, actorId: user.id, action: "ACCOUNT_VERIFIED", entityType: "User", entityId: user.id, ipAddress: context.ipAddress, userAgent: context.userAgent });
@@ -304,8 +293,8 @@ async function routeAuth(request, env, path) {
     if (user.role !== "CLIENT" && policy.passwordExpiryDays > 0 && Date.now() - user.passwordChangedAt.getTime() > policy.passwordExpiryDays * 86400000) throw new HttpError(403, "Your admin password has expired. Reset it before signing in.");
     const mfaRequired = user.role === "LOAN_ADMIN" ? policy.requireMfaForLoanAdmins : user.role === "SECURITY_ADMIN" ? policy.requireMfaForSecurityAdmins : false;
     if (user.role !== "CLIENT" && (user.mfaEnabled || mfaRequired)) {
-      const mfaContact = user.phone && user.phoneVerified ? { target: user.phone, channel: "WHATSAPP" } : user.email && user.emailVerified ? { target: user.email, channel: "EMAIL" } : null;
-      if (!mfaContact) throw new HttpError(403, "Admin MFA requires a verified email address or phone number. Contact support to update your account.");
+      const mfaContact = user.email && user.emailVerified ? { target: user.email, channel: "EMAIL" } : null;
+      if (!mfaContact) throw new HttpError(403, "Admin MFA requires a verified email address. Contact support to update your account.");
       const { target, channel } = mfaContact;
       const issued = await issueCode(db, env, { userId: user.id, target, purpose: "ADMIN_MFA", channel, label: "admin sign-in" });
       await recordSecurityEvent(db, { userId: user.id, eventType: "ADMIN_MFA_SENT", severity: "LOW", ipAddress: context.ipAddress, userAgent: context.userAgent, metadata: { delivered: issued.ok } });
@@ -320,7 +309,7 @@ async function routeAuth(request, env, path) {
     const code = requiredString(data.code, "Code", 4, 10), user = await findUserById(db, challenge.sub);
     if (!user) throw new HttpError(401, "Account no longer exists.");
     if (user.status !== "ACTIVE") throw new HttpError(403, `Account is ${user.status.toLowerCase()}.`);
-    await consumeCode(db, (user.phone && user.phoneVerified ? user.phone : user.email) ?? "", "ADMIN_MFA", code, user.id);
+    await consumeCode(db, user.email ?? "", "ADMIN_MFA", code, user.id);
     const policy = await getSecurityPolicy(db), denial = await ipPolicyDenial(db, user.role, context, policy);
     if (denial) throw new HttpError(403, denial);
     const session = await recordLoginSession(db, user, context, env);
@@ -374,17 +363,18 @@ async function routeAuth(request, env, path) {
     return success({ user: publicUser(auth.user), idleTimeoutMs: policy.sessionTimeoutMinutes * 60000 });
   }
   if (request.method === "POST" && path === "/forgot-password") {
-    const data = await bodyOf(request), target = normalizeIdentifier(requiredString(data.target, "Target", 3, 200));
-    const generic = { requested: true, message: "If that contact is registered, a recovery code has been sent." };
+    const data = await bodyOf(request), target = requiredString(data.target, "Email", 3, 254).toLowerCase();
+    if (!isEmail(target)) throw new HttpError(400, "Password recovery is email-only. WhatsApp is reserved for customer feedback messaging.");
+    const generic = { requested: true, message: "If that email is registered, a recovery code has been sent." };
     const user = await findUserByIdentifier(db, target);
     if (!user) return success(generic);
-    const loginContact = user.email === target || user.phone === target;
+    const loginContact = user.email === target;
     const recovery = await findRecoveryContact(db, user.id, target);
     if (!loginContact && !recovery) {
       await recordSecurityEvent(db, { userId: user.id, eventType: "RECOVERY_UNKNOWN_TARGET", severity: "MEDIUM", ipAddress: context.ipAddress, metadata: { targetHint: isEmail(target) ? "email" : "phone" } });
       return success(generic);
     }
-    const channel = isEmail(target) ? "EMAIL" : "WHATSAPP";
+    const channel = "EMAIL";
     await issueCode(db, env, { userId: user.id, target, purpose: "PASSWORD_RECOVERY", channel, label: "password recovery" });
     await recordSecurityEvent(db, { userId: user.id, eventType: "RECOVERY_CODE_SENT", severity: "LOW", ipAddress: context.ipAddress });
     return success(generic);
