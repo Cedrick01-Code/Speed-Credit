@@ -84,7 +84,7 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: Frontend/package-lock.json
-      - run: npm ci
+      - run: npm install --no-audit --no-fund
       - name: Build production frontend
         env:
           VITE_API_URL: https://speed-credit-api.ahub-api.workers.dev
