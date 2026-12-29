@@ -75,7 +75,7 @@ Working branch: `production/cloudflare-d1-cloudinary`
 
 ## Remaining work summary
 
-There are **6 remaining production tasks**: financial penalty/reconciliation parity; Cloudinary lifecycle cleanup; notification delivery tracking/retries; persistent WhatsApp service deployment; complete automated/build/end-to-end verification; and staging validation followed by production cutover.
+There are **6 remaining production tasks**: financial ledger reconciliation and edge-case verification; live Cloudinary provider/lifecycle verification; notification delivery tracking/retries; persistent WhatsApp service deployment; complete automated/build/end-to-end verification; and staging validation followed by production cutover.
 
 ## Current production boundary
 
