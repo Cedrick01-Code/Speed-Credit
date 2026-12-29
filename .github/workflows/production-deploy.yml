@@ -24,7 +24,6 @@ jobs:
           CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           FIREBASE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SPEED_CREDIT_D6443 }}
         run: |
-          missing_worker=()
           if [[ -n "$CF_TOKEN" ]]; then
             echo "worker_ready=true" >> "$GITHUB_OUTPUT"
           else
@@ -52,9 +51,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: Worker/package-lock.json
-      - run: npm ci
+      - name: Install Worker dependencies
+        run: npm install --no-audit --no-fund
       - name: Deploy Cloudflare Worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
