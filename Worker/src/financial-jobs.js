@@ -7,9 +7,9 @@ const round = (value) => Math.round(value);
 const daysBetween = (from, to) => Math.max(0, Math.floor((to.getTime() - from.getTime()) / 86400000));
 
 /**
- * Cumulative monthly-rate penalty target, matching the legacy schedule service.
- * The job applies only the difference from penaltyAmount already on the
- * installment, so hourly reruns cannot compound the cumulative amount.
+ * Cumulative monthly-rate target using the legacy penaltyFor proration formula.
+ * Unlike the old daily job, apply only the delta beyond penaltyAmount already
+ * booked; this avoids charging the full cumulative target again every day.
  */
 export function calculatePenaltyDelta({ baseBalance, penaltyRate, daysOverdue, alreadyApplied = 0n }) {
   const balance = BigInt(baseBalance);
