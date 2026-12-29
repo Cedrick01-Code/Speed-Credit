@@ -43,7 +43,7 @@ function deliveryDb(delivery, onUpdate) {
   };
 }
 
-test("notification worker sends queued email through the configured generic HTTP gateway", async () => {
+test("notification worker sends queued email through Resend", async () => {
   const originalFetch = globalThis.fetch;
   let updateValues = null;
   let requestBody = null;
@@ -53,24 +53,24 @@ test("notification worker sends queued email through the configured generic HTTP
   };
   try {
     const db = deliveryDb(
-      { id: "d1", channel: "EMAIL", target: "borrower@example.com", provider: "email-http", attempts: 0, title: "Payment due", message: "Please pay." },
+      { id: "d1", channel: "EMAIL", target: "borrower@example.com", provider: "resend", attempts: 0, title: "Payment due", message: "Please pay." },
       (values) => { updateValues = values; },
     );
     const result = await processNotificationDeliveries(
       db,
-      { EMAIL_API_URL: "https://mail.test/send", EMAIL_API_KEY: "test", EMAIL_FROM: "notify@example.com" },
+      { RESEND_API_KEY: "test", RESEND_FROM: "notify@example.com" },
       new Date("2026-12-29T12:00:00.000Z"),
     );
     assert.equal(result.sent, 1);
-    assert.equal(requestBody.to, "borrower@example.com");
-    assert.equal(updateValues[0], "email-http");
+    assert.deepEqual(requestBody.to, ["borrower@example.com"]);
+    assert.equal(updateValues[0], "resend");
     assert.equal(updateValues[4], "mail-1");
   } finally {
     globalThis.fetch = originalFetch;
   }
 });
 
-test("notification worker schedules a retry when the generic email gateway is not configured", async () => {
+test("notification worker schedules a retry when Resend is not configured", async () => {
   let updateValues = null;
   const now = new Date("2026-12-29T12:00:00.000Z");
   const db = deliveryDb(
