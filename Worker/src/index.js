@@ -77,7 +77,7 @@ export async function handleRequest(request, env = {}) {
 
   const paymentPrefix =
     url.pathname.startsWith("/api/v1/client/payment-evidence") ? "/api/v1/client" :
-    url.pathname.startsWith("/api/v1/admin/payment-evidence") || url.pathname === "/api/v1/admin/overdue" || url.pathname === "/api/v1/admin/repayments/adjust"
+    url.pathname.startsWith("/api/v1/admin/payment-evidence") || url.pathname === "/api/v1/admin/overdue" || url.pathname === "/api/v1/admin/repayments" || url.pathname === "/api/v1/admin/repayments/adjust"
       ? "/api/v1/admin" : null;
   if (paymentPrefix) {
     if (env.API_RATE_LIMITER) {
