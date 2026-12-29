@@ -1,0 +1,27 @@
+# Cloudflare D1 baseline audit
+
+Date: 2026-12-29
+
+Database: `speed-credit-sql`
+
+## Findings
+
+The Cloudflare database already contained the original Prisma-model tables in PascalCase before this milestone. The initial account-list metadata reported zero tables, but querying `sqlite_master` confirmed the tables were present. Do not use the account-list `num_tables` field as the schema verification source for this database.
+
+The existing application tables are:
+
+- `User`, `RecoveryContact`, `Session`, `VerificationCode`
+- `LoanApplication`, `Loan`, `LoanSchedule`, `PaymentSubmission`, `LoanTransaction`
+- `Notification`, `NotificationDelivery`, `ReminderLog`
+- `AuditLog`, `SecurityPolicy`, `IpAccessRule`, `SecurityEvent`, `PasswordChangeRequest`
+- `ClientMessage`, `ClientMessageReply`, `IdempotencyKey`, `FileRecord`
+
+The schema also contains Cloudflare's internal `_cf_KV` table. This is not an application table.
+
+## Cleanup performed
+
+A temporary snake_case schema was mistakenly created while the account-list metadata was being reconciled. It was empty and duplicated the existing PascalCase schema. Those newly created snake_case tables were dropped. The existing PascalCase application tables were not dropped or renamed.
+
+## Migration boundary
+
+This audit does **not** mean the backend has migrated to D1. The current backend still uses Prisma with a MongoDB datasource and Express. Before production cutover, the Worker must use the existing PascalCase D1 schema consistently, and each existing route/service needs a verified D1 implementation. The original schema should be evolved through additive, reviewed migrations; do not create a second parallel naming convention.
