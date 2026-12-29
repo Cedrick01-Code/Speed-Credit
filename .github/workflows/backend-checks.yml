@@ -38,6 +38,10 @@ jobs:
         run: |
           npm audit --json > audit.json || true
           node -e 'const a=require("./audit.json"); for (const [name,v] of Object.entries(a.vulnerabilities ?? {})) console.log(`${v.severity.toUpperCase()} ${name} direct=${v.isDirect} fix=${JSON.stringify(v.fixAvailable)}`)'
+      - name: Inspect production dependency advisories
+        run: |
+          npm audit --omit=dev --json > production-audit.json || true
+          node -e 'const a=require("./production-audit.json"); for (const [name,v] of Object.entries(a.vulnerabilities ?? {})) console.log(`${v.severity.toUpperCase()} ${name} direct=${v.isDirect} fix=${JSON.stringify(v.fixAvailable)}`)'
       - run: npx prisma generate
       - run: npm test
       - run: npm run build
