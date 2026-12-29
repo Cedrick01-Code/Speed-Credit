@@ -80,7 +80,7 @@ async function notifyRole(db, role, title, message, type, entityType, entityId, 
   const rows = await db.prepare("SELECT id FROM User WHERE role = ? AND status = 'ACTIVE'").bind(role).all();
   for (const user of rows.results ?? []) await insertNotification(db, user.id, title, message, type, loanId, entityType, entityId);
 }
-function ctxMeta(auth) { return { ipAddress: auth.context.ipAddress, userAgent: auth.context.userAgent }; }
+function ctxMeta(auth) { return { ipAddress: auth.context.ipAddress, userAgent: auth.context.userAgent, country: auth.context.country, region: auth.context.region, city: auth.context.city, latitude: auth.context.latitude, longitude: auth.context.longitude, timezone: auth.context.timezone, deviceInfo: auth.context.deviceInfo }; }
 async function clientRoute(request, env, path) {
   const auth = await authenticate(request, env);
   if (env.API_RATE_LIMITER) { const { success } = await env.API_RATE_LIMITER.limit({ key: `user:${auth.user.id}` }); if (!success) throw new RouteError(429, "Too many requests. Please slow down."); }
