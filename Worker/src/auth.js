@@ -145,13 +145,16 @@ function ipMatches(ip, cidr) {
 async function sendCode(env, channel, target, code, label, ttlMs) {
   const body = `Your Speed Credit ${label} code is ${code}. It expires in ${Math.round(ttlMs / 60000)} minutes.`;
   if (channel === "EMAIL") {
-    if (!env.RESEND_API_KEY || !env.RESEND_FROM) return { ok: false, provider: "resend", error: "Email provider is not configured." };
-    const res = await fetch("https://api.resend.com/emails", {
-      method: "POST", headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" },
-      body: JSON.stringify({ from: env.RESEND_FROM, to: [target], subject: "Speed Credit verification code", text: body }),
-    });
-    const payload = await res.json().catch(() => ({}));
-    return { ok: res.ok, provider: "resend", reference: payload.id, error: res.ok ? undefined : "Email delivery failed." };
+    if (!env.EMAIL_API_URL || !env.EMAIL_API_KEY || !env.EMAIL_FROM) return { ok: false, provider: "email-http", error: "Email gateway is not configured." };
+    try {
+      const res = await fetch(env.EMAIL_API_URL, {
+        method: "POST", headers: { authorization: `Bearer ${env.EMAIL_API_KEY}`, "content-type": "application/json" },
+        body: JSON.stringify({ from: env.EMAIL_FROM, to: target, subject: "Speed Credit verification code", text: body }),
+        signal: AbortSignal.timeout(12000),
+      });
+      const payload = await res.json().catch(() => ({}));
+      return { ok: res.ok, provider: "email-http", reference: payload.id ?? payload.messageId, error: res.ok ? undefined : "Email delivery failed." };
+    } catch { return { ok: false, provider: "email-http", error: "Email gateway is unavailable." }; }
   }
   if (channel === "WHATSAPP") {
     if (!env.WHATSAPP_SERVICE_URL || !env.WHATSAPP_SERVICE_SECRET) return { ok: false, provider: "whatsapp-web-service", error: "WhatsApp service is not configured." };
