@@ -32,6 +32,7 @@ test("term-to-installment conversion preserves the six-month cadence rules", () 
 test("client loan routes require a valid authenticated D1 session", async () => {
   const response = await handleLoanRequest(
     new Request("https://api.test/api/v1/client/profile"),
+    {},
     "/api/v1/client",
   );
   assert.equal(response.status, 401);
