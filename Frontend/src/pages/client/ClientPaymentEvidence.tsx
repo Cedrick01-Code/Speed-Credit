@@ -123,7 +123,31 @@ export default function ClientPaymentEvidence() {
 
   const submit = useAction<EvidenceInput, { queued: boolean; submission: ApiPaymentSubmission | null }>(
     async (input) => {
-      const signature = `${input.loanId}:${input.scheduleId}:${input.amount}:${input.reference}`
+      const paymentDate = new Date(`${input.paymentDate}T00:00:00.000`).toISOString()
+      const normalizedAmount = String(Math.round(Number(input.amount)))
+      const reference = input.reference.trim()
+      const carrier = input.carrier.trim()
+      const notes = input.notes.trim()
+      const fileName = input.file.name || "evidence"
+      const fileBytes = await input.file.arrayBuffer()
+      const fileDigest = Array.from(
+        new Uint8Array(await crypto.subtle.digest("SHA-256", fileBytes)),
+        (byte) => byte.toString(16).padStart(2, "0"),
+      ).join("")
+      const signature = JSON.stringify({
+        loanId: input.loanId,
+        scheduleId: input.scheduleId,
+        amount: normalizedAmount,
+        paymentDate,
+        method: input.method,
+        carrier: carrier || null,
+        reference: reference || null,
+        notes: notes || null,
+        fileName,
+        mimeType: input.file.type,
+        fileSize: input.file.size,
+        fileDigest,
+      })
       if (!attemptRef.current || attemptRef.current.signature !== signature) {
         attemptRef.current = { key: crypto.randomUUID(), signature }
       }
@@ -131,16 +155,13 @@ export default function ClientPaymentEvidence() {
       const formData = new FormData()
       formData.append("loanId", input.loanId)
       formData.append("scheduleId", input.scheduleId)
-      formData.append("amount", input.amount)
-      formData.append(
-        "paymentDate",
-        new Date(`${input.paymentDate}T00:00:00.000`).toISOString(),
-      )
+      formData.append("amount", normalizedAmount)
+      formData.append("paymentDate", paymentDate)
       formData.append("method", input.method)
-      if (input.reference.trim()) formData.append("reference", input.reference.trim())
-      if (input.carrier.trim()) formData.append("carrier", input.carrier.trim())
-      if (input.notes.trim()) formData.append("notes", input.notes.trim())
-      formData.append("evidence", input.file)
+      if (reference) formData.append("reference", reference)
+      if (carrier) formData.append("carrier", carrier)
+      if (notes) formData.append("notes", notes)
+      formData.append("evidence", input.file, fileName)
 
       // Offline, this write (file included) is parked in IndexedDB with the same
       // idempotency key, so reconnecting sends it exactly once.
