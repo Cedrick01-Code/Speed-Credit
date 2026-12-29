@@ -1,35 +1,56 @@
-# Speed Credit Worker
+# Speed Credit Cloudflare Worker
 
-This is the Cloudflare Workers migration entry point. The Worker now serves the first D1-backed authentication routes, but it is **not yet a complete replacement** for the Express API.
+The Worker is the D1 migration target for Speed Credit. It now contains the main authentication, client, loan, payment, security, messaging, public-support, reporting and realtime route groups. It is **not yet approved for production cutover**: tests, financial reconciliation, delivery retries, and a real staging deployment must pass first.
 
 ## Local checks
 
 ```bash
 npm install
 npm test
+npx wrangler deploy --dry-run
 ```
 
-## Cloudflare configuration
+## Bindings and configuration
 
-- D1 binding: `DB` → `speed-credit-sql`
-- Worker secrets/variables required by the authentication slice: `JWT_ACCESS_SECRET` (minimum 32 characters), `ACCESS_TOKEN_TTL` (optional, seconds), `REFRESH_TOKEN_TTL` (optional, seconds), `VERIFICATION_CODE_TTL_MS` (optional, milliseconds), `RESEND_API_KEY` and `RESEND_FROM` for email delivery, `WHATSAPP_SERVICE_URL` and `WHATSAPP_SERVICE_SECRET` for WhatsApp delivery.
-- Worker secrets for later milestones: `JWT_REFRESH_SECRET`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`.
-- Worker variable: `FRONTEND_URL` (the exact Firebase Hosting origin).
+- D1 binding: `DB` → `speed-credit-sql`.
+- D1 migrations: `migrations/`; `0001_refresh_token_history.sql` creates token-history storage and backfills any existing session hashes.
+- Rate-limit bindings: `AUTH_RATE_LIMITER`, `API_RATE_LIMITER`, `CHAT_RATE_LIMITER`, and `CONTACT_RATE_LIMITER`.
+- `FRONTEND_URL`: exact Firebase Hosting origin.
 
-Do not point the production frontend at this Worker until authentication, authorization, loan, payment/ledger, notification, upload, messaging and report routes have been ported and tested. The health response deliberately returns `apiReady: false` until every application route has parity and the end-to-end suite passes.
+## Worker secrets and variables
 
-## D1 repository layer (in progress)
+- Auth and delivery: `JWT_ACCESS_SECRET` (32+ random characters), `ACCESS_TOKEN_TTL`, `REFRESH_TOKEN_TTL`, `VERIFICATION_CODE_TTL_MS`, `RESEND_API_KEY`, `RESEND_FROM`, `WHATSAPP_SERVICE_URL`, `WHATSAPP_SERVICE_SECRET`.
+- Cloudinary: `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, optional `MAX_UPLOAD_BYTES`.
+- KYC: `KYC_PROVIDER` (defaults to `mock`), `KYC_API_KEY`, `KYC_API_URL`, optional `KYC_COUNTRY`.
+- Support chat: optional `GEMINI_API_KEY` and `GEMINI_MODEL`.
 
-`src/db.js` contains prepared-statement helpers for user lookup/creation, login lockout counters, successful-login timestamps, session creation/lookup, and session revocation. All values are bound as SQL parameters. The helpers target the existing Prisma-derived PascalCase table and column names; they do not use MongoDB or Prisma.
+Never commit real values. Do not expose Cloudinary or provider secrets as `VITE_*` variables.
 
-`src/security-db.js` adds D1 persistence for security policy reads, audit/security events, verified recovery-contact lookup, verification-code replacement/attempt/consume operations, and pending password-change requests. Verification-code replacement uses a D1 batch; consume is conditional on not already being consumed, not expired, and staying under the attempt limit. `src/security-db.test.js` covers these repository contracts.
+## D1 repository and security
 
-The authentication route handlers and bcrypt/JWT integration are now present in `src/auth.js`. This is still a partial backend migration: full authorization middleware for the remaining API, IP-rule/security administration routes, request throttling, notification delivery tracking, and the loan/financial/file/report domains must be ported and tested before the Worker can replace Express.
+`src/db.js` uses prepared statements for user lookup/creation, login lockout counters, successful-login timestamps, session creation/lookup/revocation and refresh-token history. Refresh rotation is atomic; a consumed refresh token is detected and revokes the user's active sessions.
 
-## Authentication API (first route migration)
+`src/security-db.js` provides security-policy reads, audit/security event writes, verified recovery-contact lookup, verification-code replacement/attempt/consume, and password-change request persistence. Verification-code consumption checks expiry, attempts and replay state.
 
-The Worker now routes these existing Express-compatible paths under `/api/v1/auth`: `POST /register`, `POST /verify`, `POST /login`, `POST /login-mfa`, `POST /refresh`, `POST /logout`, `GET /me`, `POST /forgot-password`, `POST /reset-password`, and `POST /change-password`. Responses retain the `{ status: "success", data }` / `{ status: "error", message }` envelope. Password hashes remain bcrypt-compatible through `bcryptjs`; access tokens are HS256 JWTs signed with Web Crypto; refresh tokens are random opaque values stored only as SHA-256 hashes in D1.
+## Ported API areas
 
-Email verification/recovery and admin MFA delivery use Resend when `RESEND_API_KEY` and `RESEND_FROM` are configured. Phone delivery uses the separate WhatsApp service's existing `POST /send-message` contract. The Worker never hosts whatsapp-web.js itself. If a delivery provider is missing or unavailable, the response reports `delivered: false` for MFA; the service does not pretend that a message was sent.
+- Authentication: registration, verification, login, admin MFA, refresh, logout, current user, password recovery/reset and password change.
+- Client: profile, recovery contacts, contact changes, activity feed/PDF, applications, loans, eligible installments, overdue summary and notifications.
+- Loan administration: dashboard, clients, applications, loan details, approval, rejection and disbursement.
+- Payments: evidence upload/history, admin queue, private evidence retrieval, approve/reject, overdue queue, ledger adjustment/reversal.
+- Security administration: policy, IP allow/block rules, users, suspension/reactivation, forced resets, sessions, events, audit logs/CSV export, password requests, admin creation, provider status, WhatsApp session controls and D1 JSON backup/restore.
+- Messaging/public: loan-admin inbox, email/WhatsApp replies, contact form, support chat fallback/Gemini and public guide/config.
+- Reports/realtime: portfolio, payments, overdue and customer datasets, server-side PDF exports, and authenticated D1-polled SSE invalidation events.
 
-The Worker now includes client profile/contact-verification flows, loan application submission/listing, borrower loan/schedule views, overdue summaries, notifications, loan-admin dashboard/client/application/loan reads, application rejection/approval with server-side schedule generation, disbursement, payment evidence submission, private Cloudinary file storage, admin evidence review, repayment posting to the loan ledger, overdue queue, and repayment adjustments. It still does not have full route parity: remaining admin/security management, payment penalty allocation/reconciliation, notification delivery tracking, WhatsApp admin controls, exports, reports, and realtime routes remain to be migrated. Cloudflare rate limits are approximate and per Cloudflare location. Authentication keys use the supplied account identifier where available; authenticated application routes use the D1 user ID, avoiding a broad IP-only limit on shared mobile networks. D1 failed-login lockout and verification-code attempt caps remain separate controls. The frontend must stay on the existing API until the full parity gate is passed.
+Cloudinary stores authenticated assets. The Worker accepts PDF/JPEG/PNG only, validates file signatures, enforces the D1 upload policy, stores file ownership metadata in D1 and returns short-lived authenticated download URLs.
+
+## Still required before cutover
+
+- Finish penalty accrual/allocation and reconcile all ledger transitions against the original Express behavior.
+- Add delivery tracking/retries and complete WhatsApp service deployment on persistent Node hosting.
+- Add Cloudinary orphan cleanup and file deletion lifecycle.
+- Run the complete Worker test suite, local D1 integration tests, security tests, and end-to-end tests for every role.
+- Validate the Worker with a staging deployment and real Resend, Cloudinary, Gemini/KYC and WhatsApp provider credentials.
+- Only then deploy production and update Firebase's `VITE_API_URL`.
+
+The Worker health endpoint deliberately returns `apiReady: false`. Keep the frontend on the existing API until all gates pass.
