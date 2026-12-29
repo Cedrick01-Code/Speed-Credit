@@ -149,14 +149,14 @@ async function sendCode(env, channel, target, code, label, ttlMs) {
   }
   return { ok: false, provider: "unsupported", error: "This verification channel is not enabled." };
 }
-async function issueCode(db, env, { userId, target, purpose, channel, label }) {
+export async function issueCode(db, env, { userId, target, purpose, channel, label }) {
   const policy = await getSecurityPolicy(db);
   const ttlMs = Number(env.VERIFICATION_CODE_TTL_MS ?? 600000);
   const code = randomCode();
   await replaceVerificationCode(db, { userId, target, purpose, codeHash: await bcrypt.hash(code, 10), expiresAt: new Date(Date.now() + ttlMs) });
   return sendCode(env, channel, target, code, label, ttlMs);
 }
-async function consumeCode(db, target, purpose, code) {
+export async function consumeCode(db, target, purpose, code) {
   const record = await findVerificationCode(db, target, purpose);
   if (!record) throw new HttpError(400, "Code not found. Request a new one.");
   if (record.consumedAt) throw new HttpError(400, "Code already used.");
