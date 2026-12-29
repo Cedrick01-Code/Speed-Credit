@@ -6,7 +6,7 @@ import { handleSecurityRequest } from "./security.js";
 import { handlePublicRequest } from "./public.js";
 import { handleRealtimeRequest } from "./realtime.js";
 import { handleReportsRequest } from "./reports.js";
-import { runFinancialMaintenance } from "./financial-jobs.js";
+import { runFinancialMaintenance, runReminderMaintenance, runSuspensionMaintenance, runAuditRetentionMaintenance } from "./financial-jobs.js";
 import { runCloudinaryOrphanCleanup } from "./cloudinary-cleanup.js";
 import { processNotificationDeliveries } from "./delivery.js";
 
@@ -190,10 +190,15 @@ export default {
       ctx.waitUntil(processNotificationDeliveries(env.DB, env, now));
       return;
     }
-    const jobs = [runFinancialMaintenance(env.DB, now, Number(env.DEFAULT_AFTER_DAYS ?? 90))];
+    const jobs = [
+      runFinancialMaintenance(env.DB, now, Number(env.DEFAULT_AFTER_DAYS ?? 90)),
+      runReminderMaintenance(env.DB, now, Number(env.REMINDER_LEAD_DAYS ?? 3)),
+      runSuspensionMaintenance(env.DB, now, Number(env.FIRST_LOGIN_SUSPENSION_DAYS ?? 3)),
+    ];
     if (controller.cron === "30 3 * * *") {
       jobs.push(runCloudinaryOrphanCleanup(env.DB, env, now, Number(env.CLOUDINARY_ORPHAN_GRACE_HOURS ?? 24)));
     }
+    if (controller.cron === "0 4 * * *") jobs.push(runAuditRetentionMaintenance(env.DB, now));
     ctx.waitUntil(Promise.all(jobs));
   },
 };
