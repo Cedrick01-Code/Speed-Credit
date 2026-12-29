@@ -7,7 +7,7 @@ const jsonError=(error)=>{const status=Number.isInteger(error?.status)?error.sta
 function event(topic){return encoder.encode(`event: invalidate\ndata: ${JSON.stringify({topic,at:new Date().toISOString()})}\n\n`);}
 export async function handleRealtimeRequest(request,env){
  let auth;
- try{auth=await authenticate(request,env,false);}catch(error){return jsonError(error);}
+ try{auth=await authenticate(request,env);}catch(error){return jsonError(error);}
  const {user,session}=auth,db=env.DB,policy=await getSecurityPolicy(db),idleLimit=policy.sessionTimeoutMinutes*60000;
  let closed=false,controllerRef=null,cursor=new Date(Date.now()-1000).toISOString(),lastHeartbeat=Date.now();
  const close=()=>{closed=true;try{controllerRef?.close();}catch{}};
