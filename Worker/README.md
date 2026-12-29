@@ -1,6 +1,6 @@
 # Speed Credit Worker
 
-This is the Cloudflare Workers migration entry point. It is intentionally a **foundation-only** Worker: it verifies the D1 binding and exposes health/preflight responses, but it does not yet replace the Express API.
+This is the Cloudflare Workers migration entry point. The Worker now serves the first D1-backed authentication routes, but it is **not yet a complete replacement** for the Express API.
 
 ## Local checks
 
@@ -12,10 +12,11 @@ npm test
 ## Cloudflare configuration
 
 - D1 binding: `DB` → `speed-credit-sql`
-- Worker secrets to add privately when the relevant features are implemented: `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`.
+- Worker secrets/variables required by the authentication slice: `JWT_ACCESS_SECRET` (minimum 32 characters), `ACCESS_TOKEN_TTL` (optional, seconds), `REFRESH_TOKEN_TTL` (optional, seconds), `VERIFICATION_CODE_TTL_MS` (optional, milliseconds), `RESEND_API_KEY` and `RESEND_FROM` for email delivery, `WHATSAPP_SERVICE_URL` and `WHATSAPP_SERVICE_SECRET` for WhatsApp delivery.
+- Worker secrets for later milestones: `JWT_REFRESH_SECRET`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`.
 - Worker variable: `FRONTEND_URL` (the exact Firebase Hosting origin).
 
-Do not point the production frontend at this Worker until authentication, authorization, loan, payment/ledger, notification, upload, messaging and report routes have been ported and tested. The health response deliberately returns `apiReady: false`.
+Do not point the production frontend at this Worker until authentication, authorization, loan, payment/ledger, notification, upload, messaging and report routes have been ported and tested. The health response deliberately returns `apiReady: false` until every application route has parity and the end-to-end suite passes.
 
 ## D1 repository layer (in progress)
 
@@ -24,3 +25,11 @@ Do not point the production frontend at this Worker until authentication, author
 `src/security-db.js` adds D1 persistence for security policy reads, audit/security events, verified recovery-contact lookup, verification-code replacement/attempt/consume operations, and pending password-change requests. Verification-code replacement uses a D1 batch; consume is conditional on not already being consumed, not expired, and staying under the attempt limit. `src/security-db.test.js` covers these repository contracts.
 
 The repository layer is a first authentication/data-access slice, not yet the complete authentication API. Route handlers, password hashing/JWT integration, actual MFA/code delivery, authorization middleware, and the rest of the application domain still need to be ported before the Worker can replace Express.
+
+## Authentication API (first route migration)
+
+The Worker now routes these existing Express-compatible paths under `/api/v1/auth`: `POST /register`, `POST /verify`, `POST /login`, `POST /login-mfa`, `POST /refresh`, `POST /logout`, `GET /me`, `POST /forgot-password`, `POST /reset-password`, and `POST /change-password`. Responses retain the `{ status: "success", data }` / `{ status: "error", message }` envelope. Password hashes remain bcrypt-compatible through `bcryptjs`; access tokens are HS256 JWTs signed with Web Crypto; refresh tokens are random opaque values stored only as SHA-256 hashes in D1.
+
+Email verification/recovery and admin MFA delivery use Resend when `RESEND_API_KEY` and `RESEND_FROM` are configured. Phone delivery uses the separate WhatsApp service's existing `POST /send-message` contract. The Worker never hosts whatsapp-web.js itself. If a delivery provider is missing or unavailable, the response reports `delivered: false` for MFA; the service does not pretend that a message was sent.
+
+This is not yet full route parity: admin/security management, IP-rule CRUD, authorization for non-auth routes, distributed rate limiting, notification delivery tracking, and all loan/financial/file/report routes remain to be migrated. The frontend must stay on the existing API until the full parity gate is passed.
