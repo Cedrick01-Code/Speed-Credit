@@ -44,13 +44,17 @@ Never commit real values. Do not expose Cloudinary or provider secrets as `VITE_
 
 Cloudinary stores authenticated assets. The Worker accepts PDF/JPEG/PNG only, validates file signatures, enforces the D1 upload policy, stores file ownership metadata in D1 and returns short-lived authenticated download URLs.
 
+## Six remaining production tasks
+
+1. Finish penalty accrual/allocation and reconcile all financial transitions against the original Express behavior.
+2. Complete Cloudinary file deletion, orphan cleanup and storage/D1 lifecycle reconciliation.
+3. Add notification/email delivery tracking, provider status handling and retry workflows.
+4. Deploy and verify the persistent WhatsApp Node service with durable LocalAuth storage.
+5. Pass the full Worker, D1 integration, security/concurrency, report/realtime, frontend-build and role-based end-to-end test gates.
+6. Complete staging validation with real provider credentials, then perform the approved production deployment, Firebase `VITE_API_URL` cutover and production smoke tests.
+
 ## Still required before cutover
 
-- Finish penalty accrual/allocation and reconcile all ledger transitions against the original Express behavior.
-- Add delivery tracking/retries and complete WhatsApp service deployment on persistent Node hosting.
-- Add Cloudinary orphan cleanup and file deletion lifecycle.
-- Run the complete Worker test suite, local D1 integration tests, security tests, and end-to-end tests for every role.
-- Validate the Worker with a staging deployment and real Resend, Cloudinary, Gemini/KYC and WhatsApp provider credentials.
-- Only then deploy production and update Firebase's `VITE_API_URL`.
+- Complete the six tasks listed above before changing production traffic.
 
 The Worker health endpoint deliberately returns `apiReady: false`. Keep the frontend on the existing API until all gates pass.
