@@ -97,7 +97,7 @@ export async function processNotificationDeliveries(db, env, now = new Date(), b
     const retryAt=result.ok||attempt>=5?null:new Date(now.getTime()+RETRY_MINUTES[attempt-1]*60000).toISOString();
     const updated=await db.prepare(`UPDATE NotificationDelivery SET provider=?,status=?,attempts=?,error=?,providerRef=?,sentAt=?,lastAttemptAt=?,nextAttemptAt=?
       WHERE id=? AND status IN ('QUEUED','FAILED') AND attempts=? AND lastAttemptAt=?`)
-      .bind(result.provider,result.ok?"SENT":"FAILED",attempt,result.error,result.reference,result.ok?nowIso(now):delivery.sentAt??null,
+      .bind(result.provider,result.ok?"SENT":"FAILED",attempt,result.error??null,result.reference??null,result.ok?nowIso(now):delivery.sentAt??null,
         nowIso(now),retryAt,delivery.id,previousAttempts,nowIso(now)).run();
     if(Number(updated.meta?.changes??0)!==1) continue;
     if (result.ok) sent++; else failed++;
