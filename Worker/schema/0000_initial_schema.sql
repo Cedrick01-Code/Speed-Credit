@@ -1,8 +1,6 @@
 -- Reproducible pre-migration baseline for Speed Credit D1.
 -- Apply this once to a brand-new local/remote database before running
 -- Wrangler migrations 0001-0004. Do not apply to an already initialized DB.
-PRAGMA foreign_keys = ON;
-
 CREATE TABLE User (
   id TEXT PRIMARY KEY, email TEXT UNIQUE, phone TEXT UNIQUE, passwordHash TEXT NOT NULL,
   fullName TEXT, nationalId TEXT, address TEXT, role TEXT NOT NULL DEFAULT 'CLIENT',
@@ -179,7 +177,6 @@ CREATE INDEX LoanTransaction_loanId_idx ON LoanTransaction(loanId);
 CREATE INDEX LoanTransaction_type_idx ON LoanTransaction(type);
 CREATE INDEX PaymentSubmission_clientId_idx ON PaymentSubmission(clientId);
 CREATE INDEX PaymentSubmission_loanId_idx ON PaymentSubmission(loanId);
-CREATE INDEX PaymentSubmission_scheduleId_idx ON PaymentSubmission(scheduleId);
 CREATE INDEX PaymentSubmission_status_idx ON PaymentSubmission(status);
 CREATE INDEX Session_expiresAt_idx ON Session(expiresAt);
 CREATE INDEX Session_ipAddress_idx ON Session(ipAddress);

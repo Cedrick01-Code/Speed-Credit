@@ -4,6 +4,15 @@ The Cloudflare Worker is the sole backend implementation for Speed Credit. It co
 
 ## Local checks
 
+For a **brand-new local D1 database only**, bootstrap the baseline schema, then apply the incremental migrations:
+
+```bash
+npx wrangler d1 execute speed-credit-sql --local --file=./schema/0000_initial_schema.sql
+npx wrangler d1 migrations apply speed-credit-sql --local
+```
+
+Do not run the baseline file against an initialized database. The existing Cloudflare database already has migrations 0001–0004 recorded; use Wrangler migrations only for future changes.
+
 ```bash
 npm install
 npm test

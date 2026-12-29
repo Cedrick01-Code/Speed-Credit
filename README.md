@@ -43,7 +43,7 @@ npm test
 npx wrangler dev
 ```
 
-The Worker requires a D1 binding named `DB`. The production binding is declared in `Worker/wrangler.toml` and points to `speed-credit-sql`. Use Wrangler's local D1 mode for local development; do not add a database URL to the frontend or Worker.
+The Worker requires a D1 binding named `DB`. The production binding is declared in `Worker/wrangler.toml` and points to `speed-credit-sql`. Use Wrangler's local D1 mode for local development; bootstrap a new local database from `Worker/schema/0000_initial_schema.sql` before applying `Worker/migrations/`. Never apply the baseline file to an already initialized database, and do not add a database URL to the frontend or Worker.
 
 Apply new SQL migrations using the project's Wrangler D1 migration workflow. Review the SQL and target database before applying remote migrations.
 

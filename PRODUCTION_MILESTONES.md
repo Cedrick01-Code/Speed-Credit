@@ -14,6 +14,8 @@ Working branch: `production/cloudflare-d1-cloudinary`
 - [x] Removed temporary duplicate snake_case tables; the original application tables were retained.
 - [x] Added D1 schema audit documentation and operational indexes.
 - [x] Added and applied `0004_admin_inbox_ordering.sql`; verified the inbox query no longer requires a temporary sort.
+- [x] Added a reproducible initial D1 schema snapshot at `Worker/schema/0000_initial_schema.sql` for clean database bootstrap; it is intentionally separate from Wrangler's incremental migrations so it cannot be replayed against the existing production database.
+- [x] Extended Worker CI to bootstrap a clean local D1 database, apply migrations 0001–0004, and compile-check all application tables before the Worker deploy dry-run.
 - [x] Retired the legacy Express/Prisma backend and removed its database dependency, setup scripts and MongoDB-based CI job. Cloudflare Worker + D1 is the only backend implementation maintained in this repository.
 - [ ] Verify the D1 schema against every Worker query in a clean staging database and complete role-based integration/concurrency tests.
 
