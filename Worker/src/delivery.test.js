@@ -6,7 +6,7 @@ test("notification queue creates email and WhatsApp deliveries for available con
   let batch = [];
   const db = {
     prepare(sql) {
-      return { bind(...values) { return { async first() { return { email:"borrower@example.com",phone:"+250788000000" }; } }; } };
+      return { bind(...values) { return { sql, values, async first() { return { email:"borrower@example.com",phone:"+250788000000" }; } }; } };
     },
     async batch(statements) { batch = statements; return statements.map(() => ({ meta:{changes:1} })); },
   };
