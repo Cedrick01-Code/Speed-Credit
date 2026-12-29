@@ -61,7 +61,7 @@ export async function handleRequest(request, env = {}) {
   if (url.pathname.startsWith("/api/v1/auth/")) {
     if (env.AUTH_RATE_LIMITER) {
       const ip = request.headers.get("CF-Connecting-IP") || "unknown";
-      const { success: withinLimit } = await env.AUTH_RATE_LIMITER.limit({ key: `${ip}:${url.pathname}` });
+      const { success: withinLimit } = await env.AUTH_RATE_LIMITER.limit({ key: `${ip}:auth` });
       if (!withinLimit) return json({ status: "error", message: "Too many authentication attempts. Please try again later." }, 429, origin);
     }
     const authPath = url.pathname.slice("/api/v1/auth".length);
@@ -79,6 +79,11 @@ export async function handleRequest(request, env = {}) {
     : url.pathname.startsWith("/api/v1/admin/") || url.pathname === "/api/v1/admin"
       ? "/api/v1/admin" : null;
   if (routePrefix) {
+    if (env.API_RATE_LIMITER) {
+      const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+      const { success: withinLimit } = await env.API_RATE_LIMITER.limit({ key: ip });
+      if (!withinLimit) return json({ status: "error", message: "Too many requests. Please slow down." }, 429, origin);
+    }
     const routeResponse = await handleLoanRequest(request, env, routePrefix);
     const routeHeaders = new Headers(routeResponse.headers);
     routeHeaders.set("access-control-allow-origin", origin);
