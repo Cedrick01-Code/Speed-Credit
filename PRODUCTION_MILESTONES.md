@@ -1,0 +1,62 @@
+# Speed Credit production milestones
+
+Updated: 2026-12-29
+Working branch: `production/cloudflare-d1-cloudinary`
+
+## Milestone 1 — D1 baseline audit
+
+**Status: complete**
+
+- Confirmed the Cloudflare database `speed-credit-sql`.
+- Audited the existing PascalCase schema and confirmed all 21 application model tables are present.
+- Verified representative core tables (`User`, `LoanApplication`, `Loan`, `PaymentSubmission`, `FileRecord`) currently contain no rows.
+- Removed the temporary empty snake_case duplicate tables created during the initial metadata reconciliation. The original PascalCase tables were retained.
+- Added `D1_SCHEMA_AUDIT.md` to record the finding and migration boundary.
+
+## Milestone 2 — Worker foundation
+
+**Status: implemented in source; tests not yet executed in this environment; not deployed**
+
+- Added `Worker/src/index.js` with D1 connectivity health check, CORS preflight handling, and explicit migration-in-progress responses.
+- Added `Worker/wrangler.toml` with the `DB` binding to `speed-credit-sql`.
+- Added Node test cases for healthy/unavailable D1, preflight, unknown routes, and the not-ready API response.
+- The Worker deliberately reports `apiReady: false`. It must not receive production frontend traffic yet.
+
+## Milestone 3 — Authentication and D1 data access
+
+**Status: pending**
+
+- Implement the D1 query/repository layer against the existing PascalCase tables.
+- Port registration, login, refresh, logout, verification, session revocation, and role authorization.
+- Preserve password hashing, token rotation, expiry, lockout, and audit behavior.
+- Add integration tests against a local D1-compatible SQLite database and Cloudflare staging.
+
+## Milestone 4 — Loan and financial lifecycle
+
+**Status: pending**
+
+- Port application, KYC, approval, disbursement, schedule generation, payment evidence, payment review, ledger, penalties, and idempotency.
+- Use atomic D1 batches/transactions where supported and preserve integer RWF accounting.
+- Verify every financial transition with tests before cutover.
+
+## Milestone 5 — Files and messaging
+
+**Status: pending**
+
+- Implement private Cloudinary uploads and authenticated retrieval/deletion for PDF, JPEG, and PNG.
+- Preserve file ownership checks and validate MIME type plus file signatures.
+- Connect the persistent WhatsApp service through a restricted authenticated bridge; do not run whatsapp-web.js inside Workers.
+- Add notification delivery status, retries, and audit coverage.
+
+## Milestone 6 — Frontend cutover and production verification
+
+**Status: pending**
+
+- Port reports, exports, admin/security routes, and realtime behavior.
+- Run frontend and backend builds/tests, end-to-end role tests, security checks, and financial reconciliation tests.
+- Deploy Worker only after route parity is verified; then set frontend `VITE_API_URL` to the Worker origin.
+- Configure production secrets privately and verify Firebase Hosting, Worker, D1, Cloudinary, and WhatsApp from real smoke tests.
+
+## Current production boundary
+
+The Express backend still uses Prisma with a MongoDB datasource. The frontend still uses its existing API client contract. The Worker scaffold is not a replacement backend. Do not claim the application is production-ready or change the frontend API URL until Milestones 3–6 pass.
