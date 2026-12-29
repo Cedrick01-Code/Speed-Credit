@@ -240,3 +240,5 @@ CREATE INDEX IF NOT EXISTS file_records_owner_idx ON file_records(owner_id);
 CREATE TABLE IF NOT EXISTS schema_migrations (
   version TEXT PRIMARY KEY, applied_at TEXT NOT NULL
 );
+
+INSERT INTO schema_migrations(version,applied_at) VALUES ('0001_initial_d1_schema',strftime('%Y-%m-%dT%H:%M:%fZ','now'));
