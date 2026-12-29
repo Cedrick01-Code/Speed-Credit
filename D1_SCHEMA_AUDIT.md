@@ -16,7 +16,7 @@ The existing application tables are:
 - `AuditLog`, `SecurityPolicy`, `IpAccessRule`, `SecurityEvent`, `PasswordChangeRequest`
 - `ClientMessage`, `ClientMessageReply`, `IdempotencyKey`, `FileRecord`
 
-The schema also contains Cloudflare's internal `_cf_KV` table. This is not an application table. The Wrangler migration ledger `d1_migrations` is also present and records the three additive Worker migrations applied to this database.
+The schema also contains Cloudflare's internal `_cf_KV` table. This is not an application table. The Wrangler migration ledger `d1_migrations` is also present and records the four additive Worker migrations applied to this database.
 
 ## Cleanup performed
 
