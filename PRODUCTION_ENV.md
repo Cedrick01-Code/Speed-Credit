@@ -92,10 +92,6 @@ Existing backend bridge environment:
 
 The Worker uses `WHATSAPP_SERVICE_URL` and `WHATSAPP_SERVICE_SECRET` to call the persistent service's authenticated `/send-message`, `/status`, `/qr`, `/connect` and `/disconnect` routes.
 
-## 5. Frontend build variables
-
-The frontend API client reads `VITE_API_URL` (verify the deployment build configuration before setting it). Set it to the deployed API origin, not the D1 database or Cloudinary URL. Only public values belong in `VITE_*` variables.
-
 ## 6. Do not configure yet
 
 Do not insert a MongoDB URL into a Worker, do not expose Cloudinary secrets as Vite variables, and do not set the WhatsApp session path to an ephemeral filesystem. Do not put any real credentials in this file or in Git.
