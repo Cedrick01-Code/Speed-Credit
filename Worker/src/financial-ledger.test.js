@@ -41,3 +41,28 @@ test("full settlement remains PAID and records the settlement timestamp", () => 
   const result=calculateScheduleAdjustment(rows[1],6000n,"ADJUSTMENT","2026-12-29T12:00:00.000Z");
   assert.deepEqual(result,{amountPaid:10000n,remainingBalance:0n,status:"PAID",paidAt:"2026-12-29T12:00:00.000Z"});
 });
+
+test("loan reconciliation reports matching D1 loan, schedules and ledger", async () => {
+  const db={prepare(sql){return {bind(){return {async first(){
+    if(sql.includes("FROM Loan WHERE"))return {id:"loan-1",principalAmount:30000,totalInterest:3000,totalPenalties:300,totalPaid:10000,outstandingBalance:23300};
+    if(sql.includes("FROM LoanSchedule"))return {principal:30000,interest:3000,penalties:300,paid:10000,outstanding:23300};
+    return {netPaid:10000,penalties:300};
+  }};}};}};
+  const {getLoanFinancialReconciliation}=await import("./financial-ledger.js");
+  const result=await getLoanFinancialReconciliation(db,"loan-1");
+  assert.equal(result.consistent,true);
+  assert.ok(Object.values(result.checks).every(Boolean));
+});
+
+test("loan reconciliation identifies schedule and ledger drift", async () => {
+  const db={prepare(sql){return {bind(){return {async first(){
+    if(sql.includes("FROM Loan WHERE"))return {id:"loan-1",principalAmount:30000,totalInterest:3000,totalPenalties:300,totalPaid:10000,outstandingBalance:23300};
+    if(sql.includes("FROM LoanSchedule"))return {principal:30000,interest:3000,penalties:300,paid:9000,outstanding:24300};
+    return {netPaid:9000,penalties:300};
+  }};}};}};
+  const {getLoanFinancialReconciliation}=await import("./financial-ledger.js");
+  const result=await getLoanFinancialReconciliation(db,"loan-1");
+  assert.equal(result.consistent,false);
+  assert.equal(result.checks.paid,false);
+  assert.equal(result.checks.outstanding,false);
+});
