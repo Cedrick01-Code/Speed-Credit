@@ -76,19 +76,28 @@ export async function recordSuccessfulLogin(binding, userId, now = new Date()) {
 export async function createSessionRecord(binding, session, now = new Date()) {
   const db = requiredDb(binding);
   const timestamp = now.toISOString();
-  await db.prepare(`INSERT INTO Session
-    (id,userId,sessionId,refreshTokenHash,device,browser,ipAddress,country,region,city,latitude,longitude,timezone,lastActivity,deviceInfo,os,isPwaInstalled,expiresAt,createdAt)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-    .bind(session.id ?? crypto.randomUUID(), session.userId, session.sessionId, session.refreshTokenHash,
-      session.device ?? null, session.browser ?? null, session.ipAddress ?? null, session.country ?? null,
-      session.region ?? null, session.city ?? null, session.latitude ?? null, session.longitude ?? null,
-      session.timezone ?? null, timestamp, session.deviceInfo ?? null, session.os ?? null,
-      session.isPwaInstalled ? 1 : 0, new Date(session.expiresAt).toISOString(), timestamp).run();
+  const sessionId = session.id ?? crypto.randomUUID();
+  const refreshTokenId = crypto.randomUUID();
+  const statements = [
+    db.prepare(`INSERT INTO Session
+      (id,userId,sessionId,refreshTokenHash,device,browser,ipAddress,country,region,city,latitude,longitude,timezone,lastActivity,deviceInfo,os,isPwaInstalled,expiresAt,createdAt)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .bind(sessionId, session.userId, session.sessionId, session.refreshTokenHash,
+        session.device ?? null, session.browser ?? null, session.ipAddress ?? null, session.country ?? null,
+        session.region ?? null, session.city ?? null, session.latitude ?? null, session.longitude ?? null,
+        session.timezone ?? null, timestamp, session.deviceInfo ?? null, session.os ?? null,
+        session.isPwaInstalled ? 1 : 0, new Date(session.expiresAt).toISOString(), timestamp),
+    db.prepare("INSERT INTO RefreshToken (id,sessionId,tokenHash,createdAt) VALUES (?,?,?,?)")
+      .bind(refreshTokenId, session.sessionId, session.refreshTokenHash, timestamp),
+  ];
+  await db.batch(statements);
 }
 
 export async function findSessionByRefreshHash(binding, refreshTokenHash) {
   const db = requiredDb(binding);
-  const row = await db.prepare("SELECT * FROM Session WHERE refreshTokenHash = ? LIMIT 1").bind(refreshTokenHash).first();
+  const row = await db.prepare(`SELECT s.*,rt.id AS refreshTokenId,rt.consumedAt AS refreshTokenConsumedAt,rt.replacedByHash AS refreshTokenReplacedByHash
+    FROM RefreshToken rt JOIN Session s ON s.sessionId=rt.sessionId
+    WHERE rt.tokenHash=? LIMIT 1`).bind(refreshTokenHash).first();
   if (!row) return null;
   return {
     ...row,
@@ -97,6 +106,7 @@ export async function findSessionByRefreshHash(binding, refreshTokenHash) {
     expiresAt: new Date(row.expiresAt),
     revokedAt: row.revokedAt ? new Date(row.revokedAt) : null,
     createdAt: new Date(row.createdAt),
+    refreshTokenConsumedAt: row.refreshTokenConsumedAt ? new Date(row.refreshTokenConsumedAt) : null,
   };
 }
 
