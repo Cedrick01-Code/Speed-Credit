@@ -61,7 +61,7 @@ Do not deploy this Express backend as though it were a D1 Worker. Prisma's curre
 
 ## 4. Cloudinary configuration
 
-The current Express `Backend/src/services/storage.ts` supports local and S3 storage only. The Worker branch now contains authenticated Cloudinary upload/download, deletion of rejected payment evidence, and a daily orphan-cleanup job with a 24-hour grace period. Provider credentials have not yet been configured, so live upload/download/delete and failure-recovery verification remain pending. Do not expose any Cloudinary secret in frontend variables.
+The current Express `Backend/src/services/storage.ts` supports local and S3 storage only. The Worker branch now contains authenticated Cloudinary upload/download for PDF, JPEG, PNG, GIF and WebP, deletion of rejected payment evidence, and a daily orphan-cleanup job with a 24-hour grace period. Provider credentials have not yet been configured, so live upload/download/delete and failure-recovery verification remain pending. Do not expose any Cloudinary secret in frontend variables.
 
 Planned Cloudinary variables are exactly:
 
