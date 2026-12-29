@@ -2,12 +2,12 @@ import { useEffect, useMemo, useState } from "react"
 import { useAction, useApiData } from "../../hooks/useApi"
 import { api } from "../../services/api"
 import { ToastContainer, type ToastType } from "../../components/ui/Toast"
-import { Mail, MessageCircle, RefreshCw, Send, UserRound, Trash2, Search } from "lucide-react"
+import { MessageCircle, RefreshCw, Send, UserRound, Trash2, Search } from "lucide-react"
 
 type Reply = {
   id: string
   actorId: string
-  channel: "EMAIL" | "WHATSAPP"
+  channel: "WHATSAPP"
   body: string
   status: "QUEUED" | "SENT" | "DELIVERED" | "READ" | "FAILED" | "SKIPPED"
   provider?: string | null
@@ -36,8 +36,7 @@ function stamp(value: string) {
 export default function AdminMessages() {
   const feed = useApiData<ClientMessage[]>("/api/v1/admin/messages")
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [channel, setChannel] = useState<"EMAIL" | "WHATSAPP">("EMAIL")
-  const [draft, setDraft] = useState("")
+    const [draft, setDraft] = useState("")
   const [refreshing, setRefreshing] = useState(false)
   const [search, setSearch] = useState("")
   const [toasts, setToasts] = useState<Array<{ id: string; message: string; type: ToastType }>>([])
@@ -54,21 +53,27 @@ export default function AdminMessages() {
 
   useEffect(() => {
     if (!selected) return
-    setChannel(selected.email ? "EMAIL" : "WHATSAPP")
+    
     setDraft("")
     if (!selected.read) {
       void api.post(`/api/v1/admin/messages/${selected.id}/read`).then(() => void feed.reload())
     }
   }, [selected?.id])
 
-  const reply = useAction<{ id: string; channel: "EMAIL" | "WHATSAPP"; body: string }, Reply>(
-    ({ id, ...body }) => api.post<Reply>(`/api/v1/admin/messages/${id}/replies`, body),
-    (result) => {
+  const reply = {
+    pending: false,
+    error: null as string | null,
+    execute: async ({ id, body }: { id: string; body: string }) => {
+      const target = messages.find((message) => message.id === id)?.phone
+      if (!target) { push("This customer has not saved a WhatsApp number.", "error"); return }
+      const phone = target.replace(/\\D/g, "")
+      if (phone.length < 8) { push("The saved WhatsApp number is invalid.", "error"); return }
+      const url = `https://wa.me/${phone}?text=${encodeURIComponent(body)}`
+      window.open(url, "_blank", "noopener,noreferrer")
       setDraft("")
-      push(result.accepted ? (result.channel === "WHATSAPP" ? "WhatsApp accepted the reply; delivery status will update when confirmed." : "Reply sent via email.") : `Reply was not sent: ${result.deliveryError ?? result.status}.`, result.accepted ? "success" : "error")
-      void feed.reload()
+      push("WhatsApp opened with your reply. Complete sending in WhatsApp.")
     },
-  )
+  }
 
   const remove = useAction<string, { deleted: boolean }>(
     (id) => api.del(`/api/v1/admin/messages/${id}`),
@@ -88,7 +93,7 @@ export default function AdminMessages() {
     }
   }
 
-  const canSend = Boolean(selected && (channel === "EMAIL" ? selected.email : selected.phone))
+  const canSend = Boolean(selected?.phone)
 
   return (
     <div className="space-y-5">
@@ -97,7 +102,7 @@ export default function AdminMessages() {
         <div>
           <p className="text-xs uppercase tracking-widest text-emerald-400">Client support</p>
           <h1 className="mt-1 font-display text-3xl text-slate-100">Messages</h1>
-          <p className="mt-1 text-sm text-slate-500">Read client enquiries and reply by email or WhatsApp.</p>
+          <p className="mt-1 text-sm text-slate-500">Read client enquiries and prepare replies in WhatsApp.</p>
         </div>
         <button onClick={() => void refreshMessages()} disabled={feed.loading || refreshing} className="inline-flex items-center gap-2 rounded-lg border border-[#1e2d45] px-3 py-2 text-sm text-slate-300 hover:bg-white/5 disabled:opacity-50">
           <RefreshCw size={14} className={feed.loading || refreshing ? "animate-spin" : ""} /> {feed.loading || refreshing ? "Refreshing…" : "Refresh"}
@@ -150,7 +155,7 @@ export default function AdminMessages() {
                   </button>
                 </div>
                 <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
-                  {selected.email && <span className="break-all">Email: {selected.email}</span>}
+                  
                   {selected.phone && <span>Phone: {selected.phone}</span>}
                 </div>
               </div>
@@ -159,7 +164,7 @@ export default function AdminMessages() {
                 {selected.replies.map((item) => (
                   <article key={item.id} className="ml-auto max-w-3xl whitespace-pre-wrap break-words rounded-xl border border-indigo-500/20 bg-indigo-500/[0.08] p-4 text-sm leading-6 text-slate-200">
                     <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
-                      <span className="inline-flex items-center gap-1">{item.channel === "EMAIL" ? <Mail size={12} /> : <MessageCircle size={12} />}{item.channel} · {item.status}</span>
+                      <span className="inline-flex items-center gap-1"><MessageCircle size={12} />{item.channel} · {item.status}</span>
                       <span>{stamp(item.createdAt)}</span>
                     </div>
                     {item.body}
@@ -167,9 +172,9 @@ export default function AdminMessages() {
                   </article>
                 ))}
               </div>
-              <form onSubmit={(event) => { event.preventDefault(); if (selected && draft.trim()) void reply.execute({ id: selected.id, channel, body: draft.trim() }) }} className="space-y-3 border-t border-[#1e2d45] p-4 sm:p-5">
+              <form onSubmit={(event) => { event.preventDefault(); if (selected && draft.trim()) void reply.execute({ id: selected.id, body: draft.trim() }) }} className="space-y-3 border-t border-[#1e2d45] p-4 sm:p-5">
                 <div className="flex flex-wrap gap-2">
-                  {selected.email && <button type="button" onClick={() => setChannel("EMAIL")} className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs ${channel === "EMAIL" ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300" : "border-[#26354a] text-slate-400"}`}><Mail size={14} />Email</button>}
+                  
                   {selected.phone && <button type="button" onClick={() => setChannel("WHATSAPP")} className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs ${channel === "WHATSAPP" ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300" : "border-[#26354a] text-slate-400"}`}><MessageCircle size={14} />WhatsApp</button>}
                 </div>
                 <textarea value={draft} onChange={(event) => setDraft(event.target.value)} rows={4} maxLength={4000} placeholder="Write a reply…" className="w-full resize-y rounded-xl border border-[#26354a] bg-[#0d1626] p-3 text-sm text-slate-100 placeholder:text-slate-600 focus:border-emerald-500/50 focus:outline-none" />
@@ -177,8 +182,8 @@ export default function AdminMessages() {
                 {remove.error && <p role="alert" className="text-sm text-red-300">{remove.error}</p>}
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <span className="text-xs text-slate-600">{draft.length}/4000</span>
-                  <button type="submit" disabled={!canSend || !draft.trim() || reply.pending} className="inline-flex items-center gap-2 rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-medium text-white hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50">
-                    <Send size={14} />{reply.pending ? "Sending…" : `Send via ${channel === "EMAIL" ? "email" : "WhatsApp"}`}
+                  <button type="submit" disabled={!canSend || !draft.trim() || false} className="inline-flex items-center gap-2 rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-medium text-white hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50">
+                    <Send size={14} />{reply.pending ? "Sending…" : "Open WhatsApp"}
                   </button>
                 </div>
                 {!canSend && <p className="text-xs text-amber-300">This client did not provide the selected contact method.</p>}
