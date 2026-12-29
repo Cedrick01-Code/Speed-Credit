@@ -96,12 +96,12 @@ async function clientRoute(request, env, path) {
   }
   if (method === "PUT" && path === "/profile") {
     const data = await readBody(request), fields = [];
-    for (const key of ["fullName", "nationalId", "address"]) if (data[key] !== undefined) fields.push([key, str(data[key], key, key === "address" ? 3 : key === "nationalId" ? 5 : 2, 300)]);
+    for (const key of ["fullName", "nationalId", "address"]) if (data[key] !== undefined) fields.push([key, str(data[key], key, key === "address" ? 3 : key === "nationalId" ? 5 : 2, 300)]);\n    if (data.whatsappNumber !== undefined) { const value = str(data.whatsappNumber, "WhatsApp number", 8, 20); if (!/^\\+?[0-9 ()-]{8,20}$/.test(value)) throw new RouteError(400, "Enter a valid WhatsApp number with country code."); fields.push(["whatsappNumber", value.replace(/[^0-9+]/g, "")]); }
     if (!fields.length) throw new RouteError(400, "No profile fields were provided.");
     const sets = fields.map(([key]) => `${key} = ?`).join(", ");
     await db.prepare(`UPDATE User SET ${sets}, updatedAt = ? WHERE id = ?`).bind(...fields.map((x) => x[1]), iso(), userId).run();
     await recordAudit(db, { userId, actorId: userId, action: "PROFILE_UPDATED", entityType: "User", entityId: userId, ...ctxMeta(auth), metadata: { changedFields: fields.map((x) => x[0]) } });
-    const updated = await db.prepare("SELECT id,fullName,email,phone,nationalId,address FROM User WHERE id = ?").bind(userId).first();
+    const updated = await db.prepare("SELECT id,fullName,email,phone,whatsappNumber,nationalId,address FROM User WHERE id = ?").bind(userId).first();
     return ok(updated);
   }
   if (method === "GET" && path === "/activity/export") {
