@@ -42,7 +42,7 @@ Never commit real values. Do not expose Cloudinary or provider secrets as `VITE_
 - Messaging/public: loan-admin inbox, email/WhatsApp replies, contact form, support chat fallback/Gemini and public guide/config.
 - Reports/realtime: portfolio, payments, overdue and customer datasets, server-side PDF exports, and authenticated D1-polled SSE invalidation events.
 
-Cloudinary stores authenticated assets. The Worker accepts PDF/JPEG/PNG only, validates file signatures, enforces the D1 upload policy, stores file ownership metadata in D1 and returns short-lived authenticated download URLs.
+Cloudinary stores authenticated assets. The Worker accepts PDF/JPEG/PNG only, validates file signatures, enforces the D1 upload policy, stores file ownership metadata in D1 and returns short-lived authenticated download URLs. Loan admins can delete rejected evidence; a daily scheduled cleanup removes unreferenced Cloudinary assets after a 24-hour grace period.
 
 ## Six remaining production tasks
 
