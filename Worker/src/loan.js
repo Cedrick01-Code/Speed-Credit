@@ -7,7 +7,7 @@ const uid = () => crypto.randomUUID();
 class RouteError extends Error { constructor(status, message) { super(message); this.status = status; } }
 const safe = (value) => JSON.stringify(value, (_k, v) => typeof v === "bigint" ? Number(v) : v instanceof Date ? v.toISOString() : v);
 function ok(data, status = 200) { return new Response(safe({ status: "success", data }), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } }); }
-function fail(error) { const status = error instanceof RouteError ? error.status : 500; return new Response(JSON.stringify({ status: "error", message: status === 500 ? "Internal server error." : error.message }), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } }); }
+function fail(error) { const status = Number.isInteger(error?.status) ? error.status : 500; return new Response(JSON.stringify({ status: "error", message: status === 500 ? "Internal server error." : error.message }), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } }); }
 async function readBody(request) { try { return await request.json(); } catch { throw new RouteError(400, "Invalid JSON request body."); } }
 function str(v, name, min = 1, max = 500) { if (typeof v !== "string" || v.trim().length < min || v.length > max) throw new RouteError(400, name + " is invalid."); return v.trim(); }
 function positiveMoney(value) {
