@@ -10,7 +10,7 @@ async function sendMessage(env,channel,{to,subject,body,requestId}){
   if(channel==="EMAIL"){
     if(!env.RESEND_API_KEY||!env.RESEND_FROM)return {ok:false,skipped:true,provider:"resend",error:"Email provider is not configured."};
     try{
-      const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{authorization:"Bearer "+env.RESEND_API_KEY,"content-type":"application/json"},body:JSON.stringify({from:env.RESEND_FROM,to:[to],subject:subject??"Reply from Speed Credit",text:body})});
+      const response=await fetch("https://api.resend.com/emails",{method:"POST",headers:{authorization:"Bearer "+env.RESEND_API_KEY,"content-type":"application/json","Idempotency-Key":requestId},body:JSON.stringify({from:env.RESEND_FROM,to:[to],subject:subject??"Reply from Speed Credit",text:body})});
       const result=await response.json().catch(()=>({}));
       return {ok:response.ok,provider:"resend",reference:result.id,error:response.ok?undefined:"Email delivery failed."};
     }catch{return {ok:false,provider:"resend",error:"Email service is unavailable."};}
