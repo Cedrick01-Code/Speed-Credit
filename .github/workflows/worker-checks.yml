@@ -21,4 +21,11 @@ jobs:
           node-version: 22
       - run: npm install
       - run: npm test
+      # Rebuild the baseline schema in a clean local D1 database, then apply
+      # every checked-in migration in order. This catches non-reproducible D1 changes.
+      - run: npx wrangler d1 execute speed-credit-sql --local --file=./schema/0000_initial_schema.sql
+      - run: npx wrangler d1 migrations apply speed-credit-sql --local
+      - run: >-
+          npx wrangler d1 execute speed-credit-sql --local
+          --command "SELECT * FROM User, LoanApplication, Loan, LoanSchedule, LoanTransaction, PaymentSubmission, Session, Notification, NotificationDelivery, ClientMessage, ClientMessageReply, FileRecord, IdempotencyKey, IpAccessRule, PasswordChangeRequest, RecoveryContact, ReminderLog, SecurityEvent, SecurityPolicy, AuditLog, VerificationCode, RefreshToken LIMIT 0"
       - run: npx wrangler deploy --dry-run
