@@ -16,7 +16,7 @@ The existing application tables are:
 - `AuditLog`, `SecurityPolicy`, `IpAccessRule`, `SecurityEvent`, `PasswordChangeRequest`
 - `ClientMessage`, `ClientMessageReply`, `IdempotencyKey`, `FileRecord`
 
-The schema also contains Cloudflare's internal `_cf_KV` table. This is not an application table.
+The schema also contains Cloudflare's internal `_cf_KV` table. This is not an application table. The Wrangler migration ledger `d1_migrations` is also present and records the two additive Worker migrations applied to this database.
 
 ## Cleanup performed
 
@@ -25,3 +25,10 @@ A temporary snake_case schema was mistakenly created while the account-list meta
 ## Migration boundary
 
 This audit does **not** mean the backend has migrated to D1. The current backend still uses Prisma with a MongoDB datasource and Express. Before production cutover, the Worker must use the existing PascalCase D1 schema consistently, and each existing route/service needs a verified D1 implementation. The original schema should be evolved through additive, reviewed migrations; do not create a second parallel naming convention.
+
+## Applied Worker migrations
+
+- `0001_refresh_token_history.sql`: creates `RefreshToken`, indexes session history and backfills existing `Session.refreshTokenHash` values.
+- `0002_notification_delivery_retries.sql`: adds `nextAttemptAt`, `lastAttemptAt`, `deliveredAt` and `readAt` to `NotificationDelivery`, plus the retry index.
+
+Both migration filenames are recorded in `d1_migrations`. The application-level `schema_migrations` table separately records the notification retry migration for the project's schema audit history.
