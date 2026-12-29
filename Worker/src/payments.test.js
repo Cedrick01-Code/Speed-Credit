@@ -43,7 +43,7 @@ test("failed Cloudinary compensation records an orphan for scheduled cleanup", a
   let inserted = null;
   globalThis.fetch = async () => { throw new Error("Cloudinary unavailable"); };
   const payload = btoa(JSON.stringify({ resourceType: "image", publicId: "speed-credit/client-1/upload-1", format: "png" }))
-    .replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+    .replaceAll("=", "").replaceAll("+", "-").replaceAll("/", "_");
   const db = {
     prepare(sql) {
       return {
