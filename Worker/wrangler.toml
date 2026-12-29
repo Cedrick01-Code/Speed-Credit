@@ -1,0 +1,12 @@
+name = "speed-credit-api"
+main = "src/index.js"
+compatibility_date = "2026-12-29"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "speed-credit-sql"
+database_id = "66680adb-cea6-4bf0-aee7-e8e4240221d4"
+
+[vars]
+# Set FRONTEND_URL as a Worker variable after the Firebase Hosting URL is confirmed.
