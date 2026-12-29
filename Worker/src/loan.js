@@ -1,4 +1,5 @@
 import { authenticate, requireRoles, issueCode, consumeCode } from "./auth.js";
+import { toPdf } from "./reports.js";
 import { recordAudit } from "./security-db.js";
 
 const enc = new TextEncoder();
@@ -99,6 +100,16 @@ async function clientRoute(request, env, path) {
     await recordAudit(db, { userId, actorId: userId, action: "PROFILE_UPDATED", entityType: "User", entityId: userId, ...ctxMeta(auth), metadata: { changedFields: fields.map((x) => x[0]) } });
     const updated = await db.prepare("SELECT id,fullName,email,phone,nationalId,address FROM User WHERE id = ?").bind(userId).first();
     return ok(updated);
+  }
+  if (method === "GET" && path === "/activity/export") {
+    const rows = await db.prepare("SELECT action,category,severity,outcome,ipAddress,deviceInfo,userAgent,createdAt FROM AuditLog WHERE userId=? OR actorId=? ORDER BY createdAt DESC LIMIT 250").bind(userId,userId).all();
+    const table = {
+      title: "My account activity", subtitle: "Recent account security and activity events", generatedAt: iso(),
+      columns: [{key:"createdAt",label:"Date"},{key:"action",label:"Activity"},{key:"outcome",label:"Result"},{key:"ipAddress",label:"IP address"},{key:"device",label:"Device"}],
+      rows: (rows.results??[]).map(({userAgent,...row})=>({...row,device:row.deviceInfo||userAgent||"Device unavailable"})),
+    };
+    const pdf = await toPdf(table);
+    return new Response(pdf,{status:200,headers:{"content-type":"application/pdf","content-disposition":'attachment; filename="my-account-activity.pdf"',"cache-control":"no-store"}});
   }
   if (method === "GET" && path === "/activity") {
     const rows = await db.prepare("SELECT action,category,severity,outcome,ipAddress,deviceInfo,userAgent,createdAt FROM AuditLog WHERE userId = ? OR actorId = ? ORDER BY createdAt DESC LIMIT 250").bind(userId,userId).all();
