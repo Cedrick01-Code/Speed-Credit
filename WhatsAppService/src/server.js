@@ -10,7 +10,7 @@ import makeWASocket, { DisconnectReason, useMultiFileAuthState } from '@whiskeys
 const port = Number(process.env.WHATSAPP_SERVICE_PORT ?? 3001);
 const dataPath = path.resolve(process.env.WHATSAPP_SESSION_PATH ?? './data');
 const authPath = path.resolve(process.env.WHATSAPP_AUTH_PATH ?? path.join(dataPath, 'auth'));
-const expectedPhone = String(process.env.WHATSAPP_EXPECTED_PHONE ?? '').replace(/\\D/g, '');
+const expectedPhone = String(process.env.WHATSAPP_EXPECTED_PHONE ?? '').replace(/\D/g, '');
 const serviceSecret = process.env.WHATSAPP_SERVICE_SECRET ?? '';
 let sock = null, state = 'DISCONNECTED', qrDataUrl = null, qrVersion = 0, phoneNumber = null, lastError = null, connectPromise = null;
 const acceptedMessages = new Map(), messageAcknowledgements = new Map();
@@ -55,7 +55,7 @@ function persistState() {
 }
 function userPhone(user) {
   const id = String(user?.id ?? '').split(':')[0].split('@')[0];
-  return /^\\d+$/.test(id) ? id : null;
+  return /^\d+$/.test(id) ? id : null;
 }
 async function connect() {
   if (state === 'CONNECTED' || connectPromise) return statusPayload();
@@ -119,8 +119,8 @@ app.post('/disconnect', async (_req, res) => {
   res.json({ status: 'success', data: statusPayload() });
 });
 app.post('/send-message', messageLimiter, async (req, res) => {
-  const parsed = req.body ?? {}, phone = typeof parsed.to === 'string' ? parsed.to.trim().replace(/\\D/g, '') : '', message = typeof parsed.message === 'string' ? parsed.message.trim() : '', requestId = typeof parsed.requestId === 'string' ? parsed.requestId.slice(0, 100) : '';
-  if (!/^[1-9]\\d{7,14}$/.test(phone)) return res.status(400).json({ status: 'error', message: 'Enter a valid international phone number, including country code.' });
+  const parsed = req.body ?? {}, phone = typeof parsed.to === 'string' ? parsed.to.trim().replace(/\D/g, '') : '', message = typeof parsed.message === 'string' ? parsed.message.trim() : '', requestId = typeof parsed.requestId === 'string' ? parsed.requestId.slice(0, 100) : '';
+  if (!/^[1-9]\d{7,14}$/.test(phone)) return res.status(400).json({ status: 'error', message: 'Enter a valid international phone number, including country code.' });
   if (!message || message.length > 4000) return res.status(400).json({ status: 'error', message: 'Message must contain 1 to 4000 characters.' });
   if (!sock || state !== 'CONNECTED') return res.status(503).json({ status: 'error', message: 'WhatsApp is not connected.' });
   if (requestId && acceptedMessages.has(requestId)) return res.json({ status: 'success', data: acceptedMessages.get(requestId) });
