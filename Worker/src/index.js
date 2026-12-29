@@ -183,10 +183,11 @@ export async function handleRequest(request, env = {}) {
 
 export default {
   fetch: handleRequest,
-  scheduled(_controller, env, ctx) {
-    ctx.waitUntil(Promise.all([
-      runFinancialMaintenance(env.DB, new Date(), Number(env.DEFAULT_AFTER_DAYS ?? 90)),
-      runCloudinaryOrphanCleanup(env.DB, env, new Date(), Number(env.CLOUDINARY_ORPHAN_GRACE_HOURS ?? 24)),
-    ]));
+  scheduled(controller, env, ctx) {
+    const jobs = [runFinancialMaintenance(env.DB, new Date(), Number(env.DEFAULT_AFTER_DAYS ?? 90))];
+    if (controller.cron === "30 3 * * *") {
+      jobs.push(runCloudinaryOrphanCleanup(env.DB, env, new Date(), Number(env.CLOUDINARY_ORPHAN_GRACE_HOURS ?? 24)));
+    }
+    ctx.waitUntil(Promise.all(jobs));
   },
 };
