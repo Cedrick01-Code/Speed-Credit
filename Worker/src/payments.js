@@ -36,6 +36,21 @@ async function claimIdempotency(db,{key,userId,scope,payload}){
 }
 async function releaseClaim(db,id){await db.prepare("DELETE FROM IdempotencyKey WHERE id=? AND completedAt IS NULL").bind(id).run();}
 async function completeClaim(db,id,result){await db.prepare("UPDATE IdempotencyKey SET responseJson=?,completedAt=? WHERE id=? AND completedAt IS NULL").bind(JSON.stringify(result,(_k,v)=>typeof v==="bigint"?Number(v):v),nowIso(),id).run();}
+export async function compensateFailedEvidenceUpload(db,env,{uploaded,ownerId,fileName,mimeType,sizeBytes}){
+  if(!uploaded?.key)return "no-upload";
+  try{
+    await deleteCloudinaryFile(env,uploaded.key);
+    return "deleted";
+  }catch{
+    try{
+      await db.prepare("INSERT OR IGNORE INTO FileRecord (id,ownerId,fileName,storageKey,mimeType,sizeBytes,createdAt) VALUES (?,?,?,?,?,?,?)")
+        .bind(uid(),ownerId,fileName||"evidence",uploaded.key,mimeType,Number(uploaded.sizeBytes??sizeBytes??0),nowIso()).run();
+      return "tracked-for-cleanup";
+    }catch{
+      return "cleanup-and-tracking-failed";
+    }
+  }
+}
 async function notifyUser(db,userId,title,message,type,loanId=null,entityType=null,entityId=null,timestamp=nowIso()){
   const notificationId=uid();
   await db.prepare("INSERT INTO Notification (id,userId,title,message,type,read,loanId,entityType,entityId,createdAt) VALUES (?,?,?,?,?,0,?,?,?,?)")
@@ -108,7 +123,7 @@ async function clientPaymentRoute(request,env,path){
       return json(submission,201);
     }catch(error){
       if(!committed){
-        if(uploaded)await deleteCloudinaryFile(env,uploaded.key).catch(()=>{});
+        if(uploaded)await compensateFailedEvidenceUpload(db,env,{uploaded,ownerId:auth.user.id,fileName:file.name||"evidence",mimeType,sizeBytes:file.size});
         await releaseClaim(db,claim.id);
       }
       throw error;
