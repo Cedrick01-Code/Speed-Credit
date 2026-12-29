@@ -35,7 +35,7 @@ const methodLabel: Record<PaymentMethod, string> = {
   OTHER: "Other",
 }
 
-const ALLOWED_MIME_TYPES = ["image/jpeg", "image/png", "application/pdf"]
+const ALLOWED_MIME_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp", "application/pdf"]
 const MAX_FILE_SIZE = 5 * 1024 * 1024 // matches the server's default MAX_UPLOAD_BYTES
 
 /** GET /client/payment-evidence joins the loan number and the installment row. */
