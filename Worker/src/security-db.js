@@ -16,7 +16,7 @@ export async function getSecurityPolicy(binding) {
     passwordMinLength: 8, passwordRequireSpecialChar: false, passwordExpiryDays: 0,
     enforceAdminIpAllowlist: false, allowedCountries: [],
     maxUploadSizeMb: 5, allowedUploadMimeTypes: ["application/pdf", "image/jpeg", "image/png"],
-    auditLogRetentionDays: 365,
+    auditLogRetentionDays: 365, updatedBy: null, updatedAt: new Date().toISOString(),
   };
   if (!row) return defaults;
   return {
