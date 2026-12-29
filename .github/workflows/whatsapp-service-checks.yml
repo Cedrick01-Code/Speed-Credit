@@ -2,7 +2,7 @@ name: WhatsApp service checks
 
 on:
   push:
-    branches: [production/cloudflare-d1-cloudinary]
+    branches: [main, production/cloudflare-d1-cloudinary]
     paths:
       - "WhatsAppService/**"
       - ".github/workflows/whatsapp-service-checks.yml"
