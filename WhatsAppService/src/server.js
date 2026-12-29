@@ -7,7 +7,7 @@ import rateLimit from 'express-rate-limit';
 import QRCode from 'qrcode';
 import makeWASocket, { DisconnectReason, useMultiFileAuthState } from '@whiskeysockets/baileys';
 
-const port = Number(process.env.WHATSAPP_SERVICE_PORT ?? 3001);
+const port = Number(process.env.PORT ?? process.env.WHATSAPP_SERVICE_PORT ?? 3001);
 const dataPath = path.resolve(process.env.WHATSAPP_SESSION_PATH ?? './data');
 const authPath = path.resolve(process.env.WHATSAPP_AUTH_PATH ?? path.join(dataPath, 'auth'));
 const expectedPhone = String(process.env.WHATSAPP_EXPECTED_PHONE ?? '').replace(/\D/g, '');
