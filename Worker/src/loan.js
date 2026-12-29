@@ -118,7 +118,7 @@ async function clientRoute(request, env, path) {
   }
   if (method === "POST" && path === "/recovery-contact/verify") {
     const data = await readBody(request), value = str(data.value,"Contact value",5,254), code = str(data.code,"Code",4,10);
-    const record = await consumeCode(db,value,"SIGNUP_VERIFICATION",code);
+    const record = await consumeCode(db,value,"SIGNUP_VERIFICATION",code,userId);
     if (record.userId !== userId) throw new RouteError(403,"Verification code does not belong to this account.");
     const updated = await db.prepare("UPDATE RecoveryContact SET verified=1 WHERE userId=? AND value=?").bind(userId,value).run();
     return ok({ verified: Number(updated.meta?.changes ?? 0) > 0 });
@@ -142,7 +142,7 @@ async function clientRoute(request, env, path) {
     const old = type === "EMAIL" ? auth.user.phone : auth.user.email;
     const verified = type === "EMAIL" ? auth.user.phoneVerified : auth.user.emailVerified;
     if (!old || !verified) throw new RouteError(400,"The existing verification contact is unavailable.");
-    const record = await consumeCode(db,old,"CONTACT_CHANGE",code);
+    const record = await consumeCode(db,old,"CONTACT_CHANGE",code,userId);
     if (record.userId !== userId) throw new RouteError(403,"Verification code does not belong to this account.");
     const collision = await db.prepare("SELECT id FROM User WHERE id != ? AND " + (type === "EMAIL" ? "email = ?" : "phone = ?") + " LIMIT 1").bind(userId,type === "EMAIL" ? value.toLowerCase() : value).first();
     if (collision) throw new RouteError(409,"That contact is already linked to another account.");
@@ -158,7 +158,7 @@ async function clientRoute(request, env, path) {
     if (!["EMAIL","PHONE"].includes(type)) throw new RouteError(400,"Contact type is invalid.");
     const target = type === "EMAIL" ? auth.user.email : auth.user.phone;
     if (!target) throw new RouteError(400,"There is no contact to verify.");
-    const record = await consumeCode(db,target,"SIGNUP_VERIFICATION",code);
+    const record = await consumeCode(db,target,"SIGNUP_VERIFICATION",code,userId);
     if (record.userId !== userId) throw new RouteError(403,"Verification code does not belong to this account.");
     await db.prepare(`UPDATE User SET ${type === "EMAIL" ? "emailVerified" : "phoneVerified"}=1,updatedAt=? WHERE id=?`).bind(iso(),userId).run();
     return ok({verified:true});
