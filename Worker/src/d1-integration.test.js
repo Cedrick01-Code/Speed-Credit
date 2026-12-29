@@ -113,7 +113,7 @@ test("real SQLite D1 adapter exercises repositories and scheduled SQL against th
       .bind("d1-notification-1", user.id, "Test", "Test delivery", "INFO", now.toISOString()).run();
     const queued = await queueNotificationDeliveries(db, "d1-notification-1", user.id);
     assert.equal(queued.queued, 2);
-    await processNotificationDeliveries(db, {}, now, 10);
+    await processNotificationDeliveries(db, {}, new Date(Date.now() + 1000), 10);
     const deliveries = await db.prepare("SELECT channel,status,attempts FROM NotificationDelivery ORDER BY channel").all();
     assert.equal(deliveries.results.length, 2);
     assert.ok(deliveries.results.every((row) => row.status === "FAILED" && row.attempts === 1));
