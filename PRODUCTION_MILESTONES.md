@@ -24,14 +24,18 @@ Working branch: `production/cloudflare-d1-cloudinary`
 
 ## Milestone 3 — Authentication and D1 data access
 
-**Status: in progress — first D1 repository slice committed; full authentication routes not yet ported**
+**Status: in progress — authentication route slice implemented in Worker source; verification and remaining security routes pending**
 
 - [x] Add prepared-statement repository helpers for user lookup/creation, login failure/success updates, and session creation/lookup/revocation.
 - [x] Add D1 helpers for security-policy reads, audit/security event writes, verified recovery-contact lookup, verification-code replacement/attempt/consume, and password-change request persistence.
-- [ ] Port registration, login, refresh, logout, verification-code persistence, MFA, session middleware, and role authorization.
+- [x] Implement Worker routes for registration, account verification, login, admin MFA challenge, refresh, logout, current-user lookup, password recovery/reset, and password change.
+- [x] Add bcrypt-compatible password hashing, Web Crypto HS256 access JWTs, opaque hashed refresh tokens, session idle checks, lockout checks, and role-based IP-policy checks during authentication.
+- [x] Connect email code delivery to Resend and WhatsApp code delivery to the separate authenticated WhatsApp service contract.
+- [ ] Port full reusable authorization middleware and security-admin/IP-rule management routes.
 - [ ] Add and verify unique nullable email/phone indexes and all remaining auth constraints.
 - Preserve password hashing, token rotation, expiry, lockout, and audit behavior.
-- Add integration tests against a local D1-compatible SQLite database and Cloudflare staging.
+- [ ] Run the Worker test suite and add integration tests against a local D1-compatible SQLite database and Cloudflare staging.
+- [ ] Add distributed authentication rate limiting and verify token rotation/reuse behavior under concurrent requests.
 
 ## Milestone 4 — Loan and financial lifecycle
 
