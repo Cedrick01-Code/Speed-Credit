@@ -2,7 +2,7 @@ import { authenticate, requireRoles } from "./auth.js";
 import { getSecurityPolicy, recordAudit } from "./security-db.js";
 import { uploadCloudinaryFile, cloudinaryDownloadUrl, deleteCloudinaryFile, hasAllowedFileSignature } from "./cloudinary.js";
 import { queueNotificationDeliveries } from "./delivery.js";
-import { planScheduleAdjustment, calculateScheduleAdjustment } from "./financial-ledger.js";
+import { planScheduleAdjustment, calculateScheduleAdjustment, getLoanFinancialReconciliation } from "./financial-ledger.js";
 
 const uid = () => crypto.randomUUID();
 const nowIso = () => new Date().toISOString();
@@ -268,6 +268,12 @@ async function adminPaymentRoute(request,env,path){
     await notifyUser(db,submission.clientId,"Payment evidence rejected",`Evidence for installment #${schedule.installmentNumber} was rejected. Reason: ${reason}`,"INFO",submission.loanId,"PaymentSubmission",id,timestamp);
     await recordAudit(db,{userId:submission.clientId,actorId:auth.user.id,action:"PAYMENT_EVIDENCE_REJECTED",entityType:"PaymentSubmission",entityId:id,ipAddress:auth.context.ipAddress,userAgent:auth.context.userAgent,metadata:{reason}});
     return json({rejected:true});
+  }
+  if(request.method==="GET"&&path==="/repayments/reconciliation"){
+    const loanId=text(new URL(request.url).searchParams.get("loanId"),"Loan ID",1,100);
+    const result=await getLoanFinancialReconciliation(db,loanId);
+    if(!result)throw new PaymentError(404,"Loan not found.");
+    return json(result);
   }
   if(request.method==="GET"&&path==="/repayments"){
     const rows=await db.prepare(`SELECT t.*,l.loanNumber,l.clientId FROM LoanTransaction t JOIN Loan l ON l.id=t.loanId ORDER BY t.createdAt DESC LIMIT 200`).all();
