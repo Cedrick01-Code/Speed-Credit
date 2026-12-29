@@ -276,7 +276,7 @@ async function clientRoute(request, env, path) {
     const rows = await db.prepare(`SELECT s.*, l.loanNumber FROM LoanSchedule s JOIN Loan l ON l.id = s.loanId
       WHERE l.clientId = ? AND s.status = 'OVERDUE' ORDER BY s.dueDate`).bind(userId).all();
     const now = new Date();
-    return ok((rows.results ?? []).map((s) => ({ id: s.id, loanNumber: s.loanNumber, installmentNumber: s.installmentNumber, dueDate: s.dueDate, daysOverdue: daysBetween(s.dueDate, now), remainingBalance: Number(s.remainingBalance), penaltyAmount: Number(s.penaltyAmount) })));
+    return ok((rows.results ?? []).map((s) => ({ id: s.id, loanId: s.loanId, loanNumber: s.loanNumber, installmentNumber: s.installmentNumber, dueDate: s.dueDate, amountDue: Number(s.amountDue), remainingBalance: Number(s.remainingBalance), penaltyAmount: Number(s.penaltyAmount), status: s.status, daysOverdue: daysBetween(s.dueDate, now) })));
   }
   if (method === "GET" && path === "/notifications") {
     const rows = await db.prepare("SELECT * FROM Notification WHERE userId = ? ORDER BY createdAt DESC LIMIT 100").bind(userId).all();
