@@ -66,7 +66,7 @@ export default function AdminMessages() {
     execute: async ({ id, body }: { id: string; body: string }) => {
       const target = messages.find((message) => message.id === id)?.phone
       if (!target) { push("This customer has not saved a WhatsApp number.", "error"); return }
-      const phone = target.replace(/\\D/g, "")
+      const phone = target.replace(/\D/g, "")
       if (phone.length < 8) { push("The saved WhatsApp number is invalid.", "error"); return }
       const url = `https://wa.me/${phone}?text=${encodeURIComponent(body)}`
       window.open(url, "_blank", "noopener,noreferrer")
