@@ -194,7 +194,13 @@ app.post('/send-message', messageLimiter, async (req, res) => {
     if (!numberId) return res.status(400).json({ status: 'error', message: 'This phone number is not registered on WhatsApp.' })
     const sent = await client.sendMessage(numberId._serialized, message)
     const result = { accepted: true, messageId: sent.id._serialized, state: 'SENT' }
-    if (requestId) { acceptedMessages.set(requestId, result); await persistState() }
+    if (requestId) {
+      acceptedMessages.set(requestId, result)
+      try { await persistState() } catch {
+        lastError = "WhatsApp accepted a message but its deduplication record could not be persisted."
+        console.error("[whatsapp-service] accepted-message state write failed")
+      }
+    }
     res.json({ status: 'success', data: result })
   } catch (error) {
     const detail = error instanceof Error ? error.message : 'WhatsApp send failed.'
