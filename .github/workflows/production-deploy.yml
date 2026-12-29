@@ -26,15 +26,12 @@ jobs:
           CLOUDINARY_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
           CLOUDINARY_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
           CLOUDINARY_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
-          RESEND_KEY: ${{ secrets.RESEND_API_KEY }}
-          RESEND_FROM: ${{ secrets.RESEND_FROM }}
-          RESEND_WEBHOOK: ${{ secrets.RESEND_WEBHOOK_SECRET }}
           WHATSAPP_URL: ${{ secrets.WHATSAPP_SERVICE_URL }}
           WHATSAPP_SECRET: ${{ secrets.WHATSAPP_SERVICE_SECRET }}
           FIREBASE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SPEED_CREDIT_D6443 }}
         run: |
           missing_worker=()
-          for name in CF_TOKEN JWT_SECRET CLOUDINARY_NAME CLOUDINARY_KEY CLOUDINARY_SECRET RESEND_KEY RESEND_FROM RESEND_WEBHOOK WHATSAPP_URL WHATSAPP_SECRET; do
+          for name in CF_TOKEN JWT_SECRET CLOUDINARY_NAME CLOUDINARY_KEY CLOUDINARY_SECRET WHATSAPP_URL WHATSAPP_SECRET; do
             if [[ -z "${!name}" ]]; then missing_worker+=("$name"); fi
           done
           if [[ ${#missing_worker[@]} -eq 0 ]]; then
@@ -73,14 +70,11 @@ jobs:
           CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
           CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
           CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
-          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
-          RESEND_FROM: ${{ secrets.RESEND_FROM }}
-          RESEND_WEBHOOK_SECRET: ${{ secrets.RESEND_WEBHOOK_SECRET }}
           WHATSAPP_SERVICE_URL: ${{ secrets.WHATSAPP_SERVICE_URL }}
           WHATSAPP_SERVICE_SECRET: ${{ secrets.WHATSAPP_SERVICE_SECRET }}
         run: |
           set -euo pipefail
-          for name in JWT_ACCESS_SECRET CLOUDINARY_CLOUD_NAME CLOUDINARY_API_KEY CLOUDINARY_API_SECRET RESEND_API_KEY RESEND_FROM RESEND_WEBHOOK_SECRET WHATSAPP_SERVICE_URL WHATSAPP_SERVICE_SECRET; do
+          for name in JWT_ACCESS_SECRET CLOUDINARY_CLOUD_NAME CLOUDINARY_API_KEY CLOUDINARY_API_SECRET WHATSAPP_SERVICE_URL WHATSAPP_SERVICE_SECRET; do
             printf '%s' "${!name}" | npx wrangler secret put "$name"
           done
       - name: Deploy Cloudflare Worker
