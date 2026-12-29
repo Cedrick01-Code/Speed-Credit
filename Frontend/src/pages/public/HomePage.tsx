@@ -46,7 +46,7 @@ type LandingPanel = "services" | "contact" | null
 export default function HomePage() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [panel, setPanel] = useState<LandingPanel>(null)
-  const [contact, setContact] = useState({ name: "", email: "", phone: "", message: "" })
+  const [contact, setContact] = useState({ name: "", email: "", phone: "", message: "" })\n  const [numberSaved, setNumberSaved] = useState(false)
   const [sending, setSending] = useState(false)
   const [contactError, setContactError] = useState<string | null>(null)
   const [receivedId, setReceivedId] = useState<string | null>(null)
@@ -71,7 +71,7 @@ export default function HomePage() {
       setReceivedId(null)
     }
 
-  const submitContact = async (event: React.FormEvent) => {
+  const saveWhatsAppNumber = () => {\n    const phone = contact.phone.trim()\n    if (!/^\\+?[0-9 ()-]{8,20}$/.test(phone)) { setContactError("Enter a valid WhatsApp number with country code, then save it."); return }\n    localStorage.setItem("speed-credit-whatsapp-number", phone)\n    setNumberSaved(true)\n    setContactError(null)\n  }\n\n  useEffect(() => {\n    const saved = localStorage.getItem("speed-credit-whatsapp-number")\n    if (saved) setContact((current) => ({ ...current, phone: saved }))\n  }, [])\n\n  const submitContact = async (event: React.FormEvent) => {
     event.preventDefault()
     setContactError(null)
     setReceivedId(null)
@@ -245,8 +245,8 @@ export default function HomePage() {
                   <input id="contact-email" type="email" required autoComplete="email" value={contact.email} onChange={setContactField("email")} placeholder="you@example.rw" className="mt-1.5 min-h-11 w-full min-w-0 rounded-lg border border-[#334155] bg-[#0d1626] px-3 py-2 text-base normal-case tracking-normal text-slate-100 placeholder-slate-400 sm:text-sm" />
                 </label>
               </div>
-              <label className="block text-xs font-medium uppercase tracking-wider text-slate-300" htmlFor="contact-phone">Phone Number (optional)
-                <input id="contact-phone" type="tel" autoComplete="tel" value={contact.phone} onChange={setContactField("phone")} placeholder="+250788000000" className="mt-1.5 min-h-11 w-full min-w-0 rounded-lg border border-[#334155] bg-[#0d1626] px-3 py-2 text-base normal-case tracking-normal text-slate-100 placeholder-slate-400 sm:text-sm" />
+              <label className="block text-xs font-medium uppercase tracking-wider text-slate-300" htmlFor="contact-phone">Your WhatsApp Number
+                <input id="contact-phone" type="tel" autoComplete="tel" value={contact.phone} onChange={setContactField("phone")} placeholder="+2507XXXXXXXX" className="mt-1.5 min-h-11 w-full min-w-0 rounded-lg border border-[#334155] bg-[#0d1626] px-3 py-2 text-base normal-case tracking-normal text-slate-100 placeholder-slate-400 sm:text-sm" />
               </label>
               <label className="block text-xs font-medium uppercase tracking-wider text-slate-300" htmlFor="contact-message">Message
                 <textarea id="contact-message" required minLength={5} rows={4} value={contact.message} onChange={setContactField("message")} placeholder="How can we help?" className="mt-1.5 w-full min-w-0 resize-y rounded-lg border border-[#334155] bg-[#0d1626] px-3 py-3 text-base normal-case tracking-normal text-slate-100 placeholder-slate-400 sm:text-sm" />
@@ -254,7 +254,7 @@ export default function HomePage() {
               <button type="submit" disabled={sending} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 font-semibold text-white hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-60">
                 {sending ? <><span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden="true" />Sending…</> : "Send Message"}
               </button>
-              <p className="text-xs text-slate-400">Messages are rate limited per address. We aim to respond within one business day.</p>
+              <p className="text-xs text-slate-400">Your message is saved in Speed Credit and opened in WhatsApp with the support number pre-filled. Review and send it in WhatsApp.</p>
             </form>
           </div>
         )}
