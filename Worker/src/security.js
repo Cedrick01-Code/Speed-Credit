@@ -283,10 +283,6 @@ async function route(request,env,path){
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw new SecurityError(400,"Email is invalid.");
   const role=path==="/loan-admins"?"LOAN_ADMIN":d.role;
   if(!["LOAN_ADMIN","SECURITY_ADMIN"].includes(role))throw new SecurityError(400,"Admin role is invalid.");
-  if(path==="/admins"&&role==="SECURITY_ADMIN"){
-   const active=await db.prepare("SELECT COUNT(*) AS total FROM User WHERE role='SECURITY_ADMIN' AND status='ACTIVE'").first();
-   if(Number(active?.total??0)===0&&actor!==undefined){} // first security administrator may be provisioned by an existing bootstrap account
-  }
   const clash=await db.prepare("SELECT id FROM User WHERE email=? OR (? IS NOT NULL AND phone=?) LIMIT 1").bind(email,phone,phone).first();
   if(clash)throw new SecurityError(409,"That email or phone is already registered.");
   const policy=await getSecurityPolicy(db);
@@ -294,7 +290,7 @@ async function route(request,env,path){
   if(temporary.length<policy.passwordMinLength||(policy.passwordRequireSpecialChar&&!/[^A-Za-z0-9]/.test(temporary)))throw new SecurityError(400,"Password does not meet the security policy.");
   const passwordHash=await bcrypt.hash(temporary,10),id=uid(),timestamp=now();
   await db.prepare(`INSERT INTO User (id,email,phone,passwordHash,fullName,role,status,mfaEnabled,forcePasswordReset,emailVerified,phoneVerified,failedLoginCount,passwordChangedAt,createdAt,updatedAt)
-    VALUES (?,?,?,?,?,?,'ACTIVE',1,0,1,?,0,?,?,?)`).bind(id,email,phone,passwordHash,fullName,role,phone?1:0,timestamp,timestamp,timestamp).run();
+    VALUES (?,?,?,?,?,?,'ACTIVE',1,0,1,?,0,?,?,?)`).bind(id,email,phone,passwordHash,fullName,role,0,timestamp,timestamp,timestamp).run();
   await recordSecurityEvent(db,{actorId:actor,eventType:path==="/loan-admins"?"LOAN_ADMIN_CREATED":"ADMIN_CREATED",severity:"HIGH",ipAddress:auth.context.ipAddress,resource:"User",resourceId:id,metadata:{role}});
   await notify(db,id,"Your Speed Credit admin account",role==="LOAN_ADMIN"?"A loan-admin account was created for you. Sign in and change your password through a security-approved request.":"A security administrator account was created for you. Sign in and change your temporary password.");
   await audit(auth.context,db,actor,"ADMIN_CREATED","User",id,{role});
