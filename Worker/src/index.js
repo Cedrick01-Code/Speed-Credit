@@ -7,6 +7,7 @@ import { handlePublicRequest } from "./public.js";
 import { handleRealtimeRequest } from "./realtime.js";
 import { handleReportsRequest } from "./reports.js";
 import { runFinancialMaintenance } from "./financial-jobs.js";
+import { runCloudinaryOrphanCleanup } from "./cloudinary-cleanup.js";
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 
@@ -183,6 +184,9 @@ export async function handleRequest(request, env = {}) {
 export default {
   fetch: handleRequest,
   scheduled(_controller, env, ctx) {
-    ctx.waitUntil(runFinancialMaintenance(env.DB, new Date(), Number(env.DEFAULT_AFTER_DAYS ?? 90)));
+    ctx.waitUntil(Promise.all([
+      runFinancialMaintenance(env.DB, new Date(), Number(env.DEFAULT_AFTER_DAYS ?? 90)),
+      runCloudinaryOrphanCleanup(env.DB, env, new Date(), Number(env.CLOUDINARY_ORPHAN_GRACE_HOURS ?? 24)),
+    ]));
   },
 };
