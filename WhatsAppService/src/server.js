@@ -143,7 +143,11 @@ async function connect() {
     })
     nextClient.on('message_ack', (message, ack) => {
       const id = message?.id?._serialized
-      if (id) { messageAcknowledgements.set(id, { ack, updatedAt: new Date().toISOString() }); void persistState().catch(() => { lastError = "WhatsApp message status could not be persisted." }) }
+      if (id) {
+        messageAcknowledgements.set(id, { ack, updatedAt: new Date().toISOString() })
+        while (messageAcknowledgements.size > 10000) messageAcknowledgements.delete(messageAcknowledgements.keys().next().value)
+        void persistState().catch(() => { lastError = "WhatsApp message status could not be persisted." })
+      }
     })
     await nextClient.initialize()
   })().catch((error) => {
@@ -196,6 +200,7 @@ app.post('/send-message', messageLimiter, async (req, res) => {
     const result = { accepted: true, messageId: sent.id._serialized, state: 'SENT' }
     if (requestId) {
       acceptedMessages.set(requestId, result)
+      while (acceptedMessages.size > 10000) acceptedMessages.delete(acceptedMessages.keys().next().value)
       try { await persistState() } catch {
         lastError = "WhatsApp accepted a message but its deduplication record could not be persisted."
         console.error("[whatsapp-service] accepted-message state write failed")
