@@ -78,7 +78,7 @@ function fitText(text,font,size,width){
  while(value.length>1&&font.widthOfTextAtSize(value+"…",size)>width)value=value.slice(0,-1);
  return value+"…";
 }
-async function toPdf(table){
+export async function toPdf(table){
  const pdf=await PDFDocument.create(),font=await pdf.embedFont(StandardFonts.Helvetica),bold=await pdf.embedFont(StandardFonts.HelveticaBold);
  const pageSize=[842,595],margin=28,usable=pageSize[0]-margin*2,columns=table.columns;
  const widths=columns.map(()=>usable/columns.length);
