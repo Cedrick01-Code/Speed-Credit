@@ -183,6 +183,26 @@ async function adminPaymentRoute(request,env,path){
     if(!linked)throw new PaymentError(404,"Evidence file is not attached to a payment.");
     return Response.redirect(await cloudinaryDownloadUrl(env,storageKey,60),302);
   }
+  const deleteEvidence=path.match(/^\\/payment-evidence\\/([^/]+)\\/file$/);
+  if(request.method==="DELETE"&&deleteEvidence){
+    const id=decodeURIComponent(deleteEvidence[1]);
+    const submission=await db.prepare("SELECT * FROM PaymentSubmission WHERE id=?").bind(id).first();
+    if(!submission)throw new PaymentError(404,"Submission not found.");
+    if(submission.status!=="REJECTED")throw new PaymentError(409,"Evidence can only be deleted after its submission is rejected.");
+    const match=String(submission.evidenceUrl??"").match(/^\\/api\\/v1\\/client\\/payment-evidence\\/file\\/(cld_[A-Za-z0-9_-]+)$/);
+    if(!match)throw new PaymentError(404,"No managed evidence file is attached to this submission.");
+    const storageKey=match[1],record=await db.prepare("SELECT * FROM FileRecord WHERE storageKey=? AND ownerId=?").bind(storageKey,submission.clientId).first();
+    if(!record)throw new PaymentError(404,"Evidence file record not found.");
+    await deleteCloudinaryFile(env,storageKey);
+    const timestamp=nowIso();
+    const updated=await db.prepare("UPDATE PaymentSubmission SET evidenceUrl=NULL,evidenceFileName=NULL,evidenceMimeType=NULL,updatedAt=? WHERE id=? AND status='REJECTED' AND evidenceUrl=?")
+      .bind(timestamp,id,submission.evidenceUrl).run();
+    if(Number(updated.meta?.changes??0)!==1)throw new PaymentError(409,"Evidence record changed during deletion. Retry safely.");
+    await db.prepare("DELETE FROM FileRecord WHERE id=? AND storageKey=? AND NOT EXISTS (SELECT 1 FROM PaymentSubmission WHERE evidenceUrl=?)")
+      .bind(record.id,storageKey,submission.evidenceUrl).run();
+    await recordAudit(db,{userId:submission.clientId,actorId:auth.user.id,action:"REJECTED_PAYMENT_EVIDENCE_DELETED",entityType:"PaymentSubmission",entityId:id,ipAddress:auth.context.ipAddress,userAgent:auth.context.userAgent,metadata:{fileName:record.fileName}});
+    return json({deleted:true});
+  }
   const approve=path.match(/^\/payment-evidence\/([^/]+)\/approve$/);
   if(request.method==="POST"&&approve){
     const id=decodeURIComponent(approve[1]),submission=await db.prepare("SELECT * FROM PaymentSubmission WHERE id=?").bind(id).first();
