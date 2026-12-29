@@ -13,6 +13,7 @@ database_id = "66680adb-cea6-4bf0-aee7-e8e4240221d4"
 migrations_dir = "migrations"
 
 [vars]
+FIREBASE_PROJECT_ID = "speed-credit-d6443"
 FRONTEND_URL = "https://speed-credit-d6443.web.app"
 DEFAULT_AFTER_DAYS = "90"
 REMINDER_LEAD_DAYS = "3"
