@@ -5,6 +5,10 @@ import { queueNotificationDeliveries } from "./delivery.js";
 
 const uid = () => crypto.randomUUID();
 const nowIso = () => new Date().toISOString();
+export function nextVersionTimestamp(previous,nowMs=Date.now()){
+  const previousMs=Date.parse(previous??"");
+  return new Date(Number.isFinite(previousMs)?Math.max(nowMs,previousMs+1):nowMs).toISOString();
+}
 class PaymentError extends Error { constructor(status,message){super(message);this.status=status;} }
 const json = (data,status=200) => new Response(JSON.stringify({status:"success",data},(_k,v)=>typeof v==="bigint"?Number(v):v),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
 const errorResponse = (e) => { const status=Number.isInteger(e?.status)?e.status:500; return new Response(JSON.stringify({status:"error",message:status===500?"Payment service failed.":e.message}),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}}); };
@@ -153,7 +157,7 @@ async function clientPaymentRoute(request,env,path){
 async function allocatePayment(db,{submission,loan,schedule,actorId,context}){
   const amount=BigInt(submission.amount),remaining=BigInt(schedule.remainingBalance),paid=BigInt(schedule.amountPaid);
   if(amount<=0n||amount>remaining)throw new PaymentError(409,"Installment balance changed before approval.");
-  const applied=amount,after=remaining-applied,newPaid=paid+applied,token=nowIso(),transactionId=uid();
+  const applied=amount,after=remaining-applied,newPaid=paid+applied,token=nextVersionTimestamp(loan.updatedAt),transactionId=uid();
   const newLoanOutstanding=BigInt(loan.outstandingBalance)-applied,newLoanPaid=BigInt(loan.totalPaid)+applied;
   if(newLoanOutstanding<0n)throw new PaymentError(409,"Payment exceeds the loan's outstanding balance.");
   const complete=newLoanOutstanding===0n;
@@ -282,7 +286,7 @@ async function adminPaymentRoute(request,env,path){
     if(!["ADJUSTMENT","REVERSAL"].includes(type))throw new PaymentError(400,"Adjustment type is invalid.");
     const loan=await db.prepare("SELECT * FROM Loan WHERE id=?").bind(loanId).first();
     if(!loan)throw new PaymentError(404,"Loan not found.");
-    const token=nowIso(),transactionId=uid(),currentOutstanding=BigInt(loan.outstandingBalance),currentPaid=BigInt(loan.totalPaid);
+    const token=nextVersionTimestamp(loan.updatedAt),transactionId=uid(),currentOutstanding=BigInt(loan.outstandingBalance),currentPaid=BigInt(loan.totalPaid);
     const outstanding=type==="REVERSAL"?currentOutstanding+amount:currentOutstanding-amount;
     const totalPaid=type==="REVERSAL"?currentPaid-amount:currentPaid+amount;
     if(outstanding<0n||totalPaid<0n)throw new PaymentError(400,"Adjustment exceeds the current loan balance.");
