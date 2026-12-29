@@ -47,14 +47,27 @@ export async function recordSecurityEvent(binding, event, now = new Date()) {
 
 export async function recordAudit(binding, audit, now = new Date()) {
   const db = dbOf(binding);
+  const actorId = audit.actorId ?? audit.userId ?? null;
+  const actor = actorId
+    ? await db.prepare("SELECT email,role FROM User WHERE id = ? LIMIT 1").bind(actorId).first()
+    : null;
   await db.prepare(`INSERT INTO AuditLog
-    (id,userId,actorId,action,category,severity,outcome,entityType,entityId,ipAddress,userAgent,metadata,createdAt)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-    .bind(id(), audit.userId ?? null, audit.actorId ?? null, audit.action,
-      audit.category ?? "SYSTEM", audit.severity ?? "INFO", audit.outcome ?? "SUCCESS",
-      audit.entityType ?? null, audit.entityId ?? null, audit.ipAddress ?? null,
-      audit.userAgent?.slice(0, 200) ?? null,
-      audit.metadata == null ? null : JSON.stringify(audit.metadata), iso(now)).run();
+    (id,userId,actorId,actorEmail,actorRole,action,category,severity,outcome,entityType,entityId,targetType,targetId,metadata,previousData,newData,ipAddress,country,region,city,latitude,longitude,timezone,userAgent,deviceInfo,isOfflineSync,createdAt)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+    .bind(
+      id(), audit.userId ?? null, actorId, audit.actorEmail ?? actor?.email ?? null,
+      audit.actorRole ?? actor?.role ?? null, audit.action, audit.category ?? "SYSTEM",
+      audit.severity ?? "INFO", audit.outcome ?? "SUCCESS", audit.entityType ?? null,
+      audit.entityId ?? null, audit.targetType ?? audit.entityType ?? null,
+      audit.targetId ?? audit.entityId ?? null,
+      audit.metadata == null ? null : JSON.stringify(audit.metadata),
+      audit.previousData == null ? null : JSON.stringify(audit.previousData),
+      audit.newData == null ? null : JSON.stringify(audit.newData),
+      audit.ipAddress ?? null, audit.country ?? null, audit.region ?? null, audit.city ?? null,
+      audit.latitude ?? null, audit.longitude ?? null, audit.timezone ?? null,
+      audit.userAgent?.slice(0, 500) ?? null, audit.deviceInfo?.slice(0, 200) ?? audit.userAgent?.slice(0, 200) ?? null,
+      audit.isOfflineSync ? 1 : 0, iso(now),
+    ).run();
 }
 
 export async function findRecoveryContact(binding, userId, value) {
