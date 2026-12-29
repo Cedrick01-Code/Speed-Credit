@@ -1,0 +1,136 @@
+const uid = () => crypto.randomUUID();
+const iso = (date = new Date()) => date.toISOString();
+const dayKey = (date = new Date()) => date.toISOString().slice(0, 10);
+const round = (value) => Math.round(value);
+const daysBetween = (from, to) => Math.max(0, Math.floor((to.getTime() - from.getTime()) / 86400000));
+
+/**
+ * Cumulative monthly-rate penalty target, matching the legacy schedule service.
+ * The job applies only the difference from penaltyAmount already on the
+ * installment, so hourly reruns cannot compound the cumulative amount.
+ */
+export function calculatePenaltyDelta({ baseBalance, penaltyRate, daysOverdue, alreadyApplied = 0n }) {
+  const balance = BigInt(baseBalance);
+  const applied = BigInt(alreadyApplied);
+  if (balance <= 0n || !Number.isFinite(Number(penaltyRate)) || penaltyRate <= 0 || daysOverdue <= 0) return 0n;
+  const target = BigInt(round(Number(balance) * (Number(penaltyRate) / 100) * (daysOverdue / 30)));
+  return target > applied ? target - applied : 0n;
+}
+
+async function notify(db, userId, title, message, type, loanId) {
+  await db.prepare(`INSERT INTO Notification (id,userId,title,message,type,read,loanId,createdAt)
+    VALUES (?,?,?,?,?,0,?,?)`).bind(uid(), userId, title, message, type, loanId, iso()).run();
+}
+
+/**
+ * Hourly Cloudflare Cron maintenance. Financial writes use prepared D1
+ * statements and a per-installment/per-day transaction idempotency key.
+ */
+export async function runFinancialMaintenance(db, now = new Date(), defaultAfterDays = 90) {
+  if (!db?.prepare || !db?.batch) throw new Error("D1 binding is unavailable.");
+  const today = dayKey(now);
+  const candidates = await db.prepare(`SELECT s.*, l.clientId, l.loanNumber, l.penaltyRate, l.status AS loanStatus,
+      l.outstandingBalance AS loanOutstanding, l.totalPenalties AS loanPenalties
+    FROM LoanSchedule s JOIN Loan l ON l.id=s.loanId
+    WHERE s.status IN ('DUE','UPCOMING','PARTIALLY_PAID','OVERDUE','PAYMENT_UNDER_REVIEW')
+      AND s.dueDate < ? AND s.remainingBalance > 0 AND l.status IN ('ACTIVE','OVERDUE')
+    ORDER BY s.dueDate ASC`).bind(iso(now)).all();
+
+  let markedOverdue = 0, heldForReview = 0, penaltiesApplied = 0, defaulted = 0, completed = 0;
+  for (const schedule of candidates.results ?? []) {
+    const pending = await db.prepare(`SELECT id,paymentDate FROM PaymentSubmission
+      WHERE scheduleId=? AND status IN ('PENDING_REVIEW','RESUBMITTED')
+      ORDER BY createdAt DESC LIMIT 1`).bind(schedule.id).first();
+    if (pending && Date.parse(pending.paymentDate) <= Date.parse(schedule.dueDate)) {
+      if (schedule.status !== "PAYMENT_UNDER_REVIEW") {
+        await db.prepare("UPDATE LoanSchedule SET status='PAYMENT_UNDER_REVIEW',updatedAt=? WHERE id=? AND status=?")
+          .bind(iso(now), schedule.id, schedule.status).run();
+        heldForReview++;
+      }
+      continue;
+    }
+
+    if (schedule.status !== "OVERDUE") {
+      const changed = await db.prepare("UPDATE LoanSchedule SET status='OVERDUE',updatedAt=? WHERE id=? AND status=?")
+        .bind(iso(now), schedule.id, schedule.status).run();
+      if (Number(changed.meta?.changes ?? 0) === 1) markedOverdue++;
+    }
+
+    const days = daysBetween(new Date(schedule.dueDate), now);
+    // Penalty is calculated on the non-penalty balance. penaltyAmount tracks
+    // cumulative fees already applied to this installment.
+    const currentPenalty = BigInt(schedule.penaltyAmount ?? 0);
+    const baseBalance = BigInt(schedule.remainingBalance) - currentPenalty;
+    const delta = calculatePenaltyDelta({
+      baseBalance: baseBalance > 0n ? baseBalance : 0n,
+      penaltyRate: Number(schedule.penaltyRate ?? 0),
+      daysOverdue: days,
+      alreadyApplied: currentPenalty,
+    });
+    if (delta <= 0n) continue;
+
+    const key = `penalty:${schedule.id}:${today}`;
+    const txId = uid(), stamp = iso(now);
+    // Insert is the idempotency gate. The following balance updates only run
+    // when this exact daily ledger row was newly inserted.
+    const results = await db.batch([
+      db.prepare(`INSERT INTO LoanTransaction
+        (id,loanId,scheduleId,type,amount,reference,reason,idempotencyKey,createdBy,createdAt)
+        SELECT ?,?,?, 'PENALTY',?,?,?,?, 'system',?
+        WHERE NOT EXISTS (SELECT 1 FROM LoanTransaction WHERE idempotencyKey=?)
+          AND EXISTS (SELECT 1 FROM LoanSchedule WHERE id=? AND remainingBalance=? AND penaltyAmount=?)
+      `).bind(txId,schedule.loanId,schedule.id,delta.toString(),`PEN-${schedule.id}-${today}`,
+        `Late payment penalty for installment #${schedule.installmentNumber} (${days} days overdue)`,key,stamp,key,
+        schedule.id,String(schedule.remainingBalance),String(schedule.penaltyAmount ?? 0)),
+      db.prepare(`UPDATE LoanSchedule SET penaltyAmount=penaltyAmount+?,remainingBalance=remainingBalance+?,updatedAt=?
+        WHERE id=? AND remainingBalance=? AND penaltyAmount=? AND EXISTS
+        (SELECT 1 FROM LoanTransaction WHERE idempotencyKey=? AND id=?)
+      `).bind(delta.toString(),delta.toString(),stamp,schedule.id,String(schedule.remainingBalance),
+        String(schedule.penaltyAmount ?? 0),key,txId),
+      db.prepare(`UPDATE Loan SET outstandingBalance=outstandingBalance+?,totalPenalties=totalPenalties+?,updatedAt=?
+        WHERE id=? AND EXISTS (SELECT 1 FROM LoanSchedule WHERE id=? AND updatedAt=?)
+      `).bind(delta.toString(),delta.toString(),stamp,schedule.loanId,schedule.id,stamp),
+    ]);
+    if (Number(results?.[0]?.meta?.changes ?? 0) === 1 &&
+        Number(results?.[1]?.meta?.changes ?? 0) === 1 &&
+        Number(results?.[2]?.meta?.changes ?? 0) === 1) {
+      penaltiesApplied++;
+      await notify(db,schedule.clientId,"Late payment penalty applied",
+        `A penalty of RWF ${Number(delta).toLocaleString()} was added to ${schedule.loanNumber} installment #${schedule.installmentNumber} (${days} days overdue).`,
+        "OVERDUE",schedule.loanId);
+    }
+  }
+
+  const defaultCutoff = new Date(now.getTime() - Number(defaultAfterDays) * 86400000).toISOString();
+  const defaultCandidates = await db.prepare(`SELECT l.id,l.clientId,l.loanNumber,l.outstandingBalance,
+      MIN(s.dueDate) AS oldestDue
+    FROM Loan l JOIN LoanSchedule s ON s.loanId=l.id
+    WHERE l.status IN ('ACTIVE','OVERDUE') AND l.outstandingBalance>0
+      AND s.status='OVERDUE' AND s.dueDate < ?
+    GROUP BY l.id,l.clientId,l.loanNumber,l.outstandingBalance`).bind(defaultCutoff).all();
+  for (const loan of defaultCandidates.results ?? []) {
+    const changed = await db.prepare(`UPDATE Loan SET status='DEFAULTED',defaultedAt=?,updatedAt=?
+      WHERE id=? AND status IN ('ACTIVE','OVERDUE') AND outstandingBalance>0`)
+      .bind(iso(now),iso(now),loan.id).run();
+    if (Number(changed.meta?.changes ?? 0) !== 1) continue;
+    defaulted++;
+    await db.prepare(`INSERT INTO AuditLog (id,userId,actorId,action,category,severity,outcome,entityType,entityId,metadata,createdAt)
+      VALUES (?,?,'system','LOAN_FLAGGED_DEFAULT','FINANCIAL','WARNING','SUCCESS','Loan',?,?,?)`)
+      .bind(uid(),loan.clientId,loan.id,JSON.stringify({daysOverdue:daysBetween(new Date(loan.oldestDue),now)}),iso(now)).run();
+    await notify(db,loan.clientId,"Loan flagged as defaulted",
+      `Loan ${loan.loanNumber} has passed the ${defaultAfterDays}-day overdue threshold and has been flagged as DEFAULTED. Contact support to arrange settlement.`,
+      "OVERDUE",loan.id);
+  }
+
+  const settled = await db.prepare(`SELECT id,clientId,loanNumber FROM Loan
+    WHERE status IN ('ACTIVE','OVERDUE') AND outstandingBalance<=0`).all();
+  for (const loan of settled.results ?? []) {
+    const changed = await db.prepare("UPDATE Loan SET status='COMPLETED',updatedAt=? WHERE id=? AND status IN ('ACTIVE','OVERDUE') AND outstandingBalance<=0")
+      .bind(iso(now),loan.id).run();
+    if (Number(changed.meta?.changes ?? 0) !== 1) continue;
+    completed++;
+    await notify(db,loan.clientId,"Loan completed",`Loan ${loan.loanNumber} is fully settled.`,"LOAN_COMPLETED",loan.id);
+  }
+
+  return { markedOverdue, heldForReview, penaltiesApplied, defaulted, completed, runDate: today };
+}
