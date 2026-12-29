@@ -3,6 +3,7 @@ import { prisma } from '../prisma.js'
 import type { Role } from '@prisma/client'
 import type { SecurityContext } from '../http.js'
 import { ApiError } from '../http.js'
+import { ALLOWED_PAYMENT_EVIDENCE_MIME_TYPES } from './fileValidation.js'
 
 const CACHE_MS = 15_000
 let cachedPolicyAt = 0
@@ -11,11 +12,21 @@ let cachedPolicy: Awaited<ReturnType<typeof loadPolicy>> | null = null
 let cachedRules: Awaited<ReturnType<typeof loadRules>> | null = null
 
 async function loadPolicy() {
-  return prisma.securityPolicy.upsert({
+  const policy = await prisma.securityPolicy.upsert({
     where: { id: 'GLOBAL_POLICY' },
     update: {},
-    create: { id: 'GLOBAL_POLICY' },
+    create: { id: 'GLOBAL_POLICY', allowedUploadMimeTypes: [...ALLOWED_PAYMENT_EVIDENCE_MIME_TYPES] },
   })
+  const previousDefaults = ['application/pdf', 'image/jpeg', 'image/png']
+  const currentTypes = policy.allowedUploadMimeTypes ?? []
+  // Extend only the untouched legacy default. Preserve any administrator-customized allowlist.
+  if (currentTypes.length === previousDefaults.length && previousDefaults.every((type) => currentTypes.includes(type))) {
+    return prisma.securityPolicy.update({
+      where: { id: 'GLOBAL_POLICY' },
+      data: { allowedUploadMimeTypes: [...ALLOWED_PAYMENT_EVIDENCE_MIME_TYPES] },
+    })
+  }
+  return policy
 }
 
 async function loadRules() {
