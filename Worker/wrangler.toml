@@ -13,7 +13,7 @@ database_id = "66680adb-cea6-4bf0-aee7-e8e4240221d4"
 migrations_dir = "migrations"
 
 [vars]
-# Set FRONTEND_URL as a Worker variable after the Firebase Hosting URL is confirmed.
+FRONTEND_URL = "https://speed-credit-d6443.web.app"
 DEFAULT_AFTER_DAYS = "90"
 REMINDER_LEAD_DAYS = "3"
 FIRST_LOGIN_SUSPENSION_DAYS = "3"
