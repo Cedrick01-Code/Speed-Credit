@@ -1,6 +1,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react"
 import type { ApiUser, UserRole } from "../types"
 import { api, publicApi, onSignedOut, clearSession, getAccessToken, readStoredUser, storeTokens, writeStoredUser, startRealtime } from "../services/api"
+import { getApps } from "firebase/app"
+import { getAuth, signOut } from "firebase/auth"
 
 type LoginResult = {
   success: boolean
@@ -19,6 +21,7 @@ interface AuthContextValue {
   isLoading: boolean
   login: (identifier: string, password: string) => Promise<LoginResult>
   loginMfa: (challenge: string, code: string) => Promise<LoginResult>
+  loginFirebase: (idToken: string) => Promise<LoginResult & { mfaEnrollmentRequired?: boolean }>
   logout: () => Promise<void>
   refreshUser: () => Promise<ApiUser | null>
   clearSignedOutReason: () => void
@@ -88,6 +91,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // A dead or already-revoked session still ends locally.
     }
     clearSession()
+    if (getApps().length) await signOut(getAuth()).catch(() => undefined)
     setUser(null)
     setSignedOutReason(reason)
   }
@@ -145,6 +149,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
+  const loginFirebase = async (idToken: string): Promise<LoginResult & { mfaEnrollmentRequired?: boolean }> => {
+    try {
+      const result = await publicApi.post<{
+        token?: string
+        refreshToken?: string
+        user?: ApiUser
+        mfaEnrollmentRequired?: boolean
+      }>("/api/v1/auth/firebase-session", { idToken })
+      if (result.mfaEnrollmentRequired) return { success: false, mfaEnrollmentRequired: true }
+      if (!result.token || !result.user) throw new Error("The API returned an incomplete Firebase session.")
+      const next = applySession({ token: result.token, refreshToken: result.refreshToken, user: result.user })
+      return { success: true, role: next.role }
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : "Sign-in failed." }
+    }
+  }
+
   const refreshUser = async (): Promise<ApiUser | null> => {
     try {
       const result = await api.get<{ user: ApiUser; idleTimeoutMs: number }>("/api/v1/auth/me")
@@ -166,6 +187,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isLoading,
         login,
         loginMfa,
+        loginFirebase,
         logout,
         refreshUser,
         clearSignedOutReason: () => setSignedOutReason(null),

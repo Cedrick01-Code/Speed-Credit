@@ -74,6 +74,8 @@ test("session creation and revocation bind values safely", async () => {
   assert.equal(db.calls.length, 3);
   assert.equal(db.calls[0].kind, "batch");
   assert.match(db.calls[0].statements[0].sql, /INSERT INTO Session/);
+  assert.match(db.calls[0].statements[0].sql, /authMethod/);
+  assert.equal(db.calls[0].statements[0].values.at(-1), "password");
   assert.match(db.calls[0].statements[1].sql, /INSERT INTO RefreshToken/);
   assert.equal(db.calls[1].values[1], "LOGOUT");
   assert.equal(db.calls[2].values[1], "PASSWORD_RESET");

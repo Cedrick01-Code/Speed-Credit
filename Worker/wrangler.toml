@@ -14,6 +14,7 @@ migrations_dir = "migrations"
 
 [vars]
 FRONTEND_URL = "https://speed-credit-d6443.web.app"
+FIREBASE_PROJECT_ID = "speed-credit-d6443"
 DEFAULT_AFTER_DAYS = "90"
 REMINDER_LEAD_DAYS = "3"
 FIRST_LOGIN_SUSPENSION_DAYS = "3"

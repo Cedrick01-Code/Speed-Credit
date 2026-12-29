@@ -7,6 +7,7 @@
     "deploy": "wrangler deploy"
   },
   "devDependencies": {
+    "firebase-admin": "^14.7.0",
     "wrangler": "^4.54.0"
   },
   "dependencies": {

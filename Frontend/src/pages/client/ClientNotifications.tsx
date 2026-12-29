@@ -20,6 +20,7 @@ const typeConfig: Record<ApiNotification["type"], {
   color: string
 }> = {
   LOAN_APPROVED: { icon: CheckCircle, color: "text-emerald-400" },
+  LOAN_APPLICATION_SUBMITTED: { icon: Bell, color: "text-blue-400" },
   PAYMENT_DUE: { icon: Clock, color: "text-amber-400" },
   PAYMENT_RECEIVED: { icon: CheckCircle, color: "text-emerald-400" },
   OVERDUE: { icon: AlertTriangle, color: "text-red-400" },
