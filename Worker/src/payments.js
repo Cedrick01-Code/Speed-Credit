@@ -10,7 +10,10 @@ const json = (data,status=200) => new Response(JSON.stringify({status:"success",
 const errorResponse = (e) => { const status=Number.isInteger(e?.status)?e.status:500; return new Response(JSON.stringify({status:"error",message:status===500?"Payment service failed.":e.message}),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}}); };
 const text = (v,name,min=1,max=1000) => {if(typeof v!=="string"||v.trim().length<min||v.length>max)throw new PaymentError(400,name+" is invalid.");return v.trim();};
 function amountOf(value){const n=Number(value);if(!Number.isFinite(n)||n<=0||!Number.isSafeInteger(Math.round(n)))throw new PaymentError(400,"Amount must be a positive whole number of Rwandan francs.");return BigInt(Math.round(n));}
-async function digest(value){return [...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value)))].map(x=>x.toString(16).padStart(2,"0")).join("");}
+async function digest(value){const input=value instanceof Uint8Array?value:new TextEncoder().encode(String(value));return [...new Uint8Array(await crypto.subtle.digest("SHA-256",input))].map(x=>x.toString(16).padStart(2,"0")).join("");}
+export async function paymentEvidenceFingerprint({loanId,scheduleId,amount,paymentDate,method,carrier,reference,notes,fileName,mimeType,bytes}){
+  return digest(JSON.stringify({loanId,scheduleId,amount:String(amount),paymentDate,method,carrier:carrier??null,reference:reference??null,notes:notes??null,fileName:fileName??"evidence",mimeType,fileSize:bytes.byteLength,fileDigest:await digest(bytes)}));
+}
 async function claimIdempotency(db,{key,userId,scope,payload}){
   const requestHash=await digest(JSON.stringify(payload));
   await db.prepare("DELETE FROM IdempotencyKey WHERE key=? AND expiresAt<=?").bind(key,nowIso()).run();
@@ -64,7 +67,7 @@ async function clientPaymentRoute(request,env,path){
     const carrier=form.get("carrier")?text(form.get("carrier"),"Carrier",1,100):null;
     const reference=form.get("reference")?text(form.get("reference"),"Reference",1,120):null;
     const notes=form.get("notes")?text(form.get("notes"),"Notes",1,1000):null;
-    const payload={loanId,scheduleId,amount:String(amount)};
+    const payload={loanId,scheduleId,amount:String(amount),paymentDate:paymentDate.toISOString(),method,carrier,reference,notes,fileName:file.name||"evidence",mimeType,fileSize:file.size,fileDigest:await digest(bytes)};
     const key=request.headers.get("Idempotency-Key")||`${auth.user.id}:${uid()}`;
     const claim=await claimIdempotency(db,{key,userId:auth.user.id,scope:"payment-evidence",payload});
     if(claim.cached)return json(claim.cached,201);
