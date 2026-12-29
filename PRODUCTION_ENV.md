@@ -17,14 +17,15 @@ Configure these privately before enabling the Worker authentication routes (neve
 - `FRONTEND_URL` — exact Firebase Hosting origin, e.g. `https://<your-project>.web.app`.
 - `GEMINI_API_KEY` — optional, only if AI support chat is enabled.
 - `GEMINI_MODEL` — optional model override for support chat.
-- `RESEND_API_KEY` and `RESEND_FROM` — email verification, recovery and admin replies.
+- `RESEND_API_KEY` and `RESEND_FROM` — email verification, recovery, notifications and admin replies.
+- `RESEND_WEBHOOK_SECRET` — Svix signing secret for Resend delivery-event verification.
 - `WHATSAPP_SERVICE_URL` and `WHATSAPP_SERVICE_SECRET` — authenticated bridge to the persistent WhatsApp Node service.
 - `KYC_PROVIDER`, `KYC_API_KEY`, `KYC_API_URL`, `KYC_COUNTRY` — KYC provider configuration.
 - `MAX_UPLOAD_BYTES` — optional Worker-side upload size ceiling.
 - `DEFAULT_AFTER_DAYS` — overdue-to-default escalation threshold (default `90`; currently a Wrangler variable).
 - `CLOUDINARY_ORPHAN_GRACE_HOURS` — minimum age before unreferenced Cloudinary assets are eligible for cleanup (default `24`; currently a Wrangler variable).
 
-The D1 `NotificationDelivery` table has retry/receipt metadata from migration `0002_notification_delivery_retries`. Notification rows created by the Worker queue email and WhatsApp deliveries; failed deliveries retry with bounded backoff. Resend webhook delivery-state reconciliation is still pending.
+The D1 `NotificationDelivery` table has retry/receipt metadata from migration `0002_notification_delivery_retries`. Notification rows created by the Worker queue email and WhatsApp deliveries; failed deliveries retry with bounded backoff. Resend webhook delivery-state reconciliation is implemented; configure `RESEND_WEBHOOK_SECRET` and register the Worker public webhook URL with Resend before enabling provider events.
 
 D1 is a Worker binding, not a secret. The intended binding name is `DB`, bound to database `speed-credit-sql`. Do not put a D1 database ID or database URL in a secret.
 
