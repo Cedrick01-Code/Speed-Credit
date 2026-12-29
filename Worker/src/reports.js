@@ -72,8 +72,9 @@ async function buildTable(db,dataset,range){
  else summary.push({label:"Total borrowed",value:total("borrowed")},{label:"Total repaid",value:total("repaid")});
  return {title:spec.title,subtitle:day(range.from)+" to "+day(range.to),generatedAt:now().toISOString(),columns:spec.columns.map(([key,label])=>({key,label})),rows,summary};
 }
+function pdfSafe(value){return String(value??"-").normalize("NFKD").replace(/[\\u0300-\\u036f]/g,"").replace(/[^\\x20-\\x7e]/g,"?");}
 function fitText(text,font,size,width){
- let value=String(text??"—");if(font.widthOfTextAtSize(value,size)<=width)return value;
+ let value=pdfSafe(text);if(font.widthOfTextAtSize(value,size)<=width)return value;
  while(value.length>1&&font.widthOfTextAtSize(value+"…",size)>width)value=value.slice(0,-1);
  return value+"…";
 }
