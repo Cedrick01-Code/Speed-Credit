@@ -36,7 +36,9 @@ export function ipMatchesRule(ipAddress,ipOrCidr){
 }
 function csvCell(v){return '"'+String(v??"").replace(/"/g,'""')+'"';}
 async function notify(db,userId,title,message,type="INFO"){
- await db.prepare("INSERT INTO Notification (id,userId,title,message,type,read,createdAt) VALUES (?,?,?,?,?,0,?)").bind(uid(),userId,title,message,type,now()).run();
+ const notificationId=uid();
+ await db.prepare("INSERT INTO Notification (id,userId,title,message,type,read,createdAt) VALUES (?,?,?,?,?,0,?)").bind(notificationId,userId,title,message,type,now()).run();
+ await queueNotificationDeliveries(db,notificationId,userId);
 }
 async function audit(ctx,db,actorId,action,entityType,entityId,metadata){
  await recordAudit(db,{actorId,action,entityType,entityId,ipAddress:ctx.ipAddress,userAgent:ctx.userAgent,country:ctx.country,region:ctx.region,city:ctx.city,latitude:ctx.latitude,longitude:ctx.longitude,timezone:ctx.timezone,deviceInfo:ctx.deviceInfo,metadata});
