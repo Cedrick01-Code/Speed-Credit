@@ -16,3 +16,9 @@ npm test
 - Worker variable: `FRONTEND_URL` (the exact Firebase Hosting origin).
 
 Do not point the production frontend at this Worker until authentication, authorization, loan, payment/ledger, notification, upload, messaging and report routes have been ported and tested. The health response deliberately returns `apiReady: false`.
+
+## D1 repository layer (in progress)
+
+`src/db.js` contains prepared-statement helpers for user lookup/creation, login lockout counters, successful-login timestamps, session creation/lookup, and session revocation. All values are bound as SQL parameters. The helpers target the existing Prisma-derived PascalCase table and column names; they do not use MongoDB or Prisma.
+
+The repository layer is a first authentication/data-access slice, not yet the complete authentication API. Route handlers, password hashing/JWT integration, MFA and verification-code persistence, authorization middleware, and the rest of the application domain still need to be ported before the Worker can replace Express.
