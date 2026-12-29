@@ -30,5 +30,6 @@ This audit does **not** mean the backend has migrated to D1. The current backend
 
 - `0001_refresh_token_history.sql`: creates `RefreshToken`, indexes session history and backfills existing `Session.refreshTokenHash` values.
 - `0002_notification_delivery_retries.sql`: adds `nextAttemptAt`, `lastAttemptAt`, `deliveredAt` and `readAt` to `NotificationDelivery`, plus the retry index.
+- `0003_operational_query_indexes.sql`: adds composite indexes for payment evidence reservation/review, overdue schedule scans, admin inbox ordering and WhatsApp delivery-status polling. Applied to the target D1 database on 2026-12-29.
 
 Both migration filenames are recorded in `d1_migrations`. The application-level `schema_migrations` table separately records the notification retry migration for the project's schema audit history.
