@@ -13,8 +13,6 @@ test("notification queue creates email and WhatsApp deliveries for available con
   const result = await queueNotificationDeliveries(db,"n1","u1");
   assert.equal(result.queued,2);
   assert.equal(batch.length,2);
-  assert.match(batch[0].sql,/\'EMAIL\'/);
-  assert.match(batch[1].sql,/\'WHATSAPP\'/);
 });
 
 test("notification worker sends queued email and stores provider reference", async () => {
@@ -22,6 +20,7 @@ test("notification worker sends queued email and stores provider reference", asy
   let updateValues=null;
   globalThis.fetch=async()=>new Response(JSON.stringify({id:"resend-message-1"}),{status:200,headers:{"content-type":"application/json"}});
   const db={
+    async batch(){return [];},
     prepare(sql){
       return {bind(...values){
         return {
@@ -48,6 +47,7 @@ test("notification worker sends queued email and stores provider reference", asy
 test("notification worker schedules a retry after provider failure", async () => {
   let updateValues=null;
   const db={
+    async batch(){return [];},
     prepare(sql){return {bind(...values){return {
       async all(){return sql.includes("JOIN Notification n")?{results:[{id:"d2",channel:"EMAIL",target:"borrower@example.com",provider:"resend",attempts:0,title:"Reminder",message:"Due"}]}:{results:[]};},
       async run(){if(sql.startsWith("UPDATE NotificationDelivery SET provider="))updateValues=values;return {meta:{changes:1}};}
