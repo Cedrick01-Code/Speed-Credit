@@ -1,3 +1,5 @@
+import { handleAuthRequest } from "./auth.js";
+
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 
 function json(data, status = 200, origin = "*") {
@@ -23,6 +25,10 @@ export async function handleRequest(request, env = {}) {
   const requestOrigin = request.headers.get("Origin");
   const origin = allowedOrigin === "*" || requestOrigin === allowedOrigin ? (requestOrigin || allowedOrigin) : allowedOrigin;
 
+  if (requestOrigin && allowedOrigin !== "*" && requestOrigin !== allowedOrigin) {
+    return json({ status: "error", message: "Origin not allowed." }, 403, "null");
+  }
+
   if (request.method === "OPTIONS") {
     return new Response(null, {
       status: 204,
@@ -45,13 +51,19 @@ export async function handleRequest(request, env = {}) {
       database: databaseConnected ? "connected" : "unavailable",
       cloudinary: cloudinaryConfigured ? "configured" : "not_configured",
       apiReady: false,
-      migrationStatus: "foundation_only",
-      pendingAreas: ["authentication", "authorization", "loan_lifecycle", "repayments_and_ledger", "notifications", "file_uploads", "whatsapp_bridge", "reports"],
+      migrationStatus: "authentication_in_progress",
+      completedAreas: ["authentication_routes_partial", "d1_user_sessions", "security_policy_and_audit_repositories"],
+      pendingAreas: ["authorization_and_security_admin_routes", "loan_lifecycle", "repayments_and_ledger", "notifications", "file_uploads", "whatsapp_bridge", "reports"],
     }, databaseConnected ? 200 : 503, origin);
   }
 
+  if (url.pathname.startsWith("/api/v1/auth/")) {
+    const authPath = url.pathname.slice("/api/v1/auth".length);
+    return handleAuthRequest(request, env, authPath);
+  }
+
   if (url.pathname === "/api/v1" && request.method === "GET") {
-    return json({ name: "Speed Credit API", version: "v1", status: "migration_in_progress", apiReady: false }, 503, origin);
+    return json({ name: "Speed Credit API", version: "v1", status: "migration_in_progress", apiReady: false, completedAreas: ["authentication_routes_partial"] }, 503, origin);
   }
 
   return json({ status: "error", message: "Endpoint not found." }, 404, origin);
