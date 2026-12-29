@@ -14,6 +14,7 @@ Working branch: `production/cloudflare-d1-cloudinary`
 - Removed temporary duplicate snake_case tables; the original Prisma-derived tables were retained.
 - Added `D1_SCHEMA_AUDIT.md`.
 - Added and applied `0003_operational_query_indexes.sql` for payment evidence, overdue schedule, admin inbox and WhatsApp delivery polling queries.
+- Added and applied `0004_admin_inbox_ordering.sql`; verified the inbox query no longer requires a temporary sort.
 
 ## Milestone 2 — Worker foundation
 
