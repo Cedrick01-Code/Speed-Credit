@@ -70,30 +70,42 @@ export async function runFinancialMaintenance(db, now = new Date(), defaultAfter
     if (delta <= 0n) continue;
 
     const key = `penalty:${schedule.id}:${today}`;
+    const prior = await db.prepare("SELECT id FROM LoanTransaction WHERE idempotencyKey=? LIMIT 1").bind(key).first();
+    if (prior) continue;
     const txId = uid(), stamp = iso(now);
-    // Insert is the idempotency gate. The following balance updates only run
-    // when this exact daily ledger row was newly inserted.
-    const results = await db.batch([
-      db.prepare(`INSERT INTO LoanTransaction
-        (id,loanId,scheduleId,type,amount,reference,reason,idempotencyKey,createdBy,createdAt)
-        SELECT ?,?,?, 'PENALTY',?,?,?,?, 'system',?
-        WHERE NOT EXISTS (SELECT 1 FROM LoanTransaction WHERE idempotencyKey=?)
-          AND EXISTS (SELECT 1 FROM LoanSchedule WHERE id=? AND remainingBalance=? AND penaltyAmount=?)
-      `).bind(txId,schedule.loanId,schedule.id,delta.toString(),`PEN-${schedule.id}-${today}`,
-        `Late payment penalty for installment #${schedule.installmentNumber} (${days} days overdue)`,key,stamp,key,
-        schedule.id,String(schedule.remainingBalance),String(schedule.penaltyAmount ?? 0)),
-      db.prepare(`UPDATE LoanSchedule SET penaltyAmount=penaltyAmount+?,remainingBalance=remainingBalance+?,updatedAt=?
-        WHERE id=? AND remainingBalance=? AND penaltyAmount=? AND EXISTS
-        (SELECT 1 FROM LoanTransaction WHERE idempotencyKey=? AND id=?)
-      `).bind(delta.toString(),delta.toString(),stamp,schedule.id,String(schedule.remainingBalance),
-        String(schedule.penaltyAmount ?? 0),key,txId),
-      db.prepare(`UPDATE Loan SET outstandingBalance=outstandingBalance+?,totalPenalties=totalPenalties+?,updatedAt=?
-        WHERE id=? AND EXISTS (SELECT 1 FROM LoanSchedule WHERE id=? AND updatedAt=?)
-      `).bind(delta.toString(),delta.toString(),stamp,schedule.loanId,schedule.id,stamp),
-    ]);
+    // The NOT NULL guard rows force the D1 batch to roll back if either
+    // balance update loses its optimistic concurrency check.
+    let results;
+    try {
+      results = await db.batch([
+        db.prepare(`INSERT INTO LoanTransaction
+          (id,loanId,scheduleId,type,amount,reference,reason,idempotencyKey,createdBy,createdAt)
+          SELECT ?,?,?, 'PENALTY',?,?,?,?, 'system',?
+          WHERE NOT EXISTS (SELECT 1 FROM LoanTransaction WHERE idempotencyKey=?)
+            AND EXISTS (SELECT 1 FROM LoanSchedule WHERE id=? AND remainingBalance=? AND penaltyAmount=?)
+        `).bind(txId,schedule.loanId,schedule.id,delta.toString(),`PEN-${schedule.id}-${today}`,
+          `Late payment penalty for installment #${schedule.installmentNumber} (${days} days overdue)`,key,stamp,key,
+          schedule.id,String(schedule.remainingBalance),String(schedule.penaltyAmount ?? 0)),
+        db.prepare(`UPDATE LoanSchedule SET penaltyAmount=penaltyAmount+?,remainingBalance=remainingBalance+?,updatedAt=?
+          WHERE id=? AND remainingBalance=? AND penaltyAmount=? AND EXISTS
+          (SELECT 1 FROM LoanTransaction WHERE idempotencyKey=? AND id=?)
+        `).bind(delta.toString(),delta.toString(),stamp,schedule.id,String(schedule.remainingBalance),
+          String(schedule.penaltyAmount ?? 0),key,txId),
+        db.prepare("INSERT INTO LoanTransaction (id,loanId,type,amount,createdBy,createdAt) SELECT ?,NULL,'PENALTY',0,'system',? WHERE changes()!=1")
+          .bind(uid(),stamp),
+        db.prepare(`UPDATE Loan SET outstandingBalance=outstandingBalance+?,totalPenalties=totalPenalties+?,updatedAt=?
+          WHERE id=? AND EXISTS (SELECT 1 FROM LoanSchedule WHERE id=? AND updatedAt=?)
+        `).bind(delta.toString(),delta.toString(),stamp,schedule.loanId,schedule.id,stamp),
+        db.prepare("INSERT INTO LoanTransaction (id,loanId,type,amount,createdBy,createdAt) SELECT ?,NULL,'PENALTY',0,'system',? WHERE changes()!=1")
+          .bind(uid(),stamp),
+      ]);
+    } catch (error) {
+      if (String(error?.message ?? error).includes("NOT NULL constraint failed: LoanTransaction.loanId")) continue;
+      throw error;
+    }
     if (Number(results?.[0]?.meta?.changes ?? 0) === 1 &&
         Number(results?.[1]?.meta?.changes ?? 0) === 1 &&
-        Number(results?.[2]?.meta?.changes ?? 0) === 1) {
+        Number(results?.[3]?.meta?.changes ?? 0) === 1) {
       penaltiesApplied++;
       await notify(db,schedule.clientId,"Late payment penalty applied",
         `A penalty of RWF ${Number(delta).toLocaleString()} was added to ${schedule.loanNumber} installment #${schedule.installmentNumber} (${days} days overdue).`,
