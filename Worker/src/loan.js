@@ -1,6 +1,7 @@
 import { authenticate, requireRoles, issueCode, consumeCode } from "./auth.js";
 import { toPdf } from "./reports.js";
 import { recordAudit } from "./security-db.js";
+import { queueNotificationDeliveries } from "./delivery.js";
 
 const enc = new TextEncoder();
 const iso = (v = new Date()) => v instanceof Date ? v.toISOString() : v;
@@ -74,8 +75,10 @@ async function runKyc(input, user, env) {
   } catch { return { verified: false, provider, reference: "SMILE-" + uid(), message: "KYC provider unreachable." }; }
 }
 async function insertNotification(db, userId, title, message, type = "INFO", loanId = null, entityType = null, entityId = null) {
+  const notificationId = uid();
   await db.prepare("INSERT INTO Notification (id,userId,title,message,type,read,loanId,entityType,entityId,createdAt) VALUES (?,?,?,?,?,0,?,?,?,?)")
-    .bind(uid(), userId, title, message, type, loanId, entityType, entityId, iso()).run();
+    .bind(notificationId, userId, title, message, type, loanId, entityType, entityId, iso()).run();
+  await queueNotificationDeliveries(db, notificationId, userId);
 }
 async function notifyRole(db, role, title, message, type, entityType, entityId, loanId = null) {
   const rows = await db.prepare("SELECT id FROM User WHERE role = ? AND status = 'ACTIVE'").bind(role).all();
