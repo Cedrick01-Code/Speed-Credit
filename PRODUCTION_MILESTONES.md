@@ -1,8 +1,21 @@
 # Speed Credit production milestones
 
 Updated: 2026-12-29  
-**Remaining production tasks: 6**
+**Remaining production tasks: 6**  
 Working branch: `production/cloudflare-d1-cloudinary`
+
+## Database migration — Cloudflare D1
+
+**Status: application runtime consolidated on Cloudflare Worker + D1; production cutover remains gated**
+
+- [x] Confirmed the Cloudflare database `speed-credit-sql`.
+- [x] Audited the PascalCase schema and confirmed all 21 application model tables are present.
+- [x] Verified representative core tables (`User`, `LoanApplication`, `Loan`, `PaymentSubmission`, `FileRecord`) currently contain no rows.
+- [x] Removed temporary duplicate snake_case tables; the original application tables were retained.
+- [x] Added D1 schema audit documentation and operational indexes.
+- [x] Added and applied `0004_admin_inbox_ordering.sql`; verified the inbox query no longer requires a temporary sort.
+- [x] Retired the legacy Express/Prisma backend and removed its database dependency, setup scripts and MongoDB-based CI job. Cloudflare Worker + D1 is the only backend implementation maintained in this repository.
+- [ ] Verify the D1 schema against every Worker query in a clean staging database and complete role-based integration/concurrency tests.
 
 ## Milestone 1 — D1 baseline audit
 
@@ -11,7 +24,7 @@ Working branch: `production/cloudflare-d1-cloudinary`
 - Confirmed the Cloudflare database `speed-credit-sql`.
 - Audited the existing PascalCase schema and confirmed all 21 application model tables are present.
 - Verified representative core tables (`User`, `LoanApplication`, `Loan`, `PaymentSubmission`, `FileRecord`) currently contain no rows.
-- Removed temporary duplicate snake_case tables; the original Prisma-derived tables were retained.
+- Removed temporary duplicate snake_case tables; the original application tables were retained.
 - Added `D1_SCHEMA_AUDIT.md`.
 - Added and applied `0003_operational_query_indexes.sql` for payment evidence, overdue schedule, admin inbox and WhatsApp delivery polling queries.
 - Added and applied `0004_admin_inbox_ordering.sql`; verified the inbox query no longer requires a temporary sort.
@@ -29,13 +42,12 @@ Working branch: `production/cloudflare-d1-cloudinary`
 **Status: auth/security route groups implemented; 60/60 Worker unit tests pass; D1 integration, concurrency and staging verification pending**
 
 - [x] Prepared-statement repositories for users, lockout, sessions, security policy, audit/security events, recovery contacts, verification codes and password requests.
-- [x] Port registration, verification, login, admin MFA, refresh, logout, current user, forgot/reset password and change-password.
+- [x] Port registration, verification, login, admin MFA, refresh, logout, current user, password recovery/reset and change-password.
 - [x] Bcrypt-compatible password hashing and Web Crypto HS256 access JWTs.
 - [x] Opaque hashed refresh tokens with D1 token history and replay-triggered session-family revocation.
 - [x] Session expiry/idle checks, lockout, verified MFA contact selection, IP/CIDR policy enforcement for IPv4 and IPv6.
 - [x] Security-admin policy, IP rules, user/session controls, events, audit logs/CSV, password approvals, admin creation, provider status, WhatsApp session controls and D1 backup/restore.
-- [x] Added the idempotent D1 migration `Worker/migrations/0001_refresh_token_history.sql`; the additive table is present in D1.
-
+- [x] Added the idempotent D1 migration `Worker/migrations/0001_refresh_token_history.sql`.
 
 ## Milestone 4 — Loan and financial lifecycle
 
@@ -47,10 +59,9 @@ Working branch: `production/cloudflare-d1-cloudinary`
 - [x] Loan-admin dashboard, client list/detail, application queue and loan details.
 - [x] Payment evidence submission/history, authenticated Cloudinary storage, admin evidence queue, approval/rejection, overdue queue and ledger adjustments/reversals.
 - [x] Repayment approval updates schedule, loan totals and ledger transaction in guarded D1 batches.
-- [x] Add hourly D1 maintenance for overdue transitions, cumulative prorated penalty deltas, default escalation and completion sweeps; guard penalty entries with per-installment/per-day ledger idempotency keys.
-- [x] Port daily pre-due/due-today/overdue reminders with unique ReminderLog claims, three-day first-login suspension and policy-based audit-log retention.
-- [ ] Reconcile financial ledger transitions and verify partial payment, overpayment, late payment, reversal, duplicate submission and concurrent review edge cases against the original backend. Financial sign-off must confirm the Worker’s incremental penalty delta against the approved loan policy; the legacy job added the full cumulative target each day.
-
+- [x] Hourly D1 maintenance for overdue transitions, cumulative prorated penalty deltas, default escalation and completion sweeps; penalty entries use per-installment/per-day ledger idempotency keys.
+- [x] Daily pre-due/due-today/overdue reminders with unique ReminderLog claims, first-login suspension and policy-based audit-log retention.
+- [ ] Reconcile financial ledger transitions and verify partial payment, overpayment, late payment, reversal, duplicate submission and concurrent review edge cases against approved financial rules. Financial sign-off must confirm the incremental penalty calculation.
 
 ## Milestone 5 — Files and messaging
 
@@ -58,15 +69,15 @@ Working branch: `production/cloudflare-d1-cloudinary`
 
 - [x] Authenticated Cloudinary upload for PDF, JPEG, PNG, GIF and WebP with MIME/signature validation and D1 ownership records.
 - [x] Short-lived authenticated download URLs; Cloudinary deletion helper.
-- [x] Loan-admin client inbox, email replies through Resend, WhatsApp replies through the existing authenticated Node service contract, and delivery-status polling for WhatsApp.
+- [x] Loan-admin client inbox, email replies through Resend, WhatsApp replies through the authenticated Node service contract, and delivery-status polling for WhatsApp.
 - [x] Public contact form, support chat local fallback and optional Gemini integration.
-- [x] Add admin deletion for rejected payment evidence, removing Cloudinary assets and clearing linked D1 metadata.
-- [x] Add a daily orphan cleanup job with a 24-hour grace period and D1 reference checks.
-- [x] Record Cloudinary uploads whose compensating delete fails, allowing the scheduled orphan cleanup to recover them after the grace period.
+- [x] Admin deletion for rejected payment evidence, removing Cloudinary assets and clearing linked D1 metadata.
+- [x] Daily orphan cleanup job with a 24-hour grace period and D1 reference checks.
+- [x] Record Cloudinary uploads whose compensating delete fails, allowing scheduled orphan cleanup to recover them.
 - [x] Queue email and WhatsApp deliveries for loan, payment, security, public-support and scheduled financial notifications.
-- [x] Add a five-minute delivery worker with five-step retry backoff, idempotency keys, delivery leases and WhatsApp status polling.
-- [x] Apply D1 migration `0002_notification_delivery_retries` for retry and delivery timestamps.
-- [x] Add signed Resend webhook verification and D1 status updates for delivered, bounced, failed and complained events.
+- [x] Five-minute delivery worker with retry backoff, idempotency keys, delivery leases and WhatsApp status polling.
+- [x] Apply D1 migration `0002_notification_delivery_retries`.
+- [x] Signed Resend webhook verification and D1 status updates for delivered, bounced, failed and complained events.
 - [ ] Configure Cloudinary credentials and verify upload/download/delete plus orphan-cleanup recovery against the live provider.
 - [ ] Configure Resend and WhatsApp credentials, register the Resend webhook and verify delivery, retries and provider failure recovery.
 - [x] Add a Docker-based WhatsApp Node service deployment with Chromium, persistent LocalAuth volume, durable request-deduplication state and acknowledgement storage.
@@ -79,9 +90,9 @@ Working branch: `production/cloudflare-d1-cloudinary`
 
 - [x] Portfolio, payments, overdue and customer report datasets.
 - [x] Server-side PDF report exports and client activity PDF export.
-- [x] Replace ExcelJS with a bounded JSZip/OOXML XLSX writer; spreadsheet text is emitted as inline strings and exports enforce row/column limits.
+- [x] Bounded JSZip/OOXML XLSX writer; spreadsheet text is emitted as inline strings and exports enforce row/column limits.
 - [x] Authenticated SSE invalidation stream using D1 polling for notifications, business, support and security updates.
-- [x] Add passing GitHub Actions checks for Worker unit tests plus Wrangler dry-run, backend 77/77 unit tests, TypeScript build and clean npm audit, WhatsApp service syntax/Docker image build and frontend production build.
+- [x] GitHub Actions checks for Worker unit tests plus Wrangler dry-run, frontend production build and WhatsApp service syntax/Docker image build.
 - [ ] Finish D1 integration, security/concurrency, report/realtime and role-based end-to-end tests for every portal and financial workflow.
 - [ ] Complete staging validation with real provider credentials, then perform the approved production Worker deployment, Firebase `VITE_API_URL` cutover and post-deployment smoke tests.
 
@@ -91,4 +102,4 @@ There are **6 remaining production tasks**: financial ledger reconciliation and 
 
 ## Current production boundary
 
-The Express backend still uses Prisma with a MongoDB datasource. The Firebase frontend still uses its existing API URL. The Cloudflare Worker is not deployed as the production replacement. Do not claim the migration is complete or change frontend traffic until Milestones 3–6 pass.
+Cloudflare Worker + D1 is now the only backend implementation in the repository. This source consolidation does not mean production traffic has been migrated: the Worker health endpoint deliberately returns `apiReady: false`, and the frontend must remain on its current API until all remaining production gates pass.

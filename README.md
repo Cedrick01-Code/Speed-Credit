@@ -1,98 +1,67 @@
 # Speed Credit
 
-Speed Credit is a production-oriented loan management platform for managing borrower onboarding, loan origination, repayment schedules, payment verification, risk monitoring, and administrative operations.
+Speed Credit is a loan-management platform for borrower onboarding, loan origination, repayment schedules, payment verification, risk monitoring and administrative operations.
 
 ## Architecture
 
-- Frontend: React + TypeScript + Vite + Tailwind CSS + PWA support
-- Backend: Node.js + TypeScript + Express.js + JWT authentication
-- Database: PostgreSQL + Prisma ORM
-- Security: Role-based authorization, audit logging, rate limiting, session tracking
-- Offline support: IndexedDB-guided queueing and service worker caching
+- **Frontend:** React, TypeScript, Vite, Tailwind CSS and PWA support; hosted on Firebase Hosting.
+- **API:** Cloudflare Workers (the `Worker/` project).
+- **Relational database:** Cloudflare D1, accessed through the Worker `DB` binding and parameterized SQL statements.
+- **File storage:** Cloudinary for authenticated evidence uploads and downloads; D1 stores file metadata and ownership.
+- **Messaging:** Resend for email and the separately hosted WhatsApp Node service for WhatsApp delivery.
+- **Security:** Role-based authorization, audit logging, rate limiting, session tracking and refresh-token rotation.
+- **Offline support:** IndexedDB-guided queueing and service-worker caching. Financial approvals remain server-authoritative.
+
+The Cloudflare Worker is the sole backend implementation in this repository. There is no Prisma or external database connection in the application runtime.
 
 ## Project structure
 
-- Frontend/ — PWA client and admin portal
-- Backend/ — API, validation, Prisma schema, and seed scripts
-- .env.example — environment variables for backend and app configuration
+- `Frontend/` — PWA client and admin portals.
+- `Worker/` — Cloudflare Worker API, D1 repositories, scheduled jobs and SQL migrations.
+- `WhatsAppService/` — persistent WhatsApp Web bridge, deployed separately from Workers.
+- `PRODUCTION_ENV.md` — environment and secret names for deployment.
+- `PRODUCTION_MILESTONES.md` — remaining production verification and cutover gates.
 
 ## Local development
 
-1. Copy .env.example to .env and fill in the required values.
-2. Start PostgreSQL and ensure DATABASE_URL points to a valid database.
-3. Install frontend dependencies:
-   - cd Frontend && npm install
-4. Install backend dependencies:
-   - cd Backend && npm install
-5. Generate Prisma client:
-   - cd Backend && npx prisma generate
-6. Run database migrations:
-   - cd Backend && npx prisma migrate dev
-7. Seed initial data:
-   - cd Backend && npm run prisma:seed
-8. Start the backend:
-   - cd Backend && npm run dev
-9. Start the frontend:
-   - cd Frontend && npm run dev
+### Frontend
 
-## Required environment variables
+```bash
+cd Frontend
+npm ci
+npm run dev
+```
 
-See the root .env.example file for the full list of placeholders, including:
+Set `VITE_API_URL` to the Worker API origin when running against a deployed or locally proxied Worker.
 
-- DATABASE_URL
-- JWT_ACCESS_SECRET
-- JWT_REFRESH_SECRET
-- FRONTEND_URL
-- EMAIL_PROVIDER, SMS_PROVIDER, WHATSAPP_PROVIDER, KYC_PROVIDER
-- FILE_STORAGE_PROVIDER
+### Cloudflare Worker
 
-Production note: replace all seed credentials and development-only values before deployment.
+```bash
+cd Worker
+npm install
+npm test
+npx wrangler dev
+```
 
-## Frontend startup
+The Worker requires a D1 binding named `DB`. The production binding is declared in `Worker/wrangler.toml` and points to `speed-credit-sql`. Use Wrangler's local D1 mode for local development; do not add a database URL to the frontend or Worker.
 
-- cd Frontend
-- npm install
-- npm run dev
+Apply new SQL migrations using the project's Wrangler D1 migration workflow. Review the SQL and target database before applying remote migrations.
 
-## Backend startup
+### WhatsApp service
 
-- cd Backend
-- npm install
-- npm run dev
+See `WhatsAppService/README.md`. This service needs a persistent host and storage for its WhatsApp LocalAuth session. It is not part of the Worker runtime.
 
-## Build verification
+## Verification
 
-Run the following before declaring the app production-ready:
+Run the checks relevant to the changed component:
 
-- cd Frontend && npm install && npm run build
-- cd Backend && npm install && npm run build
-- cd Backend && npx prisma validate
+```bash
+cd Worker && npm test && npx wrangler deploy --dry-run
+cd Frontend && npm ci && npm run build
+```
 
-## PWA and offline notes
+GitHub Actions runs Worker tests and a Wrangler deploy dry-run, frontend production builds, and WhatsApp service checks.
 
-- The frontend is installable as a PWA through the manifest and service worker.
-- Offline read-only data should be cached in IndexedDB and synced when the network returns.
-- Financial transactions remain server-authoritative and are never approved offline.
+## Production boundary
 
-## Security notes
-
-- Never trust client sent role or financial values.
-- Authorization occurs on the backend.
-- Sensitive actions are audited and logged.
-- All critical financial operations are transactional and idempotent.
-
-## Deployment
-
-- Use environment-based secret storage.
-- Keep PostgreSQL credentials outside source control.
-- Use secure HTTPS and production cookies or secure tokens.
-- Configure provider adapters for email, SMS, WhatsApp, and KYC before production use.
-
-## Production checklist
-
-- Replace all demo credentials.
-- Configure production database and backup strategy.
-- Set secure JWT secrets.
-- Validate file upload policies.
-- Configure rate limiting and audit retention.
-- Review admin and security roles before launch.
+The D1-backed Worker is the intended API, but production cutover is gated. Do not route production frontend traffic to it until the remaining financial, provider, security/concurrency, role-based end-to-end and staging checks in `PRODUCTION_MILESTONES.md` have passed. Configure secrets using Cloudflare's secret management; never commit real provider credentials or expose them through `VITE_*` variables.
