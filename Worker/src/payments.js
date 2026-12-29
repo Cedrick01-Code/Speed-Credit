@@ -40,6 +40,7 @@ async function notifyRole(db,role,title,message,type,loanId,entityType,entityId)
 }
 async function clientPaymentRoute(request,env,path){
   const auth=await authenticate(request,env),db=env.DB;
+  if(env.API_RATE_LIMITER){const {success}=await env.API_RATE_LIMITER.limit({key:`user:${auth.user.id}`});if(!success)throw new PaymentError(429,"Too many requests. Please slow down.");}
   if(auth.user.role!=="CLIENT")throw new PaymentError(403,"Client portal only.");
   if(request.method==="POST"&&path==="/payment-evidence"){
     const form=await request.formData(),file=form.get("evidence");
@@ -157,6 +158,7 @@ async function allocatePayment(db,{submission,loan,schedule,actorId,context}){
 }
 async function adminPaymentRoute(request,env,path){
   const auth=await requireRoles(request,env,["LOAN_ADMIN"]),db=env.DB;
+  if(env.API_RATE_LIMITER){const {success}=await env.API_RATE_LIMITER.limit({key:`user:${auth.user.id}`});if(!success)throw new PaymentError(429,"Too many requests. Please slow down.");}
   if(request.method==="GET"&&path==="/payment-evidence"){
     const params=new URL(request.url).searchParams;
     const pageRaw=Number(params.get("page")??1),limitRaw=Number(params.get("limit")??20);
