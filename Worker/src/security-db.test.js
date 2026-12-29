@@ -12,6 +12,10 @@ function mockD1({ firstRows = [], changes = 1 } = {}) {
     calls,
     prepare(sql) {
       return {
+        async first() {
+          calls.push({ kind: "first", sql, values: [] });
+          return firstRows.shift() ?? null;
+        },
         bind(...values) {
           return {
             async first() {
