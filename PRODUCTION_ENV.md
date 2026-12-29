@@ -4,11 +4,11 @@ This file records the environment-variable names for the production migration. D
 
 ## Important implementation status
 
-The current application backend is still Express/Prisma using MongoDB. A foundation-only Cloudflare Worker and a D1 binding configuration now exist in the repository, and the existing D1 schema has been audited. The Worker is not deployed and does not implement the application routes or a D1 data adapter. Therefore, the Worker and Cloudinary values below are not yet active application settings.
+The current production backend remains Express/Prisma using MongoDB. The separate Cloudflare Worker branch now contains a D1-backed authentication route slice and D1 repository helpers, but the Worker is not deployed and the remaining application routes have not yet been ported. Do not switch production traffic yet.
 
 ## 1. Cloudflare Worker secrets (target API)
 
-Add these as Worker secrets after the D1 Worker and Cloudinary adapter are implemented:
+Configure these privately before enabling the Worker authentication routes (never commit real values):
 
 - `JWT_ACCESS_SECRET` — random high-entropy secret for access-token signing.
 - `JWT_REFRESH_SECRET` — a different random high-entropy secret for refresh-token signing.
@@ -41,7 +41,7 @@ Do not deploy this Express backend as though it were a D1 Worker. Prisma's curre
 
 ## 3. Cloudinary configuration
 
-The current `Backend/src/services/storage.ts` supports local and S3 storage only. The Worker foundation only checks whether Cloudinary values are present; it does not upload, retrieve, or delete files yet. Do not add Cloudinary credentials until the secure Cloudinary adapter is implemented and tested; otherwise the values will be unused.
+The current `Backend/src/services/storage.ts` supports local and S3 storage only. The Worker checks whether Cloudinary values are present; its secure upload, retrieval, and deletion adapter is still pending. Do not add Cloudinary credentials until the secure Cloudinary adapter is implemented and tested; otherwise the values will be unused.
 
 Planned Cloudinary variables are exactly:
 
