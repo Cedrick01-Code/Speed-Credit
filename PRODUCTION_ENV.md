@@ -4,7 +4,7 @@ This file records the environment-variable names for the production migration. D
 
 ## Important implementation status
 
-The current production backend remains Express/Prisma using MongoDB. The separate Cloudflare Worker branch now contains D1-backed authentication, loan, payment, security, messaging, public support, report and realtime route groups. The Worker is not deployed as the production replacement; financial reconciliation, provider verification and end-to-end tests remain before cutover. Worker Cron Triggers run notification delivery/retries every five minutes, financial maintenance hourly, and Cloudinary orphan cleanup daily at 03:30 UTC.
+The current production backend remains Express/Prisma using MongoDB. The separate Cloudflare Worker branch now contains D1-backed authentication, loan, payment, security, messaging, public support, report and realtime route groups. The Worker is not deployed as the production replacement; financial reconciliation, provider verification and end-to-end tests remain before cutover. Worker Cron Triggers run notification delivery/retries every five minutes; financial, reminder and first-login suspension jobs hourly; Cloudinary orphan cleanup daily at 03:30 UTC; and audit-log retention daily at 04:00 UTC.
 
 ## 1. Cloudflare Worker secrets (target API)
 
@@ -23,6 +23,8 @@ Configure these privately before enabling the Worker authentication routes (neve
 - `KYC_PROVIDER`, `KYC_API_KEY`, `KYC_API_URL`, `KYC_COUNTRY` — KYC provider configuration.
 - `MAX_UPLOAD_BYTES` — optional Worker-side upload size ceiling.
 - `DEFAULT_AFTER_DAYS` — overdue-to-default escalation threshold (default `90`; currently a Wrangler variable).
+- `REMINDER_LEAD_DAYS` — lead time for pre-due reminders (default `3`).
+- `FIRST_LOGIN_SUSPENSION_DAYS` — suspend clients who have never signed in after this many days (default `3`).
 - `CLOUDINARY_ORPHAN_GRACE_HOURS` — minimum age before unreferenced Cloudinary assets are eligible for cleanup (default `24`; currently a Wrangler variable).
 
 The D1 `NotificationDelivery` table has retry/receipt metadata from migration `0002_notification_delivery_retries`. Notification rows created by the Worker queue email and WhatsApp deliveries; failed deliveries retry with bounded backoff. Resend webhook delivery-state reconciliation is implemented; configure `RESEND_WEBHOOK_SECRET` and register the Worker public webhook URL with Resend before enabling provider events.
