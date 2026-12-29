@@ -52,3 +52,43 @@ test("audit retention uses the configured policy window", async () => {
   assert.equal(result.deleted,5);
   assert.equal(statements[0].sql,"DELETE FROM AuditLog WHERE createdAt<?");
 });
+
+function pendingEvidenceDb(paymentDate) {
+  const schedule={id:"schedule-1",loanId:"loan-1",status:"DUE",dueDate:"2026-12-28T00:00:00.000Z",
+    remainingBalance:50000,penaltyAmount:0,clientId:"client-1",loanNumber:"SC-1",penaltyRate:3,installmentNumber:1};
+  return {
+    async batch(){return [];},
+    prepare(sql){
+      return {
+        bind(...values){return {
+          async all(){
+            if(sql.includes("FROM LoanSchedule s JOIN Loan l"))return {results:[schedule]};
+            return {results:[]};
+          },
+          async first(){
+            if(sql.includes("FROM PaymentSubmission"))return {id:"payment-1",paymentDate};
+            return null;
+          },
+          async run(){return {meta:{changes:1}};}
+        };},
+        async all(){return {results:[]};}
+      };
+    }
+  };
+}
+
+test("on-time payment evidence holds an overdue installment for review", async () => {
+  const db=pendingEvidenceDb("2026-12-28T10:00:00.000Z");
+  const result=await runFinancialMaintenance(db,new Date("2026-12-29T12:00:00.000Z"));
+  assert.equal(result.heldForReview,1);
+  assert.equal(result.markedOverdue,0);
+  assert.equal(result.penaltiesApplied,0);
+});
+
+test("late payment evidence also pauses accrual until an admin reviews it", async () => {
+  const db=pendingEvidenceDb("2026-12-29T10:00:00.000Z");
+  const result=await runFinancialMaintenance(db,new Date("2026-12-29T12:00:00.000Z"));
+  assert.equal(result.heldForReview,0);
+  assert.equal(result.markedOverdue,0);
+  assert.equal(result.penaltiesApplied,0);
+});
