@@ -62,7 +62,8 @@ Working branch: `production/cloudflare-d1-cloudinary`
 - [x] Queue email and WhatsApp deliveries for loan, payment, security, public-support and scheduled financial notifications.
 - [x] Add a five-minute delivery worker with five-step retry backoff, idempotency keys, delivery leases and WhatsApp status polling.
 - [x] Apply D1 migration `0002_notification_delivery_retries` for retry and delivery timestamps.
-- [ ] Verify Cloudinary, Resend and WhatsApp behavior with live provider credentials; add/verify Resend webhook status updates and failure recovery.
+- [x] Add signed Resend webhook verification and D1 status updates for delivered, bounced, failed and complained events.
+- [ ] Configure live Resend/Cloudinary/WhatsApp credentials, register the Resend webhook and verify delivery, retries and provider failure recovery.
 - [ ] Deploy and verify the persistent WhatsApp Node service with durable LocalAuth storage.
 
 ## Milestone 6 — Reports, realtime and production cutover
@@ -77,7 +78,7 @@ Working branch: `production/cloudflare-d1-cloudinary`
 
 ## Remaining work summary
 
-There are **6 remaining production tasks**: financial ledger reconciliation and edge-case verification; live Cloudinary provider/lifecycle verification; live notification-provider/webhook verification; persistent WhatsApp service deployment; complete automated/build/end-to-end verification; and staging validation followed by production cutover.
+There are **6 remaining production tasks**: financial ledger reconciliation and edge-case verification; live Cloudinary provider/lifecycle verification; live notification-provider configuration and webhook verification; persistent WhatsApp service deployment; complete automated/build/end-to-end verification; and staging validation followed by production cutover.
 
 ## Current production boundary
 
