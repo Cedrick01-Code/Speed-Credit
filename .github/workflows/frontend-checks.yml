@@ -2,7 +2,7 @@ name: Frontend build checks
 
 on:
   push:
-    branches: [production/cloudflare-d1-cloudinary]
+    branches: [main, production/cloudflare-d1-cloudinary]
     paths:
       - "Frontend/**"
       - ".github/workflows/frontend-checks.yml"
