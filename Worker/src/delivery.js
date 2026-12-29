@@ -38,7 +38,7 @@ async function sendDelivery(env, delivery) {
   if (delivery.channel === "WHATSAPP") {
     if (!env.WHATSAPP_SERVICE_URL || !env.WHATSAPP_SERVICE_SECRET) return { ok:false, provider:"whatsapp-web-service", error:"WhatsApp service is not configured." };
     try {
-      const response = await fetch(env.WHATSAPP_SERVICE_URL.replace(/\\/$/,"")+"/send-message", {
+      const response = await fetch(env.WHATSAPP_SERVICE_URL.replace(/\/$/,"")+"/send-message", {
         method:"POST",
         headers:{ authorization:"Bearer "+env.WHATSAPP_SERVICE_SECRET, "content-type":"application/json" },
         body:JSON.stringify({ to:delivery.target, message:delivery.message, requestId:delivery.id }),
@@ -59,7 +59,7 @@ async function syncWhatsappStatuses(db, env, now) {
   let updated = 0;
   for (const row of rows.results??[]) {
     try {
-      const response = await fetch(env.WHATSAPP_SERVICE_URL.replace(/\\/$/,"")+"/message-status/"+encodeURIComponent(row.providerRef), {
+      const response = await fetch(env.WHATSAPP_SERVICE_URL.replace(/\/$/,"")+"/message-status/"+encodeURIComponent(row.providerRef), {
         headers:{ authorization:"Bearer "+env.WHATSAPP_SERVICE_SECRET }, signal:AbortSignal.timeout(8000),
       });
       if (!response.ok) continue;
