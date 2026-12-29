@@ -101,6 +101,19 @@ export async function handleRequest(request, env = {}) {
       if (!withinLimit) return json({ status: "error", message: "Too many authentication attempts. Please try again later." }, 429, origin);
     }
     const authPath = url.pathname.slice("/api/v1/auth".length);
+    if (authPath === "/login" && request.method === "POST") {
+      try {
+        const identity = await verifyFirebaseToken(request, env);
+        const credentials = await request.clone().json().catch(() => ({}));
+        const identifier = typeof credentials.identifier === "string" ? credentials.identifier.trim().toLowerCase() : "";
+        if (!identifier || identifier !== identity.email.toLowerCase()) {
+          return json({ status: "error", message: "Firebase account email does not match the sign-in email." }, 403, origin);
+        }
+      } catch (error) {
+        const status = error instanceof FirebaseTokenError ? error.status : 401;
+        return json({ status: "error", message: error.message ?? "Firebase authentication failed." }, status, origin);
+      }
+    }
     const authResponse = await handleAuthRequest(request, env, authPath);
     const authHeaders = new Headers(authResponse.headers);
     authHeaders.set("access-control-allow-origin", origin);
