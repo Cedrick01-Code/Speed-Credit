@@ -5,9 +5,11 @@ on:
     branches:
       - main
       - production/cloudflare-d1-cloudinary
+      - production/backend-parity-hardening
   pull_request:
     branches:
       - production/cloudflare-d1-cloudinary
+      - production/backend-parity-hardening
 
 permissions:
   contents: write
