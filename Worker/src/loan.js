@@ -92,7 +92,7 @@ async function clientRoute(request, env, path) {
   const db = env.DB, userId = auth.user.id, method = request.method;
   if (method === "GET" && path === "/profile") {
     const contacts = await db.prepare("SELECT id,type,value,verified,createdAt FROM RecoveryContact WHERE userId = ? ORDER BY createdAt").bind(userId).all();
-    return ok({ id: auth.user.id, fullName: auth.user.fullName, email: auth.user.email, phone: auth.user.phone, nationalId: auth.user.nationalId, address: auth.user.address, status: auth.user.status, role: auth.user.role, emailVerified: auth.user.emailVerified, phoneVerified: auth.user.phoneVerified, createdAt: auth.user.createdAt, lastLoginAt: auth.user.lastLoginAt, firstLoginAt: auth.user.firstLoginAt, recoveryContacts: contacts.results ?? [] });
+    return ok({ id: auth.user.id, fullName: auth.user.fullName, email: auth.user.email, phone: auth.user.phone, whatsappNumber: auth.user.whatsappNumber ?? null, nationalId: auth.user.nationalId, address: auth.user.address, status: auth.user.status, role: auth.user.role, emailVerified: auth.user.emailVerified, phoneVerified: auth.user.phoneVerified, createdAt: auth.user.createdAt, lastLoginAt: auth.user.lastLoginAt, firstLoginAt: auth.user.firstLoginAt, recoveryContacts: contacts.results ?? [] });
   }
   if (method === "PUT" && path === "/profile") {
     const data = await readBody(request), fields = [];
