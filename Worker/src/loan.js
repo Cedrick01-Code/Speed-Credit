@@ -127,7 +127,8 @@ async function clientRoute(request, env, path) {
     const exists = await db.prepare("SELECT id FROM RecoveryContact WHERE userId = ? AND type = ? AND value = ?").bind(userId,type,value).first();
     const contactId = exists?.id ?? uid();
     if (!exists) await db.prepare("INSERT INTO RecoveryContact (id,userId,type,value,verified,createdAt) VALUES (?,?,?,?,0,?)").bind(contactId,userId,type,value,iso()).run();
-    const issued = await issueCode(db,env,{userId,target:value,purpose:"SIGNUP_VERIFICATION",channel:type === "EMAIL" ? "EMAIL" : "WHATSAPP",label:"recovery contact verification"});
+    if (type === "PHONE") return ok({ contact, delivered:false, message:"Phone numbers are stored for customer feedback messaging only and are not verified by WhatsApp." },201);
+    const issued = await issueCode(db,env,{userId,target:value,purpose:"SIGNUP_VERIFICATION",channel:"EMAIL",label:"recovery contact verification"});
     const contact = await db.prepare("SELECT id,type,value,verified,createdAt FROM RecoveryContact WHERE id = ?").bind(contactId).first();
     return ok({ contact, delivered: issued.ok },201);
   }
@@ -140,22 +141,21 @@ async function clientRoute(request, env, path) {
   }
   if (method === "POST" && path === "/profile/contact-change/request") {
     const data = await readBody(request), type = data.type, value = str(data.value,"Contact value",5,254);
-    if (!["EMAIL","PHONE"].includes(type)) throw new RouteError(400,"Contact type is invalid.");
-    if (type === "EMAIL" && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value)) throw new RouteError(400,"Enter a valid email address.");
-    if (type === "PHONE" && !/^\\+?[0-9 ()-]{7,20}$/.test(value)) throw new RouteError(400,"Enter a valid phone number.");
-    const current = type === "EMAIL" ? auth.user.phone : auth.user.email;
-    const currentVerified = type === "EMAIL" ? auth.user.phoneVerified : auth.user.emailVerified;
-    if (!current || !currentVerified) throw new RouteError(400,`A verified ${type === "EMAIL" ? "phone" : "email"} contact is required to change this contact.`);
+    if (type !== "EMAIL") throw new RouteError(400,"Only email address changes use account verification. WhatsApp is reserved for customer feedback messaging.");
+    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value)) throw new RouteError(400,"Enter a valid email address.");
+    const current = auth.user.email;
+    const currentVerified = auth.user.emailVerified;
+    if (!current || !currentVerified) throw new RouteError(400,"A verified email address is required to change this contact.");
     const collision = await db.prepare("SELECT id FROM User WHERE id != ? AND " + (type === "EMAIL" ? "email = ?" : "phone = ?") + " LIMIT 1").bind(userId,type === "EMAIL" ? value.toLowerCase() : value).first();
     if (collision) throw new RouteError(409,"That contact is already linked to another account.");
-    const issued = await issueCode(db,env,{userId,target:current,purpose:"CONTACT_CHANGE",channel:type === "EMAIL" ? "WHATSAPP" : "EMAIL",label:`${type.toLowerCase()} change verification`});
-    return ok({ requested:true, delivered:issued.ok, verifiedVia:type === "EMAIL" ? "existing phone" : "existing email" });
+    const issued = await issueCode(db,env,{userId,target:current,purpose:"CONTACT_CHANGE",channel:"EMAIL",label:"email change verification"});
+    return ok({ requested:true, delivered:issued.ok, verifiedVia:"existing email" });
   }
   if (method === "POST" && path === "/profile/contact-change/confirm") {
     const data = await readBody(request), type = data.type, value = str(data.value,"Contact value",5,254), code = str(data.code,"Code",4,10);
-    if (!["EMAIL","PHONE"].includes(type)) throw new RouteError(400,"Contact type is invalid.");
-    const old = type === "EMAIL" ? auth.user.phone : auth.user.email;
-    const verified = type === "EMAIL" ? auth.user.phoneVerified : auth.user.emailVerified;
+    if (type !== "EMAIL") throw new RouteError(400,"Phone numbers cannot be verified for account access. WhatsApp is reserved for customer feedback messaging.");
+    const old = auth.user.email;
+    const verified = auth.user.emailVerified;
     if (!old || !verified) throw new RouteError(400,"The existing verification contact is unavailable.");
     const record = await consumeCode(db,old,"CONTACT_CHANGE",code,userId);
     if (record.userId !== userId) throw new RouteError(403,"Verification code does not belong to this account.");
@@ -164,14 +164,14 @@ async function clientRoute(request, env, path) {
     const newValue = type === "EMAIL" ? value.toLowerCase() : value;
     await db.prepare(`UPDATE User SET ${type === "EMAIL" ? "email" : "phone"}=?,${type === "EMAIL" ? "emailVerified" : "phoneVerified"}=0,updatedAt=? WHERE id=?`).bind(newValue,iso(),userId).run();
     await recordAudit(db,{userId,actorId:userId,action:"PRIMARY_CONTACT_CHANGED",entityType:"User",entityId:userId,...ctxMeta(auth),metadata:{type}});
-    const issued = await issueCode(db,env,{userId,target:newValue,purpose:"SIGNUP_VERIFICATION",channel:type === "EMAIL" ? "EMAIL" : "WHATSAPP",label:"new contact verification"});
+    const issued = await issueCode(db,env,{userId,target:newValue,purpose:"SIGNUP_VERIFICATION",channel:"EMAIL",label:"new email verification"});
     const updated = await db.prepare("SELECT email,phone FROM User WHERE id=?").bind(userId).first();
     return ok({changed:true,email:updated.email,phone:updated.phone,verificationSent:issued.ok});
   }
   if (method === "POST" && path === "/profile/contact-change/verify-new") {
     const data = await readBody(request), type = data.type, code = str(data.code,"Code",4,10);
-    if (!["EMAIL","PHONE"].includes(type)) throw new RouteError(400,"Contact type is invalid.");
-    const target = type === "EMAIL" ? auth.user.email : auth.user.phone;
+    if (type !== "EMAIL") throw new RouteError(400,"Only email addresses can be verified for account access.");
+    const target = auth.user.email;
     if (!target) throw new RouteError(400,"There is no contact to verify.");
     const record = await consumeCode(db,target,"SIGNUP_VERIFICATION",code,userId);
     if (record.userId !== userId) throw new RouteError(403,"Verification code does not belong to this account.");
