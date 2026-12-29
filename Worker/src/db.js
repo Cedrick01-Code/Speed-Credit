@@ -33,7 +33,7 @@ export async function findUserById(binding, id) {
 export async function findUserByIdentifier(binding, identifier) {
   const db = requiredDb(binding);
   const normalized = identifier.includes("@") ? identifier.trim().toLowerCase() : identifier.trim();
-  const row = await db.prepare(`SELECT ${USER_COLUMNS} FROM User WHERE lower(email) = ? OR phone = ? LIMIT 1`)
+  const row = await db.prepare(`SELECT ${USER_COLUMNS} FROM User WHERE email = ? OR phone = ? LIMIT 1`)
     .bind(normalized, normalized).first();
   return mapUser(row);
 }
