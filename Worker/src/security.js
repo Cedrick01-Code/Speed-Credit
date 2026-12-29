@@ -152,7 +152,8 @@ async function route(request,env,path){
   const expiresAt=d.expiresAt?new Date(d.expiresAt):null;if(expiresAt&&!Number.isFinite(expiresAt.getTime()))throw new SecurityError(400,"Expiry date is invalid.");
   const id=uid();await db.prepare("INSERT INTO IpAccessRule (id,ipOrCidr,type,appliesTo,reason,createdBy,expiresAt,createdAt) VALUES (?,?,?,?,?,?,?,?)").bind(id,ipOrCidr,type,JSON.stringify(appliesTo),reason,actor,expiresAt?.toISOString()??null,now()).run();
   await audit(auth.context,db,actor,"IP_RULE_CREATED","IpAccessRule",id,{type,ipOrCidr,appliesTo});
-  return ok(await db.prepare("SELECT * FROM IpAccessRule WHERE id=?").bind(id).first(),201);
+  const created=await db.prepare("SELECT * FROM IpAccessRule WHERE id=?").bind(id).first();
+  return ok({...created,appliesTo:JSON.parse(created.appliesTo??"[]")},201);
  }
  const ipDelete=path.match(/^\/ip-rules\/([^/]+)$/);
  if(method==="DELETE"&&ipDelete){
