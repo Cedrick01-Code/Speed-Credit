@@ -13,7 +13,7 @@ npx wrangler deploy --dry-run
 ## Bindings and configuration
 
 - D1 binding: `DB` → `speed-credit-sql`.
-- D1 migrations: `migrations/`; `0001_refresh_token_history.sql` creates token-history storage and backfills any existing session hashes. `0002_notification_delivery_retries.sql` adds delivery retry/receipt timestamps. `0003_operational_query_indexes.sql` adds composite indexes for payment review, overdue schedules, the admin inbox and WhatsApp delivery polling. All four migrations are applied to the target D1 database.
+- D1 migrations: `migrations/`; `0001_refresh_token_history.sql` creates token-history storage and backfills any existing session hashes. `0002_notification_delivery_retries.sql` adds delivery retry/receipt timestamps. `0003_operational_query_indexes.sql` adds composite indexes for payment review, overdue schedules, the admin inbox and WhatsApp delivery polling. `0004_admin_inbox_ordering.sql` aligns the admin inbox index with its mixed sort order. All four migrations are applied to the target D1 database.
 - Rate-limit bindings: `AUTH_RATE_LIMITER`, `API_RATE_LIMITER`, `CHAT_RATE_LIMITER`, and `CONTACT_RATE_LIMITER`.
 - `FRONTEND_URL`: exact Firebase Hosting origin.
 
