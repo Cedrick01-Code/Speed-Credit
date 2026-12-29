@@ -54,8 +54,8 @@ export async function handleRequest(request, env = {}) {
       cloudinary: cloudinaryConfigured ? "configured" : "not_configured",
       apiReady: false,
       migrationStatus: "backend_migration_in_progress",
-      completedAreas: ["authentication_routes_partial", "client_profile_and_loan_application_routes_partial", "loan_approval_and_disbursement_partial", "d1_user_sessions", "security_policy_and_audit_repositories"],
-      pendingAreas: ["remaining_client_and_admin_routes", "security_admin_routes", "repayments_and_ledger_adjustments_partial", "payment_evidence_and_review_partial", "notification_delivery", "file_uploads", "whatsapp_bridge_admin_controls", "reports_and_exports", "realtime", "full_authorization_and_integration_tests"],
+      completedAreas: ["authentication_routes_partial", "client_profile_and_loan_application_routes_partial", "loan_approval_and_disbursement_partial", "payment_evidence_and_review_partial", "repayment_adjustments_partial", "cloudinary_private_file_storage_partial", "d1_user_sessions", "security_policy_and_audit_repositories"],
+      pendingAreas: ["remaining_client_and_admin_routes", "security_admin_routes", "repayments_and_ledger_adjustments_partial", "payment_evidence_and_review_partial", "notification_delivery_tracking", "cloudinary_orphan_cleanup_and_file_lifecycle", "whatsapp_bridge_admin_controls", "reports_and_exports", "realtime", "full_authorization_and_integration_tests"],
     }, databaseConnected ? 200 : 503, origin);
   }
 
