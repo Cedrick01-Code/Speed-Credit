@@ -17,22 +17,6 @@ export async function queueNotificationDeliveries(db, notificationId, userId) {
 }
 
 async function sendDelivery(env, delivery) {
-  if (delivery.channel === "EMAIL") {
-    // Use the same Resend integration as the admin message-reply workflow.
-    // Provider credentials are supplied as Worker secrets; no credential is
-    // stored in D1 or exposed to the browser.
-    if (!env.RESEND_API_KEY || !env.RESEND_FROM) return { ok:false, provider:"resend", error:"Email provider is not configured." };
-    try {
-      const response = await fetch("https://api.resend.com/emails", {
-        method:"POST",
-        headers:{ authorization:"Bearer "+env.RESEND_API_KEY, "content-type":"application/json", "Idempotency-Key":delivery.id },
-        body:JSON.stringify({ from:env.RESEND_FROM, to:[delivery.target], subject:delivery.title, text:delivery.message }),
-        signal:AbortSignal.timeout(12000),
-      });
-      const payload = await response.json().catch(()=>({}));
-      return { ok:response.ok, provider:"resend", reference:payload.id??null, error:response.ok?null:"Email provider rejected the delivery." };
-    } catch { return { ok:false, provider:"resend", error:"Email provider is unavailable." }; }
-  }
   if (delivery.channel === "WHATSAPP") {
     if (!env.WHATSAPP_SERVICE_URL || !env.WHATSAPP_SERVICE_SECRET) return { ok:false, provider:"whatsapp-web-service", error:"WhatsApp service is not configured." };
     try {
