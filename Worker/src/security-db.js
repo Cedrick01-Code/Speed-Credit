@@ -15,7 +15,7 @@ export async function getSecurityPolicy(binding) {
     requireMfaForLoanAdmins: true, requireMfaForSecurityAdmins: true,
     passwordMinLength: 8, passwordRequireSpecialChar: false, passwordExpiryDays: 0,
     enforceAdminIpAllowlist: false, allowedCountries: [],
-    maxUploadSizeMb: 5, allowedUploadMimeTypes: ["application/pdf", "image/jpeg", "image/png"],
+    maxUploadSizeMb: 5, allowedUploadMimeTypes: ["application/pdf", "image/jpeg", "image/png", "image/gif", "image/webp"],
     auditLogRetentionDays: 365, updatedBy: null, updatedAt: new Date().toISOString(),
   };
   if (!row) return defaults;
