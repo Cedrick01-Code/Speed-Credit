@@ -76,7 +76,7 @@ The current backend's config also accepts the legacy fallback `AHUB_WHATSAPP_SER
 
 ## 5. Frontend build variables
 
-The frontend API client reads `VITE_API_BASE_URL` (verify the deployment build configuration before setting it). Set it to the deployed API origin, not the D1 database or Cloudinary URL. Only public values belong in `VITE_*` variables.
+The frontend API client reads `VITE_API_URL` (verify the deployment build configuration before setting it). Set it to the deployed API origin, not the D1 database or Cloudinary URL. Only public values belong in `VITE_*` variables.
 
 ## 6. Do not configure yet
 
