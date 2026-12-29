@@ -6,7 +6,7 @@ const uid = () => crypto.randomUUID();
 const nowIso = () => new Date().toISOString();
 class PaymentError extends Error { constructor(status,message){super(message);this.status=status;} }
 const json = (data,status=200) => new Response(JSON.stringify({status:"success",data},(_k,v)=>typeof v==="bigint"?Number(v):v),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
-const errorResponse = (e) => new Response(JSON.stringify({status:"error",message:e instanceof PaymentError?e.message:"Payment service failed."}),{status:e instanceof PaymentError?e.status:500,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
+const errorResponse = (e) => { const status=Number.isInteger(e?.status)?e.status:500; return new Response(JSON.stringify({status:"error",message:status===500?"Payment service failed.":e.message}),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}}); };
 const text = (v,name,min=1,max=1000) => {if(typeof v!=="string"||v.trim().length<min||v.length>max)throw new PaymentError(400,name+" is invalid.");return v.trim();};
 function amountOf(value){const n=Number(value);if(!Number.isFinite(n)||n<=0||!Number.isSafeInteger(Math.round(n)))throw new PaymentError(400,"Amount must be a positive whole number of Rwandan francs.");return BigInt(Math.round(n));}
 async function digest(value){return [...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value)))].map(x=>x.toString(16).padStart(2,"0")).join("");}
