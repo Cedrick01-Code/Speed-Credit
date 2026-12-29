@@ -56,7 +56,7 @@ Working branch: `production/cloudflare-d1-cloudinary`
 
 **Status: Cloudinary lifecycle and queued notification retries implemented in source/D1; live provider verification pending**
 
-- [x] Authenticated Cloudinary upload for PDF, JPEG and PNG with MIME/signature validation and D1 ownership records.
+- [x] Authenticated Cloudinary upload for PDF, JPEG, PNG, GIF and WebP with MIME/signature validation and D1 ownership records.
 - [x] Short-lived authenticated download URLs; Cloudinary deletion helper.
 - [x] Loan-admin client inbox, email replies through Resend, WhatsApp replies through the existing authenticated Node service contract, and delivery-status polling for WhatsApp.
 - [x] Public contact form, support chat local fallback and optional Gemini integration.
