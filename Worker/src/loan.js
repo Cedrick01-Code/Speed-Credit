@@ -163,6 +163,51 @@ async function clientRoute(request, env, path) {
     await db.prepare(`UPDATE User SET ${type === "EMAIL" ? "emailVerified" : "phoneVerified"}=1,updatedAt=? WHERE id=?`).bind(iso(),userId).run();
     return ok({verified:true});
   }
+  if (method === "GET" && path === "/dashboard") {
+    const [aggregates, clients, overdue, disbursements] = await Promise.all([
+      db.prepare("SELECT status,SUM(principalAmount) AS principal,SUM(outstandingBalance) AS outstanding,SUM(totalPaid) AS repaid,SUM(totalInterest) AS interest,SUM(totalPenalties) AS penalties FROM Loan GROUP BY status").all(),
+      db.prepare("SELECT COUNT(*) AS total FROM User WHERE role='CLIENT'").first(),
+      db.prepare("SELECT COUNT(DISTINCT loanId) AS total FROM LoanSchedule WHERE status='OVERDUE'").first(),
+      db.prepare("SELECT COALESCE(SUM(amount),0) AS total FROM LoanTransaction WHERE type='DISBURSEMENT'").first(),
+    ]);
+    const rows = aggregates.results ?? [], sum = (field) => rows.reduce((n,r) => n + Number(r[field] ?? 0),0);
+    const byStatus = (status) => rows.find((r) => r.status === status);
+    return ok({
+      totalClients:Number(clients?.total ?? 0),
+      activeLoans:rows.filter((r) => r.status === "ACTIVE").length,
+      pendingLoans:rows.filter((r) => ["APPROVED","PENDING_REVIEW","APPLICATION"].includes(r.status)).length,
+      completedLoans:rows.filter((r) => r.status === "COMPLETED").length,
+      overdueLoans:Number(overdue?.total ?? 0),
+      totalLoaned:sum("principal"),totalRepaid:sum("repaid"),totalOutstanding:sum("outstanding"),
+      totalInterest:sum("interest"),totalPenalties:sum("penalties"),
+      disbursements:Number(disbursements?.total ?? 0),
+    });
+  }
+  if (method === "GET" && path === "/clients") {
+    const search = new URL(request.url).searchParams.get("search") ?? "", pattern = `%${search}%`;
+    const rows = await db.prepare(`SELECT u.id,u.fullName,u.email,u.phone,u.nationalId,u.address,u.status,u.createdAt,u.lastLoginAt,u.firstLoginAt,
+      (SELECT COUNT(*) FROM Loan l WHERE l.clientId=u.id) AS loanCount
+      FROM User u WHERE u.role='CLIENT' AND (?='' OR u.fullName LIKE ? OR u.email LIKE ? OR u.phone LIKE ?)
+      ORDER BY u.createdAt DESC LIMIT 500`).bind(search,pattern,pattern,pattern).all();
+    return ok((rows.results ?? []).map((r) => { const {loanCount,...user}=r; return {...user,_count:{loans:Number(loanCount)}}; }));
+  }
+  const clientDetail = path.match(/^\/clients\/([^/]+)$/);
+  if (method === "GET" && clientDetail) {
+    const clientId = decodeURIComponent(clientDetail[1]);
+    const client = await db.prepare("SELECT id,fullName,email,phone,nationalId,address,status,createdAt,lastLoginAt,suspensionReason,suspendedAt FROM User WHERE id=? AND role='CLIENT'").bind(clientId).first();
+    if (!client) throw new RouteError(404,"Client not found.");
+    const [loans, payments, applications] = await Promise.all([
+      db.prepare("SELECT * FROM Loan WHERE clientId=? ORDER BY createdAt DESC").bind(clientId).all(),
+      db.prepare("SELECT * FROM PaymentSubmission WHERE clientId=? ORDER BY createdAt DESC LIMIT 20").bind(clientId).all(),
+      db.prepare("SELECT * FROM LoanApplication WHERE clientId=? ORDER BY createdAt DESC").bind(clientId).all(),
+    ]);
+    const fullLoans=[];
+    for (const loan of loans.results ?? []) {
+      const schedules=await db.prepare("SELECT * FROM LoanSchedule WHERE loanId=? ORDER BY installmentNumber").bind(loan.id).all();
+      fullLoans.push({...loan,schedules:schedules.results ?? []});
+    }
+    return ok({...client,loans:fullLoans,paymentSubmissions:payments.results ?? [],applications:applications.results ?? []});
+  }
   if (method === "GET" && path === "/applications") {
     const rows = await db.prepare(`SELECT a.*, l.id AS loan_id, l.loanNumber AS loan_number, l.status AS loan_status
       FROM LoanApplication a LEFT JOIN Loan l ON l.applicationId = a.id WHERE a.clientId = ? ORDER BY a.createdAt DESC`).bind(userId).all();
