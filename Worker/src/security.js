@@ -295,11 +295,11 @@ async function route(request,env,path){
   return ok({rows:(rows.results??[]).map(r=>{const {userEmail,userFullName,...audit}=r;return {...audit,user:userEmail||userFullName?{email:userEmail,fullName:userFullName}:null};}),total:Number(total?.total??0),page,limit});
  }
  if(method==="GET"&&path==="/providers/status"){
-  const emailProvider=env.EMAIL_PROVIDER??"resend",whatsappProvider=env.WHATSAPP_PROVIDER??"whatsapp-web",kycProvider=env.KYC_PROVIDER??"mock",fileProvider=env.FILE_STORAGE_PROVIDER??"cloudinary";
+  const emailProvider=env.EMAIL_PROVIDER??"resend",whatsappProvider=env.WHATSAPP_PROVIDER??"baileys",kycProvider=env.KYC_PROVIDER??"mock",fileProvider=env.FILE_STORAGE_PROVIDER??"cloudinary";
   return ok({
    email:{provider:emailProvider,configured:emailProvider==="none"||emailProvider==="off"?false:Boolean(env.RESEND_API_KEY&&env.RESEND_FROM)},
    sms:{provider:env.SMS_PROVIDER??"none",configured:false},
-   whatsapp:{provider:whatsappProvider,configured:["whatsapp-web","web-session"].includes(whatsappProvider)?Boolean(env.WHATSAPP_SERVICE_SECRET&&env.WHATSAPP_SERVICE_URL):false},
+   whatsapp:{provider:whatsappProvider,configured:["baileys","whatsapp-web","web-session"].includes(whatsappProvider)?Boolean(env.WHATSAPP_SERVICE_SECRET&&env.WHATSAPP_SERVICE_URL):false},
    kyc:{provider:kycProvider,configured:kycProvider==="mock"||Boolean(env.KYC_API_KEY&&env.KYC_API_URL)},
    fileStorage:{provider:fileProvider,configured:fileProvider==="cloudinary"&&Boolean(env.CLOUDINARY_CLOUD_NAME&&env.CLOUDINARY_API_KEY&&env.CLOUDINARY_API_SECRET)},
   });
