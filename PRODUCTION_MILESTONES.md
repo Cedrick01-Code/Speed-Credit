@@ -48,7 +48,10 @@ Working branch: `production/cloudflare-d1-cloudinary`
 - [x] Port client loan lists/details, eligible installment calculations, overdue summary, and core notifications.
 - [x] Port client profile, recovery contacts, primary-contact verification, and activity feed.
 - [x] Port loan-admin dashboard, client list/detail, application queues, and loan details.
-- [ ] Port payment evidence upload/retrieval, payment review, repayment allocation, ledger/idempotency, and penalties.
+- [x] Port payment evidence upload/retrieval using authenticated Cloudinary assets, D1 file ownership records, MIME/signature checks, and short-lived private downloads.
+- [x] Port client payment-evidence listing and admin paginated evidence queue, approve/reject, overdue queue, and ledger adjustment/reversal.
+- [x] Port repayment allocation to the targeted installment and update LoanSchedule, LoanTransaction, Loan and PaymentSubmission in one guarded D1 batch.
+- [ ] Complete penalty calculation/allocation, repayment reconciliation, and idempotent replay integration tests.
 - [ ] Complete all remaining admin/security/client routes and notification delivery tracking.
 - [ ] Verify every financial transition with D1 integration tests and reconciliation before cutover.
 
