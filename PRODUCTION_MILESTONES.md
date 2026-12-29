@@ -24,10 +24,11 @@ Working branch: `production/cloudflare-d1-cloudinary`
 
 ## Milestone 3 — Authentication and D1 data access
 
-**Status: pending**
+**Status: in progress — first D1 repository slice committed; full authentication routes not yet ported**
 
-- Implement the D1 query/repository layer against the existing PascalCase tables.
-- Port registration, login, refresh, logout, verification, session revocation, and role authorization.
+- [x] Add prepared-statement repository helpers for user lookup/creation, login failure/success updates, and session creation/lookup/revocation.
+- [ ] Port registration, login, refresh, logout, verification-code persistence, MFA, session middleware, and role authorization.
+- [ ] Add and verify unique nullable email/phone indexes and all remaining auth constraints.
 - Preserve password hashing, token rotation, expiry, lockout, and audit behavior.
 - Add integration tests against a local D1-compatible SQLite database and Cloudflare staging.
 
