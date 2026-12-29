@@ -8,6 +8,9 @@ on:
     branches:
       - production/cloudflare-d1-cloudinary
 
+permissions:
+  contents: write
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -33,6 +36,10 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: Backend/package-lock.json
+      - name: Refresh patched backend dependencies
+        run: |
+          npm install --package-lock-only --save multer@^2.0.2 --save-dev vitest@^5.1.2
+          npm audit fix --package-lock-only || true
       - run: npm ci
       - name: Inspect dependency advisories
         run: |
@@ -45,3 +52,13 @@ jobs:
       - run: npx prisma generate
       - run: npm test
       - run: npm run build
+      - name: Commit tested dependency updates
+        if: success()
+        run: |
+          if ! git -C .. diff --quiet -- Backend/package.json Backend/package-lock.json; then
+            git -C .. config user.name 'github-actions[bot]'
+            git -C .. config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git -C .. add Backend/package.json Backend/package-lock.json
+            git -C .. commit -m 'security: update patched backend dependencies'
+            git -C .. push
+          fi
