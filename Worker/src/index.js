@@ -8,6 +8,7 @@ import { handleRealtimeRequest } from "./realtime.js";
 import { handleReportsRequest } from "./reports.js";
 import { runFinancialMaintenance } from "./financial-jobs.js";
 import { runCloudinaryOrphanCleanup } from "./cloudinary-cleanup.js";
+import { processNotificationDeliveries } from "./delivery.js";
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 
@@ -184,9 +185,14 @@ export async function handleRequest(request, env = {}) {
 export default {
   fetch: handleRequest,
   scheduled(controller, env, ctx) {
-    const jobs = [runFinancialMaintenance(env.DB, new Date(), Number(env.DEFAULT_AFTER_DAYS ?? 90))];
+    const now = new Date();
+    if (controller.cron === "*/5 * * * *") {
+      ctx.waitUntil(processNotificationDeliveries(env.DB, env, now));
+      return;
+    }
+    const jobs = [runFinancialMaintenance(env.DB, now, Number(env.DEFAULT_AFTER_DAYS ?? 90))];
     if (controller.cron === "30 3 * * *") {
-      jobs.push(runCloudinaryOrphanCleanup(env.DB, env, new Date(), Number(env.CLOUDINARY_ORPHAN_GRACE_HOURS ?? 24)));
+      jobs.push(runCloudinaryOrphanCleanup(env.DB, env, now, Number(env.CLOUDINARY_ORPHAN_GRACE_HOURS ?? 24)));
     }
     ctx.waitUntil(Promise.all(jobs));
   },
