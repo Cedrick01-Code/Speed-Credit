@@ -54,7 +54,7 @@ test("audit retention uses the configured policy window", async () => {
 });
 
 function pendingEvidenceDb(paymentDate) {
-  const schedule={id:"schedule-1",loanId:"loan-1",status:"DUE",dueDate:"2026-12-28T00:00:00.000Z",
+  const schedule={id:"schedule-1",loanId:"loan-1",status:"DUE",dueDate:"2026-12-28T23:59:59.000Z",
     remainingBalance:50000,penaltyAmount:0,clientId:"client-1",loanNumber:"SC-1",penaltyRate:3,installmentNumber:1};
   return {
     async batch(){return [];},
