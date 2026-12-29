@@ -19,7 +19,7 @@ npx wrangler deploy --dry-run
 
 ## Worker secrets and variables
 
-- Auth and delivery: `JWT_ACCESS_SECRET` (32+ random characters), `ACCESS_TOKEN_TTL`, `REFRESH_TOKEN_TTL`, `VERIFICATION_CODE_TTL_MS`, `RESEND_API_KEY`, `RESEND_FROM`, `WHATSAPP_SERVICE_URL`, `WHATSAPP_SERVICE_SECRET`.
+- Auth and delivery: `JWT_ACCESS_SECRET` (32+ random characters), `ACCESS_TOKEN_TTL`, `REFRESH_TOKEN_TTL`, `VERIFICATION_CODE_TTL_MS`, `RESEND_API_KEY`, `RESEND_FROM`, `RESEND_WEBHOOK_SECRET`, `WHATSAPP_SERVICE_URL`, `WHATSAPP_SERVICE_SECRET`.
 - Cloudinary: `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, optional `MAX_UPLOAD_BYTES`.
 - KYC: `KYC_PROVIDER` (defaults to `mock`), `KYC_API_KEY`, `KYC_API_URL`, optional `KYC_COUNTRY`.
 - Support chat: optional `GEMINI_API_KEY` and `GEMINI_MODEL`.
@@ -42,13 +42,13 @@ Never commit real values. Do not expose Cloudinary or provider secrets as `VITE_
 - Messaging/public: loan-admin inbox, email/WhatsApp replies, contact form, support chat fallback/Gemini and public guide/config.
 - Reports/realtime: portfolio, payments, overdue and customer datasets, server-side PDF exports, and authenticated D1-polled SSE invalidation events.
 
-Cloudinary stores authenticated assets. The Worker accepts PDF/JPEG/PNG only, validates file signatures, enforces the D1 upload policy, stores file ownership metadata in D1 and returns short-lived authenticated download URLs. Loan admins can delete rejected evidence; a daily scheduled cleanup removes unreferenced Cloudinary assets after a 24-hour grace period. Notifications queue email/WhatsApp deliveries in D1 and retry failed sends with backoff; the worker runs every five minutes and polls WhatsApp delivery/read state.
+Cloudinary stores authenticated assets. The Worker accepts PDF/JPEG/PNG only, validates file signatures, enforces the D1 upload policy, stores file ownership metadata in D1 and returns short-lived authenticated download URLs. Loan admins can delete rejected evidence; a daily scheduled cleanup removes unreferenced Cloudinary assets after a 24-hour grace period. Notifications queue email/WhatsApp deliveries in D1 and retry failed sends with backoff; the worker runs every five minutes and polls WhatsApp delivery/read state. The public Resend webhook verifies Svix signatures and records delivered/bounced/failed events.
 
 ## Six remaining production tasks
 
 1. Reconcile financial ledger transitions and verify partial, late, reversed, duplicate and concurrent payment edge cases against the original Express behavior.
 2. Verify Cloudinary upload/download/delete with live provider credentials and test cleanup recovery after provider or D1 failures.
-3. Verify live Resend/WhatsApp notification delivery, provider webhooks/status callbacks and retry/failure recovery with real credentials.
+3. Configure and verify live Resend/WhatsApp notification delivery, Resend webhook events and retry/failure recovery with real credentials.
 4. Deploy and verify the persistent WhatsApp Node service with durable LocalAuth storage.
 5. Pass the full Worker, D1 integration, security/concurrency, report/realtime, frontend-build and role-based end-to-end test gates.
 6. Complete staging validation with real provider credentials, then perform the approved production deployment, Firebase `VITE_API_URL` cutover and production smoke tests.
