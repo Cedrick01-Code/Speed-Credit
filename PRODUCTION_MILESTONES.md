@@ -13,6 +13,7 @@ Working branch: `production/cloudflare-d1-cloudinary`
 - Verified representative core tables (`User`, `LoanApplication`, `Loan`, `PaymentSubmission`, `FileRecord`) currently contain no rows.
 - Removed temporary duplicate snake_case tables; the original Prisma-derived tables were retained.
 - Added `D1_SCHEMA_AUDIT.md`.
+- Added and applied `0003_operational_query_indexes.sql` for payment evidence, overdue schedule, admin inbox and WhatsApp delivery polling queries.
 
 ## Milestone 2 — Worker foundation
 
