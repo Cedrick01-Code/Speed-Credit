@@ -1,1 +1,1 @@
-ALTER TABLE User ADD COLUMN whatsappNumber TEXT;\n
+ALTER TABLE User ADD COLUMN whatsappNumber TEXT;
