@@ -65,7 +65,7 @@ Never expose `CLOUDINARY_API_SECRET` in frontend variables or browser code.
 
 ## 4. WhatsApp service
 
-The separate `WhatsAppService` is a Node process using whatsapp-web.js and LocalAuth. It is not a Cloudflare Worker workload. Host it on a persistent Node service with a persistent disk for the LocalAuth session.
+The separate `WhatsAppService` is a Node process using whatsapp-web.js and LocalAuth. It is not a Cloudflare Worker workload. A Docker Compose deployment is included for a user-owned always-on Linux PC, with persistent LocalAuth and message-deduplication data. This avoids a paid cloud host, but the PC must stay online.
 
 WhatsApp service environment:
 
