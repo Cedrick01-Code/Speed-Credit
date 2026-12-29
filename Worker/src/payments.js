@@ -110,7 +110,10 @@ async function clientPaymentRoute(request,env,path){
     const rows=await db.prepare(`SELECT p.*,l.loanNumber,s.installmentNumber,s.dueDate,s.amountDue,s.status AS installmentStatus
       FROM PaymentSubmission p JOIN Loan l ON l.id=p.loanId JOIN LoanSchedule s ON s.id=p.scheduleId
       WHERE p.clientId=? AND (? IS NULL OR p.loanId=?) ORDER BY p.createdAt DESC`).bind(auth.user.id,loanId,loanId).all();
-    return json(rows.results??[]);
+    return json((rows.results??[]).map((row)=>{
+      const {loanNumber,installmentNumber,dueDate,amountDue,installmentStatus,...submission}=row;
+      return {...submission,loan:{loanNumber},schedule:{installmentNumber,dueDate,amountDue:Number(amountDue),status:installmentStatus}};
+    }));
   }
   const file=path.match(/^\/payment-evidence\/file\/([^/]+)$/);
   if(request.method==="GET"&&file){
