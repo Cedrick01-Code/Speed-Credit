@@ -31,3 +31,29 @@ jobs:
         run: npm test
       - name: Build Docker image
         run: docker build -t speed-credit-whatsapp:ci .
+      - name: Run container and verify health and authentication
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run -d --name speed-credit-whatsapp-ci \
+            -p 127.0.0.1:3001:3001 \
+            -e WHATSAPP_SERVICE_SECRET=ci-test-secret \
+            speed-credit-whatsapp:ci
+          cleanup() { docker logs speed-credit-whatsapp-ci || true; docker rm -f speed-credit-whatsapp-ci || true; }
+          trap cleanup EXIT
+          for attempt in $(seq 1 30); do
+            if curl --silent --fail http://127.0.0.1:3001/health >/tmp/whatsapp-health.json; then break; fi
+            sleep 2
+          done
+          grep -q '"status":"ok"' /tmp/whatsapp-health.json
+          curl --silent --show-error --fail \
+            -H 'Authorization: Bearer ci-test-secret' \
+            http://127.0.0.1:3001/status >/tmp/whatsapp-auth-ok.json
+          if curl --silent --output /dev/null --write-out '%{http_code}' \
+            -H 'Authorization: Bearer incorrect-secret' \
+            http://127.0.0.1:3001/status | grep -q '^401$'; then
+            echo "Incorrect secret correctly rejected."
+          else
+            echo "Incorrect secret was not rejected with HTTP 401."
+            exit 1
+          fi
