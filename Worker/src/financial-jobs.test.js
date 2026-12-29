@@ -30,7 +30,7 @@ test("penalty delta follows the legacy monthly prorating and rounding rule", () 
 });
 
 test("financial maintenance safely reports an empty portfolio", async () => {
-  const db={async batch(){return [];},prepare(){return {bind(){return {all:async()=>({results:[]})};}};}};
+  const db={async batch(){return [];},prepare(){return {all:async()=>({results:[]}),bind(){return {all:async()=>({results:[]})};}};}};
   const result=await runFinancialMaintenance(db,new Date("2026-12-29T12:00:00.000Z"));
   assert.deepEqual(result,{markedOverdue:0,heldForReview:0,penaltiesApplied:0,defaulted:0,completed:0,runDate:"2026-12-29"});
 });
