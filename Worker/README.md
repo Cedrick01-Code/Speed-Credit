@@ -46,8 +46,8 @@ Cloudinary stores authenticated assets. The Worker accepts PDF/JPEG/PNG only, va
 
 ## Six remaining production tasks
 
-1. Finish penalty accrual/allocation and reconcile all financial transitions against the original Express behavior.
-2. Complete Cloudinary file deletion, orphan cleanup and storage/D1 lifecycle reconciliation.
+1. Reconcile financial ledger transitions and verify partial, late, reversed, duplicate and concurrent payment edge cases against the original Express behavior.
+2. Verify Cloudinary upload/download/delete with live provider credentials and test cleanup recovery after provider or D1 failures.
 3. Add notification/email delivery tracking, provider status handling and retry workflows.
 4. Deploy and verify the persistent WhatsApp Node service with durable LocalAuth storage.
 5. Pass the full Worker, D1 integration, security/concurrency, report/realtime, frontend-build and role-based end-to-end test gates.
