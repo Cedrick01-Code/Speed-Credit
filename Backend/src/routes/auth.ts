@@ -268,16 +268,16 @@ router.post(
     if (user.role !== 'CLIENT' && (user.mfaEnabled || mfaRequired)) {
       const issued = await issueCode({
         userId: user.id,
-        target: user.phone ?? user.email ?? '',
+        target: user.email ?? '',
         purpose: 'ADMIN_MFA',
-        channel: user.phone ? 'WHATSAPP' : 'EMAIL',
+        channel: 'EMAIL',
         label: 'admin sign-in',
       })
       await recordSecurityEvent({ userId: user.id, eventType: 'ADMIN_MFA_SENT', severity: 'LOW', req })
       ok(res, {
         mfaRequired: true,
         challenge: mfaChallenge(user),
-        channel: user.phone ? 'WHATSAPP' : 'EMAIL',
+        channel: 'EMAIL',
         delivered: issued.delivered,
       })
       return
@@ -311,7 +311,7 @@ router.post(
     if (user.status !== 'ACTIVE') throw new ApiError(403, `Account is ${user.status.toLowerCase()}.`)
 
     await consumeCode({
-      target: user.phone ?? user.email ?? '',
+      target: user.email ?? '',
       purpose: 'ADMIN_MFA',
       code,
     })
@@ -415,10 +415,10 @@ router.post(
   '/forgot-password',
   authLimiter,
   wrap(async (req, res) => {
-    const target = identifierSchema.parse(req.body?.target)
+    const target = z.string().email().parse(req.body?.target).toLowerCase()
 
     // Always the same answer, whether or not the target exists.
-    const generic = { requested: true, message: 'If that contact is registered, a recovery code has been sent.' }
+    const generic = { requested: true, message: 'If that email is registered, a recovery code has been sent.' }
 
     const user = await findUserByIdentifier(target)
     if (!user) {
@@ -427,7 +427,7 @@ router.post(
     }
 
     // The spec allows a registered recovery email/phone as well as the login contact.
-    const isLoginContact = user.email === target.toLowerCase() || user.phone === target
+    const isLoginContact = user.email === target
     const recovery = await prisma.recoveryContact.findFirst({ where: { userId: user.id, value: target, verified: true } })
 
     if (!isLoginContact && !recovery) {
@@ -440,7 +440,7 @@ router.post(
       userId: user.id,
       target,
       purpose: 'PASSWORD_RECOVERY',
-      channel: isEmail(target) ? 'EMAIL' : 'SMS',
+      channel: 'EMAIL',
       label: 'password recovery',
     })
     await recordSecurityEvent({ userId: user.id, eventType: 'RECOVERY_CODE_SENT', severity: 'LOW', req })
