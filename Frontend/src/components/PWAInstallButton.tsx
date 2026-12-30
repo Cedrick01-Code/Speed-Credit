@@ -1,15 +1,26 @@
 import { useEffect, useState } from "react"
+import { Capacitor } from "@capacitor/core"
 
 type InstallPromptEvent = Event & {
   prompt: () => Promise<void>
   userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>
 }
 
+const ANDROID_APK_URL =
+  "https://github.com/Cedrick01-Code/Speed-Credit/releases/download/android-latest/speed-credit.apk"
+
 export default function PWAInstallButton() {
   const [installEvent, setInstallEvent] = useState<InstallPromptEvent | null>(null)
   const [installed, setInstalled] = useState(false)
 
   useEffect(() => {
+    // A native Capacitor build is already installed; never show an APK download
+    // button inside the installed Android application.
+    if (Capacitor.isNativePlatform()) {
+      setInstalled(true)
+      return
+    }
+
     const onPrompt = (event: Event) => {
       event.preventDefault()
       setInstallEvent(event as InstallPromptEvent)
@@ -18,7 +29,10 @@ export default function PWAInstallButton() {
       setInstalled(true)
       setInstallEvent(null)
     }
-    if (window.matchMedia("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone) {
+    if (
+      window.matchMedia("(display-mode: standalone)").matches ||
+      (navigator as Navigator & { standalone?: boolean }).standalone
+    ) {
       setInstalled(true)
     }
     window.addEventListener("beforeinstallprompt", onPrompt)
@@ -32,6 +46,15 @@ export default function PWAInstallButton() {
   if (installed) return null
 
   const install = async () => {
+    const isAndroid = /Android/i.test(navigator.userAgent)
+
+    // On Android browser, provide the native APK instead of the browser PWA
+    // prompt. Android will ask the user to confirm the package installation.
+    if (isAndroid) {
+      window.location.href = ANDROID_APK_URL
+      return
+    }
+
     if (!installEvent) {
       window.alert("To install Speed Credit, use your browser menu and choose Install app or Add to Home Screen.")
       return
