@@ -13,7 +13,8 @@ function decodeKey(value: string): Uint8Array {
 }
 
 export default function PushNotifications({ basePath }: { basePath: "/api/v1/admin" | "/api/v1/client" }) {
-  const [status, setStatus] = useState<PushStatus | null>(null)\n  const [localEnabled, setLocalEnabled] = useState(false)
+  const [status, setStatus] = useState<PushStatus | null>(null)
+  const [localEnabled, setLocalEnabled] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
@@ -23,7 +24,10 @@ export default function PushNotifications({ basePath }: { basePath: "/api/v1/adm
   const refresh = async () => {
     try {
       const result = await api.get<PushStatus>(`${basePath}/push/status`)
-      setStatus(result)\n      const registration = await navigator.serviceWorker?.getRegistration("/")\n      const localSubscription = await registration?.pushManager.getSubscription()\n      setLocalEnabled(Boolean(localSubscription))
+      setStatus(result)
+      const registration = await navigator.serviceWorker?.getRegistration("/")
+      const localSubscription = await registration?.pushManager.getSubscription()
+      setLocalEnabled(Boolean(localSubscription))
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not check notification settings.")
     }
@@ -55,6 +59,7 @@ export default function PushNotifications({ basePath }: { basePath: "/api/v1/adm
         ...subscription.toJSON(),
         userAgent: navigator.userAgent,
       })
+      setLocalEnabled(true)
       await refresh()
       setMessage("Browser notifications are enabled on this device.")
     } catch (cause) {
@@ -71,6 +76,7 @@ export default function PushNotifications({ basePath }: { basePath: "/api/v1/adm
         await api.del(`${basePath}/push/subscribe`, { endpoint: subscription.endpoint })
         await subscription.unsubscribe()
       }
+      setLocalEnabled(false)
       await refresh()
       setMessage("Browser notifications were disabled on this device.")
     } catch (cause) {
