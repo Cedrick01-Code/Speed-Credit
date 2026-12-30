@@ -13,7 +13,6 @@ import {
   Users,
   Menu,
   X,
-  BookOpen,
   MessageCircle,
 } from "lucide-react"
 import { useAuth } from "../../contexts/AuthContext"
@@ -35,7 +34,6 @@ const navItems = [
   { label: "Controls", to: "/Maverickbugs/controls", icon: SlidersHorizontal },
   { label: "Backup & Restore", to: "/Maverickbugs/backups", icon: Database },
   { label: "WhatsApp link", to: "/Maverickbugs/whatsapp", icon: MessageCircle },
-  { label: "System Guide", to: "/guide", icon: BookOpen },
 ]
 
 export default function SecurityLayout() {
