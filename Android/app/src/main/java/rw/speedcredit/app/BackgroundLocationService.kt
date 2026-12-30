@@ -90,7 +90,7 @@ class BackgroundLocationService : Service() {
                 .header("Authorization", "Bearer $token").post(body).build()
             http.newCall(req).enqueue(object : okhttp3.Callback { override fun onFailure(call: okhttp3.Call, e: java.io.IOException) {}; override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) { response.close() } })
         }
-        getSharedPreferences("tracking", MODE_PRIVATE).edit().remove("accessToken").remove("refreshToken").apply()
+        trackingPrefs().edit().remove("trackingToken").apply()
         super.onDestroy()
     }
 
