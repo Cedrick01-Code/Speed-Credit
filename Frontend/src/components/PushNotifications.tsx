@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { BellRing, BellOff, CheckCircle2, AlertCircle, Loader2 } from "lucide-react"
-import { api } from "../../services/api"
+import { api } from "../services/api"
 
 type PushStatus = { enabled: boolean; devices: number }
 type PushKey = { publicKey: string }
