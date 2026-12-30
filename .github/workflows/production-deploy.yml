@@ -129,7 +129,18 @@ jobs:
         run: |
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT_JSON" > "$RUNNER_TEMP/firebase-service-account.json"
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-service-account.json"
-          npx --yes firebase-tools@16.0.1 hosting:sites:create speed-credit-d6443 --project speed-credit-d6443
+          set +e
+          output="$(npx --yes firebase-tools@16.0.1 hosting:sites:create speed-credit-d6443 --project speed-credit-d6443 2>&1)"
+          status=$?
+          set -e
+          printf '%s\n' "$output"
+          if [[ $status -eq 0 ]]; then
+            echo "Firebase Hosting site created."
+          elif grep -qiE 'already exists|Channel .* already exists' <<< "$output"; then
+            echo "Firebase Hosting live channel already exists; continuing to deployment."
+          else
+            exit "$status"
+          fi
       - uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
