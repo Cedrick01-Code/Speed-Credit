@@ -168,7 +168,7 @@ async function route(request,env,path){
  if(method==="GET"&&path==="/users"){
   const roles=(new URL(request.url).searchParams.get("role")??"").split(",").filter(Boolean);
   const valid=roles.filter(x=>["CLIENT","LOAN_ADMIN","SECURITY_ADMIN"].includes(x));
-  const sql=`SELECT id,fullName,email,phone,role,status,createdAt,lastLoginAt,firstLoginAt,suspendedAt,suspensionReason,failedLoginCount,lockedUntil,mfaEnabled FROM User ${valid.length?"WHERE role IN ("+valid.map(()=>"?").join(",")+")":""} ORDER BY createdAt DESC`;
+  const sql=`SELECT id,fullName,email,phone,role,status,createdAt,lastLoginAt,firstLoginAt,suspendedAt,suspensionReason,failedLoginCount,lockedUntil,mfaEnabled,district,sector,lat,lng,lastLocationVerifiedAt FROM User ${valid.length?"WHERE role IN ("+valid.map(()=>"?").join(",")+")":""} ORDER BY createdAt DESC`;
   const rows=await db.prepare(sql).bind(...valid).all();
   return ok(rows.results??[]);
  }
