@@ -1,0 +1,138 @@
+import { useCallback, useEffect, useState } from "react"
+import { Link } from "react-router"
+import { AlertTriangle, Crosshair, MapPin, RefreshCw, ShieldCheck } from "lucide-react"
+
+export type VerifiedLocation = { lat: number; lng: number; district: string; sector: string }
+
+type GateState = "checking" | "ready" | "blocked"
+type LocationContextValue = { location: VerifiedLocation | null }
+import { createContext, useContext } from "react"
+
+const LocationContext = createContext<LocationContextValue>({ location: null })
+export function useVerifiedLocation() { return useContext(LocationContext) }
+
+function getComponent(components: google.maps.GeocoderAddressComponent[] | any[], types: string[]): string {
+  for (const type of types) {
+    const match = components.find((item) => Array.isArray(item.types) && item.types.includes(type))
+    if (match?.long_name) return String(match.long_name)
+  }
+  return ""
+}
+
+export default function LocationGate({ children }: { children: React.ReactNode }) {
+  const [state, setState] = useState<GateState>("checking")
+  const [location, setLocation] = useState<VerifiedLocation | null>(null)
+  const [message, setMessage] = useState("Checking your location permission…")
+  const [attempt, setAttempt] = useState(0)
+
+  const clear = useCallback((reason: string) => {
+    setLocation(null)
+    setState("blocked")
+    setMessage(reason)
+  }, [])
+
+  const locate = useCallback(() => {
+    setState("checking")
+    setLocation(null)
+    setMessage("Requesting precise GPS coordinates…")
+    if (!("geolocation" in navigator)) {
+      clear("This browser does not support location services. Open Speed Credit in a modern browser and enable location access.")
+      return
+    }
+    navigator.geolocation.getCurrentPosition(async (position) => {
+      const lat = position.coords.latitude
+      const lng = position.coords.longitude
+      if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+        clear("The browser returned invalid GPS coordinates. Please retry.")
+        return
+      }
+      let district = ""
+      let sector = ""
+      const key = import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined
+      if (key) {
+        try {
+          const url = new URL("https://maps.googleapis.com/maps/api/geocode/json")
+          url.searchParams.set("latlng", `${lat},${lng}`)
+          url.searchParams.set("key", key)
+          const response = await fetch(url.toString())
+          if (!response.ok) throw new Error("Geocoding request failed")
+          const result = await response.json() as { status?: string; results?: Array<{ address_components?: Array<{ long_name: string; types: string[] }> }> }
+          const components = result.results?.[0]?.address_components ?? []
+          district = getComponent(components, ["administrative_area_level_2", "locality"])
+          sector = getComponent(components, ["administrative_area_level_3", "sublocality_level_1", "sublocality"])
+        } catch {
+          setMessage("GPS is available, but the address lookup could not complete. You can continue with coordinates; District and Sector may be unavailable.")
+        }
+      } else {
+        setMessage("GPS is available. Address lookup is not configured, so District and Sector may be unavailable.")
+      }
+      setLocation({ lat, lng, district, sector })
+      setState("ready")
+    }, (error) => {
+      const reason = error.code === error.PERMISSION_DENIED
+        ? "Location permission is denied. Enable it in your browser site settings, then retry."
+        : error.code === error.POSITION_UNAVAILABLE
+          ? "Your device could not determine its location. Turn on device location services and retry."
+          : "The GPS request timed out. Make sure location services are enabled and retry."
+      clear(reason)
+    }, { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 })
+  }, [clear])
+
+  useEffect(() => {
+    let active = true
+    let permission: PermissionStatus | null = null
+    const onChange = () => {
+      if (!active || !permission) return
+      if (permission.state === "denied") clear("Location permission was denied or revoked. Enable it in browser site settings to continue.")
+      else if (permission.state === "granted") locate()
+    }
+    if ("permissions" in navigator && navigator.permissions?.query) {
+      navigator.permissions.query({ name: "geolocation" as PermissionName })
+        .then((status) => {
+          if (!active) return
+          permission = status
+          status.addEventListener("change", onChange)
+          if (status.state === "denied") clear("Location permission is denied. Enable it in browser site settings to continue.")
+          else locate()
+        })
+        .catch(() => locate())
+    } else locate()
+    return () => {
+      active = false
+      permission?.removeEventListener("change", onChange)
+    }
+  }, [attempt, clear, locate])
+
+  if (state !== "ready" || !location) {
+    return (
+      <main className="min-h-screen bg-[#0b1120] text-slate-100 flex items-center justify-center px-5 py-12">
+        <section className="w-full max-w-lg rounded-3xl border border-[#26364e] bg-[#111827] p-8 text-center shadow-2xl">
+          <div className="mx-auto mb-5 grid h-14 w-14 place-items-center rounded-2xl bg-emerald-500/10 text-emerald-400"><MapPin size={27} /></div>
+          <p className="mb-2 text-xs uppercase tracking-[0.2em] text-emerald-400">Speed Credit · Location verification</p>
+          <h1 className="mb-3 text-2xl font-semibold">Enable precise location</h1>
+          <p className="mb-5 text-sm leading-6 text-slate-400">Precise location access is required to verify your District and Sector before signing in or creating an account.</p>
+          <div className="mb-5 rounded-xl border border-amber-500/20 bg-amber-500/5 p-4 text-left text-sm text-amber-200"><AlertTriangle size={16} className="mr-2 inline" />{message}</div>
+          <div className="mb-6 space-y-2 text-left text-sm text-slate-400">
+            <p><strong className="text-slate-200">To re-enable location:</strong></p>
+            <p>1. Select the lock or site-settings icon beside the website address.</p>
+            <p>2. Open Site settings or Permissions, then set Location to Allow.</p>
+            <p>3. Return here and select Retry / Enable Location.</p>
+          </div>
+          <button onClick={() => setAttempt((value) => value + 1)} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3 font-semibold text-white hover:bg-emerald-400"><RefreshCw size={17} />Retry / Enable Location</button>
+          <Link to="/" className="mt-5 inline-block text-sm text-slate-500 hover:text-slate-300">Back to landing page</Link>
+        </section>
+      </main>
+    )
+  }
+
+  return (
+    <LocationContext.Provider value={{ location }}>
+      <div className="mx-auto mt-3 mb-4 flex w-full max-w-3xl items-start gap-3 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-200">
+        <ShieldCheck size={18} className="mt-0.5 shrink-0" />
+        <div className="min-w-0 flex-1"><strong className="block text-sm">Location verified by browser GPS</strong><span>District: {location.district || "Unavailable"} · Sector: {location.sector || "Unavailable"}</span><span className="mt-1 block break-all font-mono text-[11px] text-emerald-300">{location.lat.toFixed(6)}, {location.lng.toFixed(6)}</span></div>
+        <Crosshair size={16} className="shrink-0" />
+      </div>
+      {children}
+    </LocationContext.Provider>
+  )
+}
