@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { Link } from "react-router"
 import { AlertTriangle, Crosshair, MapPin, RefreshCw, ShieldCheck } from "lucide-react"
 
@@ -24,14 +24,17 @@ export default function LocationGate({ children }: { children: React.ReactNode }
   const [location, setLocation] = useState<VerifiedLocation | null>(null)
   const [message, setMessage] = useState("Checking your location permission…")
   const [attempt, setAttempt] = useState(0)
+  const requestId = useRef(0)
 
   const clear = useCallback((reason: string) => {
+    requestId.current += 1
     setLocation(null)
     setState("blocked")
     setMessage(reason)
   }, [])
 
   const locate = useCallback(() => {
+    const currentRequest = ++requestId.current
     setState("checking")
     setLocation(null)
     setMessage("Requesting precise GPS coordinates…")
@@ -40,6 +43,7 @@ export default function LocationGate({ children }: { children: React.ReactNode }
       return
     }
     navigator.geolocation.getCurrentPosition(async (position) => {
+      if (currentRequest !== requestId.current) return
       const lat = position.coords.latitude
       const lng = position.coords.longitude
       if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
@@ -66,9 +70,11 @@ export default function LocationGate({ children }: { children: React.ReactNode }
       } else {
         setMessage("GPS is available. Address lookup is not configured, so District and Sector may be unavailable.")
       }
+      if (currentRequest !== requestId.current) return
       setLocation({ lat, lng, district, sector })
       setState("ready")
     }, (error) => {
+      if (currentRequest !== requestId.current) return
       const reason = error.code === error.PERMISSION_DENIED
         ? "Location permission is denied. Enable it in your browser site settings, then retry."
         : error.code === error.POSITION_UNAVAILABLE
@@ -83,8 +89,8 @@ export default function LocationGate({ children }: { children: React.ReactNode }
     let permission: PermissionStatus | null = null
     const onChange = () => {
       if (!active || !permission) return
-      if (permission.state === "denied") clear("Location permission was denied or revoked. Enable it in browser site settings to continue.")
-      else if (permission.state === "granted") locate()
+      if (permission.state !== "granted") clear("Location permission was denied or revoked. Enable it in browser site settings to continue.")
+      else locate()
     }
     if ("permissions" in navigator && navigator.permissions?.query) {
       navigator.permissions.query({ name: "geolocation" as PermissionName })
