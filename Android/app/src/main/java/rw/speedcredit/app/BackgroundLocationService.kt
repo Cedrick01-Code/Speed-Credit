@@ -35,8 +35,7 @@ class BackgroundLocationService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         token = intent?.getStringExtra("trackingToken") ?: trackingPrefs().getString("trackingToken", "").orEmpty()
         if (token.isBlank()) { stopSelf(); return START_NOT_STICKY }
-        refreshToken = intent?.getStringExtra("refreshToken") ?: getSharedPreferences("tracking", MODE_PRIVATE).getString("refreshToken", "").orEmpty()
-        getSharedPreferences("tracking", MODE_PRIVATE).edit().putString("accessToken", token).putString("refreshToken", refreshToken).apply()
+        trackingPrefs().edit().putString("trackingToken", token).apply()
         startForeground(4107, notification())
         beginUpdates()
         return START_STICKY
