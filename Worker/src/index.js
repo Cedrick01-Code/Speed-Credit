@@ -5,6 +5,7 @@ import { handleMessagingRequest } from "./messaging.js";
 import { handleSecurityRequest } from "./security.js";
 import { handlePublicRequest } from "./public.js";
 import { handleRealtimeRequest } from "./realtime.js";
+import { handleLocationRequest } from "./location.js";
 import { handleReportsRequest } from "./reports.js";
 import { runFinancialMaintenance, runReminderMaintenance, runSuspensionMaintenance, runAuditRetentionMaintenance } from "./financial-jobs.js";
 import { runCloudinaryOrphanCleanup } from "./cloudinary-cleanup.js";
@@ -140,6 +141,16 @@ export async function handleRequest(request, env = {}) {
     messageHeaders.set("access-control-allow-methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
     messageHeaders.set("vary", "Origin");
     return new Response(messageResponse.body, { status: messageResponse.status, headers: messageHeaders });
+  }
+
+  if (url.pathname.startsWith("/api/v1/location")) {
+    const locationResponse = await handleLocationRequest(request, env, url.pathname.slice("/api/v1/location".length) || "/");
+    const headers = new Headers(locationResponse.headers);
+    headers.set("access-control-allow-origin", origin);
+    headers.set("access-control-allow-headers", "Authorization, Content-Type, Idempotency-Key, X-PWA-Installed, X-PWA-Offline-Sync, X-PWA-Queued-At");
+    headers.set("access-control-allow-methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
+    headers.set("vary", "Origin");
+    return new Response(locationResponse.body, { status: locationResponse.status, headers });
   }
 
   const securityPrefix = url.pathname.startsWith("/api/v1/security") ? "/api/v1/security" : null;
