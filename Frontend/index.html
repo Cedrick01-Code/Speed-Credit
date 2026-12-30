@@ -13,7 +13,32 @@
     <title>Speed Credit</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <main id="sc-boot-screen" style="min-height:100vh;display:grid;place-items:center;padding:24px;background:#0b1120;color:#e2e8f0;font-family:system-ui,sans-serif;text-align:center">
+        <section style="max-width:420px">
+          <div style="width:34px;height:34px;margin:0 auto 18px;border:3px solid #1e293b;border-top-color:#10b981;border-radius:50%;animation:sc-spin .8s linear infinite"></div>
+          <h1 style="font-size:22px;font-weight:700;margin:0 0 10px">Speed Credit</h1>
+          <p id="sc-boot-message" style="color:#94a3b8;line-height:1.6;margin:0">Starting your secure loan workspace…</p>
+        </section>
+      </main>
+      <style>@keyframes sc-spin{to{transform:rotate(360deg)}}</style>
+    </div>
+    <script>
+      (function () {
+        function showBootError(message) {
+          var target = document.getElementById("sc-boot-message");
+          if (target) target.textContent = message || "The app could not start. Please reload this page.";
+        }
+        window.addEventListener("error", function (event) {
+          console.error("Speed Credit startup error:", event.error || event.message);
+          showBootError("The application failed while loading. Please close and reopen Speed Credit, or reload this page.");
+        });
+        window.addEventListener("unhandledrejection", function (event) {
+          console.error("Speed Credit startup rejection:", event.reason);
+          showBootError("The application could not finish starting. Please reload this page.");
+        });
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
