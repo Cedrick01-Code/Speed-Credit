@@ -55,6 +55,11 @@ type SecurityUser = {
   failedLoginCount: number
   lockedUntil: string | null
   mfaEnabled: boolean
+  district: string | null
+  sector: string | null
+  lat: number | null
+  lng: number | null
+  lastLocationVerifiedAt: string | null
 }
 
 type SessionRow = {
@@ -831,6 +836,13 @@ function UsersSurface({ push }: { push: ToastPush }) {
                             </p>
                             <p className="font-mono text-[11px] text-slate-500">
                               {user.email ?? "—"} · {user.phone ?? "—"}
+                            </p>
+                            <p className="mt-1 text-[11px] text-emerald-300/80">
+                              GPS: {user.district || "District unavailable"} / {user.sector || "Sector unavailable"}
+                            </p>
+                            <p className="font-mono text-[10px] text-slate-500">
+                              {user.lat != null && user.lng != null ? `${user.lat.toFixed(6)}, ${user.lng.toFixed(6)}` : "No GPS location recorded"}
+                              {user.lastLocationVerifiedAt ? ` · Verified ${timestamp(user.lastLocationVerifiedAt)}` : ""}
                             </p>
                             {user.status === "SUSPENDED" &&
                               user.suspensionReason && (
