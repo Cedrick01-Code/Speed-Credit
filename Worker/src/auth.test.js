@@ -44,3 +44,25 @@ test("unknown refresh tokens are rejected without changing sessions",async()=>{
   assert.match((await response.json()).message,/Invalid refresh token/);
   assert.equal(db.calls.filter(call=>call.kind==="run").length,0);
 });
+
+test("registration rejects a missing verified GPS location with 403",async()=>{
+  const db=mockD1(null);
+  const response=await handleAuthRequest(
+    new Request("https://api.test/api/v1/auth/register",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({fullName:"Test User",email:"test@example.com",password:"password123"})}),
+    {DB:db},
+    "/register",
+  );
+  assert.equal(response.status,403);
+  assert.match((await response.json()).message,/GPS location is required/);
+});
+
+test("login rejects out-of-range GPS coordinates with 403",async()=>{
+  const db=mockD1(null);
+  const response=await handleAuthRequest(
+    new Request("https://api.test/api/v1/auth/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({identifier:"test@example.com",password:"password123",verifiedLocation:{lat:95,lng:30,district:"Kigali",sector:"Nyarugenge"}})}),
+    {DB:db},
+    "/login",
+  );
+  assert.equal(response.status,403);
+  assert.match((await response.json()).message,/GPS location is required/);
+});
