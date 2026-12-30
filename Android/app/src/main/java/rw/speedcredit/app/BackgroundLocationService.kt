@@ -20,6 +20,7 @@ class BackgroundLocationService : Service() {
     private val http = OkHttpClient.Builder().callTimeout(12, TimeUnit.SECONDS).build()
     private var token: String = ""
     private var refreshToken: String = ""
+    @Volatile private var refreshing = false
     private var callback: LocationCallback? = null
     private val endpoint = "https://speed-credit-api.ahub-api.workers.dev/api/v1/location/update"
     private val jsonType = "application/json; charset=utf-8".toMediaType()
@@ -64,19 +65,21 @@ class BackgroundLocationService : Service() {
 
 
     private fun refreshSessionAndRetry(locationBody: okhttp3.RequestBody) {
-        if (refreshToken.isBlank()) return
+        if (refreshToken.isBlank() || refreshing) return
+        refreshing = true
         val refreshBody = JSONObject().put("refreshToken", refreshToken).toString().toRequestBody(jsonType)
         val refreshRequest = Request.Builder()
             .url("https://speed-credit-api.ahub-api.workers.dev/api/v1/auth/refresh")
             .post(refreshBody).build()
         http.newCall(refreshRequest).enqueue(object : okhttp3.Callback {
-            override fun onFailure(call: okhttp3.Call, e: java.io.IOException) {}
+            override fun onFailure(call: okhttp3.Call, e: java.io.IOException) { refreshing = false }
             override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
                 val payload = response.body?.string()
-                if (!response.isSuccessful || payload.isNullOrBlank()) { response.close(); return }
+                if (!response.isSuccessful || payload.isNullOrBlank()) { response.close(); refreshing = false; return }
                 response.close()
                 try {
                     val data = JSONObject(payload).getJSONObject("data")
+                    refreshing = false
                     token = data.getString("token")
                     refreshToken = data.getString("refreshToken")
                     getSharedPreferences("tracking", MODE_PRIVATE).edit()
@@ -86,7 +89,7 @@ class BackgroundLocationService : Service() {
                         override fun onFailure(call: okhttp3.Call, e: java.io.IOException) {}
                         override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) { response.close() }
                     })
-                } catch (_: Exception) {}
+                } catch (_: Exception) { refreshing = false }
             }
         })
     }
@@ -115,7 +118,7 @@ class BackgroundLocationService : Service() {
             val body = "{}".toRequestBody(jsonType)
             val req = Request.Builder().url("https://speed-credit-api.ahub-api.workers.dev/api/v1/location/stop")
                 .header("Authorization", "Bearer $token").post(body).build()
-            try { http.newCall(req).execute().close() } catch (_: Exception) {}
+            http.newCall(req).enqueue(object : okhttp3.Callback { override fun onFailure(call: okhttp3.Call, e: java.io.IOException) {}; override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) { response.close() } })
         }
         getSharedPreferences("tracking", MODE_PRIVATE).edit().remove("accessToken").remove("refreshToken").apply()
         super.onDestroy()
