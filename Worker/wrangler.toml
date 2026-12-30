@@ -15,6 +15,7 @@ migrations_dir = "migrations"
 [vars]
 FRONTEND_URL = "https://speed-credit.onrender.com"
 DEFAULT_AFTER_DAYS = "90"
+NVIDIA_MODEL = "meta/llama-3.3-70b-instruct"
 REMINDER_LEAD_DAYS = "3"
 FIRST_LOGIN_SUSPENSION_DAYS = "3"
 CLOUDINARY_ORPHAN_GRACE_HOURS = "24"
