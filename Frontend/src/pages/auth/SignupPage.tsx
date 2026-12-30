@@ -80,6 +80,7 @@ export default function SignupPage() {\n  const { location: verifiedLocation } =
       return
     }
 
+    if (!verifiedLocation) { setError("Precise location verification is required before creating an account."); return }
     setPending(true)
     try {
       await publicApi.post<RegisterResponse>(
