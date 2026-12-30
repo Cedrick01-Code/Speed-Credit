@@ -44,7 +44,7 @@ async function sendDelivery(env, delivery) {
         keys: { p256dh: delivery.p256dh, auth: delivery.auth },
       };
       const init = await buildPushPayload({
-        data: { title: delivery.title, body: delivery.message, url: "/notifications" },
+        data: { title: delivery.title, body: delivery.message, url: "/" },
         options: { ttl: 86400, urgency: "high" },
       }, subscription, {
         subject: env.VAPID_SUBJECT,
