@@ -1,5 +1,5 @@
-const SHELL_CACHE = "speed-credit-shell-v4"
-const ASSET_CACHE = "speed-credit-assets-v4"
+const SHELL_CACHE = "speed-credit-shell-v5"
+const ASSET_CACHE = "speed-credit-assets-v5"
 const APP_SHELL = ["/", "/index.html", "/manifest.webmanifest"]
 
 self.addEventListener("install", (event) => {
