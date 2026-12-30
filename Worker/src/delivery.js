@@ -123,6 +123,7 @@ export async function processNotificationDeliveries(db, env, now = new Date(), b
     ORDER BY d.createdAt ASC LIMIT ?`).bind(nowIso(now),Math.min(100,Math.max(1,batchSize))).all();
   let sent=0,failed=0;
   for (const delivery of rows.results??[]) {
+    if (delivery.channel === "PUSH" && (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY || !env.VAPID_SUBJECT)) continue;
     const previousAttempts=Number(delivery.attempts??0),attempt=previousAttempts+1;
     // A short lease prevents overlapping Cron invocations from sending the
     // same delivery concurrently. A crashed attempt becomes eligible again.
