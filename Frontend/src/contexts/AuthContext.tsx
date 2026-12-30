@@ -113,7 +113,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [user, idleLimitMs])
 
-  const login = async (identifier: string, password: string, verifiedLocation: VerifiedLocation): Promise<LoginResult> => {\n    verifiedLocationRef.current = verifiedLocation
+  const login = async (identifier: string, password: string, verifiedLocation: VerifiedLocation): Promise<LoginResult> => {
+    verifiedLocationRef.current = verifiedLocation
     try {
       const result = await publicApi.post<{
         token?: string
