@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Link } from "react-router"
-import { AlertTriangle, Crosshair, MapPin, RefreshCw, ShieldCheck } from "lucide-react"
+import { AlertTriangle, Crosshair, MapPin, ShieldCheck } from "lucide-react"
 import { createContext, useContext } from "react"
 
 export type VerifiedLocation = { lat: number; lng: number; district: string; sector: string }
@@ -26,7 +26,7 @@ const permissionHelp = [
   "1. Select the lock or site-settings icon beside the website address.",
   "2. Open Site settings / Permissions and set Location to Allow.",
   "3. If your browser offers a precise-location option, turn it on.",
-  "4. Return to Speed Credit and select Retry / Enable Location.",
+  "4. Return to Speed Credit and select Allow Location.",
   "",
   "On Android, also open Settings → Location and turn on Use location. Then return to the app."
 ].join("\n")
@@ -46,22 +46,16 @@ export default function LocationGate({ children }: { children: React.ReactNode }
   const [location, setLocation] = useState<VerifiedLocation | null>(null)
   const [message, setMessage] = useState("Your location is only requested when you choose to continue.")
   const requestId = useRef(0)
-  const lastAlert = useRef("")
-
-  const clear = useCallback((reason: string, alertText?: string) => {
+  const clear = useCallback((reason: string, helpText?: string) => {
     requestId.current += 1
     setLocation(null)
     setState("blocked")
-    setMessage(reason)
-    if (alertText && lastAlert.current !== alertText) {
-      lastAlert.current = alertText
-      window.alert(alertText)
-    }
+    // Keep recovery guidance inside the page instead of interrupting users with window.alert.
+    setMessage(helpText || reason)
   }, [])
 
   const locate = useCallback(() => {
     const currentRequest = ++requestId.current
-    lastAlert.current = ""
     setState("checking")
     setLocation(null)
     setMessage("Requesting precise GPS coordinates…")
@@ -206,7 +200,7 @@ export default function LocationGate({ children }: { children: React.ReactNode }
             <p>1. Select the lock or site-settings icon beside the website address.</p>
             <p>2. Open Site settings / Permissions, then set Location to Allow.</p>
             <p>3. Enable precise location on your device if that option is available.</p>
-            <p>4. Return here and select Retry / Enable Location.</p>
+            <p>4. Return here and select Allow Location.</p>
           </div>
           <button onClick={locate} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3 font-semibold text-white hover:bg-emerald-400"><MapPin size={17} />Allow Location</button>
           <Link to="/" className="mt-5 inline-block text-sm text-slate-500 hover:text-slate-300">Back to landing page</Link>
