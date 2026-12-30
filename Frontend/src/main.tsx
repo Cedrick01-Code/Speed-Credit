@@ -4,22 +4,31 @@ import App from "./App"
 import "./index.css"
 
 // Recover installed PWAs from stale service-worker and Cache Storage state.
-// This runs once per browser tab session, then reloads using the network shell.
-if ("serviceWorker" in navigator && !sessionStorage.getItem("sc.pwa-recovery.v1")) {
-  sessionStorage.setItem("sc.pwa-recovery.v1", "1")
-  void (async () => {
-    try {
-      const registrations = await navigator.serviceWorker.getRegistrations()
-      await Promise.all(registrations.map((registration) => registration.unregister()))
-      if ("caches" in window) {
-        const keys = await caches.keys()
-        await Promise.all(keys.map((key) => caches.delete(key)))
+// A one-time URL marker avoids depending on sessionStorage availability.
+if ("serviceWorker" in navigator) {
+  const recoveryUrl = new URL(window.location.href)
+  const alreadyRecovered = recoveryUrl.searchParams.get("__sc_pwa_recovered") === "1"
+
+  if (alreadyRecovered) {
+    recoveryUrl.searchParams.delete("__sc_pwa_recovered")
+    window.history.replaceState({}, "", recoveryUrl)
+  } else {
+    recoveryUrl.searchParams.set("__sc_pwa_recovered", "1")
+    window.history.replaceState({}, "", recoveryUrl)
+    void (async () => {
+      try {
+        const registrations = await navigator.serviceWorker.getRegistrations()
+        await Promise.all(registrations.map((registration) => registration.unregister()))
+        if ("caches" in window) {
+          const keys = await caches.keys()
+          await Promise.all(keys.map((key) => caches.delete(key)))
+        }
+        window.location.reload()
+      } catch (error) {
+        console.warn("Speed Credit PWA recovery failed:", error)
       }
-      window.location.reload()
-    } catch (error) {
-      console.warn("Speed Credit PWA recovery failed:", error)
-    }
-  })()
+    })()
+  }
 }
 
 class AppErrorBoundary extends React.Component<
