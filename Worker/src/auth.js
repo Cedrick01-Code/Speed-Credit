@@ -262,7 +262,7 @@ async function routeAuth(request, env, path) {
   const db = env.DB, context = contextOf(request);
   if (!db) throw new HttpError(503, "Database is unavailable.");
   if (request.method === "POST" && path === "/register") {
-    const data = await bodyOf(request);
+    const data = await bodyOf(request), verifiedLocation = verifiedLocationOf(data);
     const email = data.email ? requiredString(data.email, "Email", 3, 254).toLowerCase() : null;
     const phone = data.phone ? requiredString(data.phone, "Phone", 7, 20) : null;
     const password = requiredString(data.password, "Password", 8, 200);
@@ -273,6 +273,8 @@ async function routeAuth(request, env, path) {
     const clash = await db.prepare("SELECT id FROM User WHERE (? IS NOT NULL AND email = ?) OR (? IS NOT NULL AND phone = ?) LIMIT 1").bind(email,email,phone,phone).first();
     if (clash) throw new HttpError(409, "An account already exists for that email or phone.");
     const user = await createClientUser(db, { email, phone, fullName, passwordHash: await bcrypt.hash(password, 10) });
+    await saveVerifiedLocation(db, user.id, verifiedLocation);
+    Object.assign(user, verifiedLocation, { lastLocationVerifiedAt: nowIso() });
     await recordAudit(db, { userId: user.id, actorId: user.id, action: "ACCOUNT_REGISTERED", entityType: "User", entityId: user.id, ipAddress: context.ipAddress, userAgent: context.userAgent });
     return success({ user: publicUser(user), verificationRequired: false }, 201);
   }
@@ -287,7 +289,7 @@ async function routeAuth(request, env, path) {
     return success({ user: publicUser(user) });
   }
   if (request.method === "POST" && path === "/login") {
-    const data = await bodyOf(request), identifier = normalizeIdentifier(requiredString(data.identifier, "Identifier", 3, 200));
+    const data = await bodyOf(request), verifiedLocation = verifiedLocationOf(data), identifier = normalizeIdentifier(requiredString(data.identifier, "Identifier", 3, 200));
     const password = requiredString(data.password, "Password", 1, 200);
     const user = await findUserByIdentifier(db, identifier);
     if (!user) {
@@ -322,6 +324,8 @@ async function routeAuth(request, env, path) {
       await recordSecurityEvent(db, { userId: user.id, eventType: "ADMIN_MFA_SENT", severity: "LOW", ipAddress: context.ipAddress, userAgent: context.userAgent, metadata: { delivered: issued.ok } });
       return success({ mfaRequired: true, challenge: await signJwt({ sub: user.id, purpose: "MFA_PENDING", role: user.role, ipHash: await sha256(context.ipAddress) }, env.JWT_ACCESS_SECRET, 300), channel, delivered: issued.ok });
     }
+    await saveVerifiedLocation(db, user.id, verifiedLocation);
+    Object.assign(user, verifiedLocation, { lastLocationVerifiedAt: nowIso() });
     const session = await recordLoginSession(db, user, context, env);
     return success({ token: session.token, refreshToken: session.refreshToken, user: publicUser(user) });
   }
@@ -334,6 +338,8 @@ async function routeAuth(request, env, path) {
     await consumeCode(db, (user.phone && user.phoneVerified ? user.phone : user.email) ?? "", "ADMIN_MFA", code, user.id);
     const policy = await getSecurityPolicy(db), denial = await ipPolicyDenial(db, user.role, context, policy);
     if (denial) throw new HttpError(403, denial);
+    await saveVerifiedLocation(db, user.id, verifiedLocation);
+    Object.assign(user, verifiedLocation, { lastLocationVerifiedAt: nowIso() });
     const session = await recordLoginSession(db, user, context, env);
     await recordAudit(db, { userId: user.id, actorId: user.id, action: "LOGIN_MFA", entityType: "Session", entityId: session.sessionId, ipAddress: context.ipAddress, userAgent: context.userAgent });
     return success({ token: session.token, refreshToken: session.refreshToken, user: publicUser(user) });
