@@ -86,7 +86,7 @@ export default function LiveLocationTracker({enabled}:LiveLocationTrackerProps){
   </div>
   <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-800 pt-2">
    <span className="flex items-center gap-1 text-[10px] text-slate-500"><ShieldCheck size={12}/> User-controlled GPS sharing</span>
-   {window.SpeedCreditNative&&sharing&&<button onClick={()=>void enableAndroidBackground()} className="rounded-lg border border-sky-500/30 px-2 py-1.5 text-[10px] text-sky-300 hover:bg-sky-500/10">Enable Android background</button>}
+   {window.SpeedCreditNative&&sharing&&lastSent&&<button onClick={()=>void enableAndroidBackground()} className="rounded-lg border border-sky-500/30 px-2 py-1.5 text-[10px] text-sky-300 hover:bg-sky-500/10">Enable Android background</button>}
    {sharing?<button onClick={()=>void stop()} className="inline-flex items-center gap-1 rounded-lg border border-red-500/30 px-3 py-1.5 text-xs text-red-300 hover:bg-red-500/10"><MapPinOff size={13}/>Stop sharing</button>:<button onClick={start} className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"><MapPin size={13}/>Start sharing</button>}
   </div>
  </div>;
