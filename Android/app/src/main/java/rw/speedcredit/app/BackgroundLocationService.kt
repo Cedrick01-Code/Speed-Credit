@@ -7,6 +7,8 @@ import android.app.Service
 import android.content.Intent
 import android.os.Build
 import android.os.IBinder
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
 import com.google.android.gms.location.*
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -16,6 +18,7 @@ import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 class BackgroundLocationService : Service() {
+    private fun trackingPrefs() = EncryptedSharedPreferences.create(this, "tracking_secure", MasterKey.Builder(this).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(), EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV, EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM)
     private lateinit var client: FusedLocationProviderClient
     private val http = OkHttpClient.Builder().callTimeout(12, TimeUnit.SECONDS).build()
     private var token: String = ""
@@ -32,7 +35,7 @@ class BackgroundLocationService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        token = intent?.getStringExtra("accessToken") ?: getSharedPreferences("tracking", MODE_PRIVATE).getString("accessToken", "").orEmpty()
+        token = intent?.getStringExtra("accessToken") ?: trackingPrefs().getString("accessToken", "").orEmpty()
         if (token.isBlank()) { stopSelf(); return START_NOT_STICKY }
         refreshToken = intent?.getStringExtra("refreshToken") ?: getSharedPreferences("tracking", MODE_PRIVATE).getString("refreshToken", "").orEmpty()
         getSharedPreferences("tracking", MODE_PRIVATE).edit().putString("accessToken", token).putString("refreshToken", refreshToken).apply()
