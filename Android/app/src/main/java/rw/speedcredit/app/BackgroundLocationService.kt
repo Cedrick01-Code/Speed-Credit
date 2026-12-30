@@ -60,7 +60,7 @@ class BackgroundLocationService : Service() {
             }
         }
         callback = listener
-        client.requestLocationUpdates(request, listener, mainLooper)
+        try { client.requestLocationUpdates(request, listener, mainLooper) } catch (_: SecurityException) { stopSelf() }
     }
 
 
