@@ -12,7 +12,7 @@ import {
   Shield,
   PlusCircle,
   FileText,
-  BookOpen,
+  MessageCircle,
 } from "lucide-react"
 import { useAuth } from "../../contexts/AuthContext"
 import { X } from "lucide-react"
@@ -27,6 +27,7 @@ const navItems = [
   { label: "Notifications", to: "/client/notifications", icon: Bell },
   { label: "Profile", to: "/client/profile", icon: User },
   { label: "Security", to: "/client/security", icon: Shield },
+  { label: "Assistant", to: "/client/assistant", icon: MessageCircle },
   { label: "System Guide", to: "/guide", icon: BookOpen },
 ]
 
