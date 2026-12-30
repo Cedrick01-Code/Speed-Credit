@@ -252,10 +252,10 @@ async function notifySecurityAdmins(db, user) {
   const admins = await db.prepare("SELECT id FROM User WHERE role = 'SECURITY_ADMIN' AND status = 'ACTIVE'").all();
   const timestamp = nowIso();
   for (const admin of admins.results ?? []) {
+    const notificationId = newId();
     await db.prepare("INSERT INTO Notification (id,userId,title,message,type,read,createdAt) VALUES (?,?,?,?,?,0,?)")
-      .bind(newId(), admin.id, "Loan admin requested a password change", `${user.fullName ?? user.email ?? user.phone} asked to change their password. Review it in the security portal.`, "INFO", timestamp).run();
-    const latest = await db.prepare("SELECT id FROM Notification WHERE userId=? AND createdAt=? ORDER BY rowid DESC LIMIT 1").bind(admin.id,timestamp).first();
-    if (latest?.id) await queueNotificationDeliveries(db,latest.id,admin.id);
+      .bind(notificationId, admin.id, "Loan admin requested a password change", `${user.fullName ?? user.email ?? user.phone} asked to change their password. Review it in the security portal.`, "INFO", timestamp).run();
+    await queueNotificationDeliveries(db, notificationId, admin.id);
   }
 }
 async function routeAuth(request, env, path) {
