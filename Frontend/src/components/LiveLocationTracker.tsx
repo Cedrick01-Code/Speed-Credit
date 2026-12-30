@@ -12,9 +12,10 @@ export default function LiveLocationTracker({enabled}:LiveLocationTrackerProps){
  const watchId=useRef<number|null>(null);
  const latest=useRef<Coords|null>(null);
  const busy=useRef(false);
+ const sharingRef=useRef(false);
 
  const sendLatest=async()=>{
-  if(!latest.current||busy.current||!sharing)return;
+  if(!latest.current||busy.current||!sharingRef.current)return;
   busy.current=true;
   try{
    await api.post("/api/v1/location/update",latest.current);
@@ -26,7 +27,7 @@ export default function LiveLocationTracker({enabled}:LiveLocationTrackerProps){
 
  const stop=async()=>{
   if(watchId.current!==null&&"geolocation"in navigator)navigator.geolocation.clearWatch(watchId.current);
-  watchId.current=null;latest.current=null;setSharing(false);
+  watchId.current=null;latest.current=null;sharingRef.current=false;setSharing(false);
   try{await api.post("/api/v1/location/stop");}catch{/* session may already have ended */}
  };
 
@@ -37,11 +38,11 @@ export default function LiveLocationTracker({enabled}:LiveLocationTrackerProps){
   const id=navigator.geolocation.watchPosition(
    position=>{
     latest.current={lat:position.coords.latitude,lng:position.coords.longitude,accuracy:position.coords.accuracy};
-    setSharing(true);
+    sharingRef.current=true;setSharing(true);
     void sendLatest();
    },
    error=>{
-    setSharing(false);
+    sharingRef.current=false;setSharing(false);
     setMessage(error.code===error.PERMISSION_DENIED?"Location permission was denied. Enable it in browser settings to share again.":"GPS is temporarily unavailable. Check device location services and retry.");
    },
    {enableHighAccuracy:true,maximumAge:0,timeout:20000}
