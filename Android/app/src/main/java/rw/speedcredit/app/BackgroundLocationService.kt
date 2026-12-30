@@ -19,6 +19,7 @@ class BackgroundLocationService : Service() {
     private lateinit var client: FusedLocationProviderClient
     private val http = OkHttpClient.Builder().callTimeout(12, TimeUnit.SECONDS).build()
     private var token: String = ""
+    private var refreshToken: String = ""
     private var callback: LocationCallback? = null
     private val endpoint = "https://speed-credit-api.ahub-api.workers.dev/api/v1/location/update"
     private val jsonType = "application/json; charset=utf-8".toMediaType()
@@ -32,7 +33,8 @@ class BackgroundLocationService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         token = intent?.getStringExtra("accessToken") ?: getSharedPreferences("tracking", MODE_PRIVATE).getString("accessToken", "").orEmpty()
         if (token.isBlank()) { stopSelf(); return START_NOT_STICKY }
-        getSharedPreferences("tracking", MODE_PRIVATE).edit().putString("accessToken", token).apply()
+        refreshToken = intent?.getStringExtra("refreshToken") ?: getSharedPreferences("tracking", MODE_PRIVATE).getString("refreshToken", "").orEmpty()
+        getSharedPreferences("tracking", MODE_PRIVATE).edit().putString("accessToken", token).putString("refreshToken", refreshToken).apply()
         startForeground(4107, notification())
         beginUpdates()
         return START_STICKY
@@ -52,12 +54,41 @@ class BackgroundLocationService : Service() {
                 val req = Request.Builder().url(endpoint).header("Authorization", "Bearer $token").post(body).build()
                 http.newCall(req).enqueue(object : okhttp3.Callback {
                     override fun onFailure(call: okhttp3.Call, e: java.io.IOException) {}
-                    override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) { response.close() }
+                    override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) { val unauthorized = response.code == 401; response.close(); if (unauthorized) refreshSessionAndRetry(body) }
                 })
             }
         }
         callback = listener
         client.requestLocationUpdates(request, listener, mainLooper)
+    }
+
+
+    private fun refreshSessionAndRetry(locationBody: okhttp3.RequestBody) {
+        if (refreshToken.isBlank()) return
+        val refreshBody = JSONObject().put("refreshToken", refreshToken).toString().toRequestBody(jsonType)
+        val refreshRequest = Request.Builder()
+            .url("https://speed-credit-api.ahub-api.workers.dev/api/v1/auth/refresh")
+            .post(refreshBody).build()
+        http.newCall(refreshRequest).enqueue(object : okhttp3.Callback {
+            override fun onFailure(call: okhttp3.Call, e: java.io.IOException) {}
+            override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
+                val payload = response.body?.string()
+                if (!response.isSuccessful || payload.isNullOrBlank()) { response.close(); return }
+                response.close()
+                try {
+                    val data = JSONObject(payload).getJSONObject("data")
+                    token = data.getString("token")
+                    refreshToken = data.getString("refreshToken")
+                    getSharedPreferences("tracking", MODE_PRIVATE).edit()
+                        .putString("accessToken", token).putString("refreshToken", refreshToken).apply()
+                    val retry = Request.Builder().url(endpoint).header("Authorization", "Bearer $token").post(locationBody).build()
+                    http.newCall(retry).enqueue(object : okhttp3.Callback {
+                        override fun onFailure(call: okhttp3.Call, e: java.io.IOException) {}
+                        override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) { response.close() }
+                    })
+                } catch (_: Exception) {}
+            }
+        })
     }
 
     private fun createChannel() {
@@ -86,7 +117,7 @@ class BackgroundLocationService : Service() {
                 .header("Authorization", "Bearer $token").post(body).build()
             try { http.newCall(req).execute().close() } catch (_: Exception) {}
         }
-        getSharedPreferences("tracking", MODE_PRIVATE).edit().remove("accessToken").apply()
+        getSharedPreferences("tracking", MODE_PRIVATE).edit().remove("accessToken").remove("refreshToken").apply()
         super.onDestroy()
     }
 
