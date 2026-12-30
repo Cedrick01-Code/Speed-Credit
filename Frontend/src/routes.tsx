@@ -19,6 +19,7 @@ import ClientPaymentEvidence from "./pages/client/ClientPaymentEvidence"
 import ClientNotifications from "./pages/client/ClientNotifications"
 import ClientProfile from "./pages/client/ClientProfile"
 import ClientSecurity from "./pages/client/ClientSecurity"
+import ClientAssistant from "./pages/client/ClientAssistant"
 
 import AdminDashboard from "./pages/admin/AdminDashboard"
 import AdminClients from "./pages/admin/AdminClients"
@@ -62,6 +63,7 @@ export const router = createBrowserRouter([
       { path: "notifications", Component: ClientNotifications },
       { path: "profile", Component: ClientProfile },
       { path: "security", Component: ClientSecurity },
+      { path: "assistant", Component: ClientAssistant },
     ],
   },
 
