@@ -91,6 +91,7 @@ export default function LoginPage() {
   const portal = portalOf(location.pathname, location.search)
   const { user, login, loginMfa, signedOutReason, clearSignedOutReason } =
     useAuth()
+  const { location: verifiedLocation } = useVerifiedLocation()
 
   const [identifier, setIdentifier] = useState("")
   const [password, setPassword] = useState("")
@@ -125,8 +126,9 @@ export default function LoginPage() {
       setError("Enter your email or phone number and your password.")
       return
     }
+    if (!verifiedLocation) { setError("Precise location verification is required before signing in."); return }
     setPending(true)
-    const result = await login(identifier.trim(), password)
+    const result = await login(identifier.trim(), password, verifiedLocation)
     setPending(false)
     if (result.success) return
     if (result.mfaRequired && result.challenge) {
