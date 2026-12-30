@@ -85,11 +85,54 @@ async function notifyRole(db, role, title, message, type, entityType, entityId, 
   for (const user of rows.results ?? []) await insertNotification(db, user.id, title, message, type, loanId, entityType, entityId);
 }
 function ctxMeta(auth) { return { ipAddress: auth.context.ipAddress, userAgent: auth.context.userAgent, country: auth.context.country, region: auth.context.region, city: auth.context.city, latitude: auth.context.latitude, longitude: auth.context.longitude, timezone: auth.context.timezone, deviceInfo: auth.context.deviceInfo }; }
-async function clientRoute(request, env, path) {
+
+async function handlePushRoute(request, env, path, userId) {
+  const db = env.DB, method = request.method;
+  if (method === "GET" && path === "/push/public-key") {
+    if (!env.VAPID_PUBLIC_KEY) throw new RouteError(503, "Browser notifications are not configured yet.");
+    return ok({ publicKey: env.VAPID_PUBLIC_KEY });
+  }
+  if (method === "GET" && path === "/push/status") {
+    const row = await db.prepare("SELECT COUNT(*) AS total FROM PushSubscription WHERE userId=?").bind(userId).first();
+    return ok({ enabled: Number(row?.total ?? 0) > 0, devices: Number(row?.total ?? 0) });
+  }
+  if (method === "POST" && path === "/push/subscribe") {
+    const data = await readBody(request);
+    const endpoint = str(data.endpoint, "Push endpoint", 20, 2048);
+    let parsed;
+    try { parsed = new URL(endpoint); } catch { throw new RouteError(400, "Push endpoint is invalid."); }
+    const host = parsed.hostname.toLowerCase();
+    const allowedHost = host === "fcm.googleapis.com" || host.endsWith(".push.services.mozilla.com") ||
+      host === "push.services.mozilla.com" || host === "web.push.apple.com" ||
+      host.endsWith(".notify.windows.com") || host.endsWith(".push.apple.com");
+    if (parsed.protocol !== "https:" || !allowedHost || parsed.username || parsed.password) {
+      throw new RouteError(400, "Push endpoint provider is not supported.");
+    }
+    const p256dh = str(data.keys?.p256dh, "Push encryption key", 40, 200);
+    const auth = str(data.keys?.auth, "Push authentication key", 16, 100);
+    const expirationTime = data.expirationTime == null ? null : Number(data.expirationTime);
+    if (expirationTime !== null && !Number.isFinite(expirationTime)) throw new RouteError(400, "Push expiration time is invalid.");
+    const timestamp = iso();
+    await db.prepare(`INSERT INTO PushSubscription (id,userId,endpoint,p256dh,auth,expirationTime,userAgent,createdAt,updatedAt)
+      VALUES (?,?,?,?,?,?,?,?,?)
+      ON CONFLICT(endpoint) DO UPDATE SET userId=excluded.userId,p256dh=excluded.p256dh,auth=excluded.auth,
+        expirationTime=excluded.expirationTime,userAgent=excluded.userAgent,updatedAt=excluded.updatedAt`)
+      .bind(uid(),userId,endpoint,p256dh,auth,expirationTime,data.userAgent ? String(data.userAgent).slice(0,500) : null,timestamp,timestamp).run();
+    return ok({ subscribed: true });
+  }
+  if (method === "DELETE" && path === "/push/subscribe") {
+    const data = await readBody(request);
+    const endpoint = str(data.endpoint, "Push endpoint", 20, 2048);
+    const result = await db.prepare("DELETE FROM PushSubscription WHERE userId=? AND endpoint=?").bind(userId,endpoint).run();
+    return ok({ unsubscribed: Number(result.meta?.changes ?? 0) > 0 });
+  }
+  return null;
+}
+\nasync function clientRoute(request, env, path) {
   const auth = await authenticate(request, env);
   if (env.API_RATE_LIMITER) { const { success } = await env.API_RATE_LIMITER.limit({ key: `user:${auth.user.id}` }); if (!success) throw new RouteError(429, "Too many requests. Please slow down."); }
   if (auth.user.role !== "CLIENT") throw new RouteError(403, "Client portal only.");
-  const db = env.DB, userId = auth.user.id, method = request.method;
+  const db = env.DB, userId = auth.user.id, method = request.method;\n  const pushResponse = await handlePushRoute(request, env, path, userId);\n  if (pushResponse) return pushResponse;
   if (method === "GET" && path === "/profile") {
     const contacts = await db.prepare("SELECT id,type,value,verified,createdAt FROM RecoveryContact WHERE userId = ? ORDER BY createdAt").bind(userId).all();
     return ok({ id: auth.user.id, fullName: auth.user.fullName, email: auth.user.email, phone: auth.user.phone, nationalId: auth.user.nationalId, address: auth.user.address, status: auth.user.status, role: auth.user.role, emailVerified: auth.user.emailVerified, phoneVerified: auth.user.phoneVerified, createdAt: auth.user.createdAt, lastLoginAt: auth.user.lastLoginAt, firstLoginAt: auth.user.firstLoginAt, recoveryContacts: contacts.results ?? [] });
@@ -319,7 +362,7 @@ async function clientRoute(request, env, path) {
 async function adminRoute(request, env, path) {
   const auth = await requireRoles(request, env, ["LOAN_ADMIN"]);
   if (env.API_RATE_LIMITER) { const { success } = await env.API_RATE_LIMITER.limit({ key: `user:${auth.user.id}` }); if (!success) throw new RouteError(429, "Too many requests. Please slow down."); }
-  const db = env.DB, actorId = auth.user.id, method = request.method;
+  const db = env.DB, actorId = auth.user.id, method = request.method;\n  const pushResponse = await handlePushRoute(request, env, path, actorId);\n  if (pushResponse) return pushResponse;
   // Admin notification feed: scope every operation to the authenticated Loan Admin.
   if (method === "GET" && path === "/notifications") {
     const rows = await db.prepare("SELECT * FROM Notification WHERE userId = ? ORDER BY createdAt DESC LIMIT 100").bind(actorId).all();
