@@ -123,6 +123,13 @@ jobs:
             echo "Missing FIREBASE_WEB_API_KEY or FIREBASE_WEB_APP_ID repository secret." >&2
             exit 1
           fi
+      - name: Recreate the Firebase Hosting site if it was deleted
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SPEED_CREDIT_D6443 }}
+        run: |
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT_JSON" > "$RUNNER_TEMP/firebase-service-account.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-service-account.json"
+          npx --yes firebase-tools@16.0.1 hosting:sites:create speed-credit-d6443 --project speed-credit-d6443
       - uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
