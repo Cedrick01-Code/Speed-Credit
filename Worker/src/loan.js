@@ -320,6 +320,45 @@ async function adminRoute(request, env, path) {
   const auth = await requireRoles(request, env, ["LOAN_ADMIN"]);
   if (env.API_RATE_LIMITER) { const { success } = await env.API_RATE_LIMITER.limit({ key: `user:${auth.user.id}` }); if (!success) throw new RouteError(429, "Too many requests. Please slow down."); }
   const db = env.DB, actorId = auth.user.id, method = request.method;
+  // Admin dashboard aggregates are deliberately served from the same D1 database
+  // as the rest of the loan workflow. Keep this route behind the LOAN_ADMIN guard.
+  if (method === "GET" && path === "/dashboard") {
+    const [aggregates, clients, overdue, disbursements] = await Promise.all([
+      db.prepare("SELECT status,COUNT(*) AS count,SUM(principalAmount) AS principal,SUM(outstandingBalance) AS outstanding,SUM(totalPaid) AS repaid,SUM(totalInterest) AS interest,SUM(totalPenalties) AS penalties FROM Loan GROUP BY status").all(),
+      db.prepare("SELECT COUNT(*) AS total FROM User WHERE role='CLIENT'").first(),
+      db.prepare("SELECT COUNT(DISTINCT loanId) AS total FROM LoanSchedule WHERE status='OVERDUE'").first(),
+      db.prepare("SELECT COALESCE(SUM(amount),0) AS total FROM LoanTransaction WHERE type='DISBURSEMENT'").first(),
+    ]);
+    const rows = aggregates.results ?? [];
+    const sum = (field) => rows.reduce((total, row) => total + Number(row[field] ?? 0), 0);
+    const byStatus = (status) => rows.find((row) => row.status === status);
+    return ok({
+      totalClients: Number(clients?.total ?? 0),
+      activeLoans: Number(byStatus("ACTIVE")?.count ?? 0),
+      pendingLoans: ["APPROVED", "PENDING_REVIEW", "APPLICATION"].reduce((total, status) => total + Number(byStatus(status)?.count ?? 0), 0),
+      completedLoans: Number(byStatus("COMPLETED")?.count ?? 0),
+      overdueLoans: Number(overdue?.total ?? 0),
+      totalLoaned: sum("principal"),
+      totalRepaid: sum("repaid"),
+      totalOutstanding: sum("outstanding"),
+      totalInterest: sum("interest"),
+      totalPenalties: sum("penalties"),
+      disbursements: Number(disbursements?.total ?? 0),
+    });
+  }
+  if (method === "GET" && path === "/clients") {
+    const search = new URL(request.url).searchParams.get("search") ?? "";
+    const pattern = `%${search}%`;
+    const rows = await db.prepare(`SELECT u.id,u.fullName,u.email,u.phone,u.nationalId,u.address,u.status,u.createdAt,u.lastLoginAt,u.firstLoginAt,
+      (SELECT COUNT(*) FROM Loan l WHERE l.clientId=u.id) AS loanCount
+      FROM User u
+      WHERE u.role='CLIENT' AND (?='' OR u.fullName LIKE ? OR u.email LIKE ? OR u.phone LIKE ?)
+      ORDER BY u.createdAt DESC LIMIT 500`).bind(search, pattern, pattern, pattern).all();
+    return ok((rows.results ?? []).map((row) => {
+      const { loanCount, ...user } = row;
+      return { ...user, _count: { loans: Number(loanCount ?? 0) } };
+    }));
+  }
   if (method === "GET" && path === "/applications") {
     const rows = await db.prepare(`SELECT a.*, u.id AS client_id, u.fullName AS client_fullName, u.email AS client_email, u.phone AS client_phone, u.status AS client_status
       FROM LoanApplication a JOIN User u ON u.id = a.clientId WHERE a.status IN ('SUBMITTED','UNDER_REVIEW') ORDER BY a.createdAt DESC`).all();
