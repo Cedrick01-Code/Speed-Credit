@@ -182,7 +182,7 @@ export default function LoginPage() {
   const submitReset = async (event: React.FormEvent) => {
     event.preventDefault()
     resetFlow()
-    if (target.trim().length < 3 || !/^\\d{6}$/.test(code) || newPassword.length < 8) {
+    if (target.trim().length < 3 || !/^\d{6}$/.test(code) || newPassword.length < 8) {
       setError("Enter the contact, the 6-digit recovery code and a new password of at least 8 characters.")
       return
     }
