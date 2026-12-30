@@ -3,6 +3,7 @@ import { useApiData, useAction } from "../../hooks/useApi"
 import { api } from "../../services/api"
 import { formatDate } from "../../utils/format"
 import type { ApiNotification } from "../../types"
+import PushNotifications from "../../components/PushNotifications"
 import {
   Bell,
   CheckCircle,
@@ -102,7 +103,7 @@ export default function ClientNotifications() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6">\n      <PushNotifications basePath="/api/v1/client" />
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-8">
         <div>
           <h1 className="font-display text-2xl md:text-3xl text-slate-100 mb-1">
