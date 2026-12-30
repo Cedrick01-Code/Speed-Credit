@@ -36,17 +36,21 @@ import AdminNotifications from "./pages/admin/AdminNotifications"
 import AdminMessages from "./pages/admin/AdminMessages"
 
 import SecurityDashboard from "./pages/security/SecurityDashboard"
+import LocationGate from "./components/LocationGate"
+
+function GatedLogin() { return <LocationGate><LoginPage /></LocationGate> }
+function GatedSignup() { return <LocationGate><SignupPage /></LocationGate> }
 
 export const router = createBrowserRouter([
   { path: "/", Component: HomePage },
   { path: "/guide", Component: SystemGuide },
-  { path: "/login", Component: LoginPage },
-  { path: "/signup", Component: SignupPage },
+  { path: "/login", Component: GatedLogin },
+  { path: "/signup", Component: GatedSignup },
   { path: "/forgot-password", Component: LoginPage },
   { path: "/verify", Component: LoginPage },
   { path: "/reset-password", Component: LoginPage },
-  { path: "/Loanadmin/login", Component: LoginPage },
-  { path: "/Maverickbugs/login", Component: LoginPage },
+  { path: "/Loanadmin/login", Component: GatedLogin },
+  { path: "/Maverickbugs/login", Component: GatedLogin },
 
   {
     path: "/client",
