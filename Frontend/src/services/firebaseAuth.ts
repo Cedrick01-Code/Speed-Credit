@@ -78,6 +78,7 @@ export async function resendVerificationEmail(
     throw new Error("Sign in before requesting another verification email.");
   }
 
+  await setPersistence(auth, browserLocalPersistence)
   await sendEmailVerification(user);
 }
 
