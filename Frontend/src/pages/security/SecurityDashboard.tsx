@@ -24,6 +24,7 @@ import {
 import { API_BASE_URL, ApiError, api, downloadFile, signOutEverywhere } from "../../services/api"
 import { useAction, useApiData } from "../../hooks/useApi"
 import { formatShortDate } from "../../utils/format"
+import { MapPin } from "lucide-react"
 import { ToastContainer, type ToastType } from "../../components/ui/Toast"
 import StatCard from "../../components/ui/StatCard"
 import type { UserRole, UserStatus } from "../../types"
@@ -414,6 +415,31 @@ function readableError(error: unknown): string {
 
 /* ----------------------------------------------------------------- overview */
 
+type LiveLocationRow = {userId:string;lat:number;lng:number;accuracy:number|null;district:string|null;sector:string|null;updatedAt:string;fullName:string|null;email:string|null;phone:string|null;role:UserRole};
+function LiveLocationsPanel(){
+ const [rows,setRows]=useState<LiveLocationRow[]>([]);
+ const [error,setError]=useState<string|null>(null);
+ const [loading,setLoading]=useState(true);
+ useEffect(()=>{
+  let active=true;
+  const load=async()=>{try{const data=await api.get<LiveLocationRow[]>("/api/v1/security/locations/live");if(active){setRows(data??[]);setError(null);}}catch(e){if(active)setError(e instanceof Error?e.message:"Could not load live locations.");}finally{if(active)setLoading(false);}};
+  void load();const timer=window.setInterval(()=>void load(),15000);
+  return()=>{active=false;window.clearInterval(timer);};
+ },[]);
+ return <Panel title="Live user locations" sub="Opt-in GPS shares only · refreshes every 15 seconds · inactive shares expire automatically">
+  {error&&<p className="mb-3 text-xs text-red-300">{error}</p>}
+  {loading&&rows.length===0?<Loading label="Loading active location shares…"/>:rows.length===0?<Empty icon={MapPin} text="No users are currently sharing their live location."/>:
+   <div className="space-y-3">{rows.map(row=><div key={row.userId} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#1e2d45] bg-[#0d1626] p-3">
+    <div className="min-w-0"><p className="truncate text-sm font-semibold text-slate-100">{row.fullName??row.email??row.phone??"User"}</p>
+     <p className="mt-0.5 text-[11px] text-slate-400">{row.role} · {row.district??"District unavailable"} / {row.sector??"Sector unavailable"}</p>
+     <p className="mt-1 font-mono text-[11px] text-emerald-300">{row.lat.toFixed(6)}, {row.lng.toFixed(6)}{row.accuracy!=null? ` · ±${Math.round(row.accuracy)} m`:""}</p>
+     <p className="mt-1 text-[10px] text-slate-500">Updated {timestamp(row.updatedAt)}</p>
+    </div>
+    <a className={ghostButton} href={`https://www.google.com/maps?q=${row.lat},${row.lng}`} target="_blank" rel="noreferrer">Open map</a>
+   </div>)}</div>}
+ </Panel>;
+}
+
 function OverviewSurface({ push }: { push: ToastPush }) {
   const overview = useApiData<Overview>("/api/v1/security/overview")
   const users = useApiData<SecurityUser[]>("/api/v1/security/users")
@@ -437,6 +463,8 @@ function OverviewSurface({ push }: { push: ToastPush }) {
           onRetry={() => void overview.reload()}
         />
       )}
+
+      <LiveLocationsPanel />
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <StatCard
