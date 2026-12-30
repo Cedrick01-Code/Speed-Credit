@@ -3,21 +3,23 @@ import ReactDOM from "react-dom/client"
 import App from "./App"
 import "./index.css"
 
-if ("serviceWorker" in navigator) {
-  const hadController = Boolean(navigator.serviceWorker.controller)
-  let reloadingForUpdate = false
-  navigator.serviceWorker.addEventListener("controllerchange", () => {
-    if (hadController && !reloadingForUpdate) {
-      reloadingForUpdate = true
+// Recover installed PWAs from stale service-worker and Cache Storage state.
+// This runs once per browser tab session, then reloads using the network shell.
+if ("serviceWorker" in navigator && !sessionStorage.getItem("sc.pwa-recovery.v1")) {
+  sessionStorage.setItem("sc.pwa-recovery.v1", "1")
+  void (async () => {
+    try {
+      const registrations = await navigator.serviceWorker.getRegistrations()
+      await Promise.all(registrations.map((registration) => registration.unregister()))
+      if ("caches" in window) {
+        const keys = await caches.keys()
+        await Promise.all(keys.map((key) => caches.delete(key)))
+      }
       window.location.reload()
+    } catch (error) {
+      console.warn("Speed Credit PWA recovery failed:", error)
     }
-  })
-
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/service-worker.js", { updateViaCache: "none" }).catch((error) => {
-      console.warn("Service worker registration failed:", error)
-    })
-  })
+  })()
 }
 
 class AppErrorBoundary extends React.Component<
@@ -50,7 +52,10 @@ class AppErrorBoundary extends React.Component<
   }
 }
 
-ReactDOM.createRoot(document.getElementById("root")!).render(
+const root = document.getElementById("root")
+if (!root) throw new Error("Speed Credit root element is missing")
+
+ReactDOM.createRoot(root).render(
   <React.StrictMode>
     <AppErrorBoundary>
       <App />
