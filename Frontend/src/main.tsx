@@ -1,11 +1,12 @@
 import React from "react"
 import ReactDOM from "react-dom/client"
+import { Capacitor } from "@capacitor/core"
 import App from "./App"
 import "./index.css"
 
-// Recover installed PWAs from stale service-worker and Cache Storage state.
-// A one-time URL marker avoids depending on sessionStorage availability.
-if ("serviceWorker" in navigator) {
+// PWA recovery is for browser-installed web apps only. A native Capacitor
+// WebView must not unregister service workers or force a startup reload.
+if (!Capacitor.isNativePlatform() && "serviceWorker" in navigator) {
   const recoveryUrl = new URL(window.location.href)
   const alreadyRecovered = recoveryUrl.searchParams.get("__sc_pwa_recovered") === "1"
 
