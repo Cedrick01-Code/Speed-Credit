@@ -24,20 +24,35 @@ async function notifyLoanAdmins(db,title,message){
  }
 }
 async function chat(request,env){
- let data=await body(request),message=str(data.message,"Message",1,1500),history=Array.isArray(data.history)?data.history.slice(-8):[];
- if(history.some(x=>!x||!["user","model"].includes(x.role)||typeof x.text!=="string"||x.text.length>1500))throw new PublicError(400,"Chat history is invalid.");
- if(!env.GEMINI_API_KEY)return ok({reply:localSupportReply(message),source:"local-help"});
- const model=env.GEMINI_MODEL||"gemini-2.5-flash-lite";
- try{
-  const response=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY)}`,{method:"POST",headers:{"content-type":"application/json"},signal:AbortSignal.timeout(7000),body:JSON.stringify({
-   systemInstruction:{parts:[{text:"You are Speed Credit support. Explain loan applications, approval steps, repayment schedules, partial and full payments, and payment evidence in plain language. Never claim guaranteed approval, request passwords or verification codes, reveal private account data, or invent a user account status. Direct account-specific status questions to the authenticated portal or loan administrator."}]},
-   contents:[...history,{role:"user",parts:[{text:message}]}].map((item)=>({role:item.role,parts:[{text:item.text}]})),
-   generationConfig:{temperature:0.3,maxOutputTokens:500},
-  })});
-  const payload=await response.json().catch(()=>({}));
-  const reply=payload.candidates?.[0]?.content?.parts?.map((part)=>part.text??"").join("").trim();
-  if(response.ok&&reply)return ok({reply,source:"gemini"});
- }catch{/* Fall back to deterministic help text. */}
+ const data=await body(request),message=str(data.message,"Message",1,1500),history=Array.isArray(data.history)?data.history.slice(-8):[];
+ if(history.some(x=>!x||!["user","model","assistant"].includes(x.role)||typeof x.text!=="string"||x.text.length>1500))throw new PublicError(400,"Chat history is invalid.");
+ const system="You are Speed Credit Assistant. Give concise, accurate help about loan applications, approval steps, repayment schedules, partial and full payments, payment evidence, notifications and account settings. Never claim guaranteed approval, request passwords or one-time verification codes, reveal private account data, or invent a user's account status. Direct account-specific status questions to the authenticated portal or loan administrator.";
+ const nvidiaKey=env.NVIDIA_API_KEY;
+ if(nvidiaKey){
+  try{
+   const response=await fetch("https://integrate.api.nvidia.com/v1/chat/completions",{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+nvidiaKey},signal:AbortSignal.timeout(18000),body:JSON.stringify({
+    model:env.NVIDIA_MODEL||"meta/llama-3.3-70b-instruct",
+    messages:[{role:"system",content:system},...history.map(item=>({role:item.role==="model"?"assistant":item.role,content:item.text})),{role:"user",content:message}],
+    temperature:0.25,max_tokens:600,stream:false
+   })});
+   const payload=await response.json().catch(()=>({}));
+   const reply=payload.choices?.[0]?.message?.content?.trim();
+   if(response.ok&&reply)return ok({reply,source:"nvidia"});
+  }catch{/* Continue to configured fallback providers. */}
+ }
+ if(env.GEMINI_API_KEY){
+  try{
+   const model=env.GEMINI_MODEL||"gemini-2.5-flash-lite";
+   const response=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY)}`,{method:"POST",headers:{"content-type":"application/json"},signal:AbortSignal.timeout(12000),body:JSON.stringify({
+    systemInstruction:{parts:[{text:system}]},
+    contents:[...history,{role:"user",text:message}].map(item=>({role:item.role==="model"?"model":"user",parts:[{text:item.text}]})),
+    generationConfig:{temperature:0.3,maxOutputTokens:500}
+   })});
+   const payload=await response.json().catch(()=>({}));
+   const reply=payload.candidates?.[0]?.content?.parts?.map(part=>part.text??"").join("").trim();
+   if(response.ok&&reply)return ok({reply,source:"gemini"});
+  }catch{/* Fall back to deterministic help text. */}
+ }
  return ok({reply:localSupportReply(message),source:"local-help"});
 }
 const GUIDE=`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Speed Credit guide</title><style>body{font:16px/1.6 system-ui;max-width:820px;margin:3rem auto;padding:0 1rem;color:#1e293b}h1,h2{color:#0f766e}li{margin:.4rem 0}</style></head><body><h1>Speed Credit system guide</h1><p>This guide explains the customer-facing loan and payment process.</p><h2>Applying</h2><ol><li>Create and verify your account using your contact details.</li><li>Submit a loan application with the requested identity, amount, purpose, and repayment period.</li><li>The loan team reviews the application. Submission does not guarantee approval.</li><li>If approved, the administrator records the loan terms and start date. Your repayment schedule shows the due dates and amounts.</li></ol><h2>Making payments</h2><ol><li>Open Payment Evidence and select an eligible installment.</li><li>Choose the full available balance or enter a partial amount.</li><li>Select the payment channel, optionally add a reference, and attach proof of payment.</li><li>You may submit more than one proof for an installment. Pending submissions reserve their amounts; the installment updates after approval.</li></ol><h2>Account and support</h2><p>Payment History shows submitted evidence and its review status. Notifications show account updates. Use Forgot Password to request a recovery code through a registered contact. Never share your password or verification code.</p><p>For a question about a specific account, sign in or contact the loan team.</p></body></html>`;
