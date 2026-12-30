@@ -27,7 +27,7 @@ async function chat(request,env){
  const data=await body(request),message=str(data.message,"Message",1,1500),history=Array.isArray(data.history)?data.history.slice(-8):[];
  if(history.some(x=>!x||!["user","model","assistant"].includes(x.role)||typeof x.text!=="string"||x.text.length>1500))throw new PublicError(400,"Chat history is invalid.");
  const system="You are Speed Credit Assistant. Give concise, accurate help about loan applications, approval steps, repayment schedules, partial and full payments, payment evidence, notifications and account settings. Never claim guaranteed approval, request passwords or one-time verification codes, reveal private account data, or invent a user's account status. Direct account-specific status questions to the authenticated portal or loan administrator.";
- const nvidiaKey=env.NVIDIA_API_KEY;
+ const nvidiaKey=env.NVIDIA_API_TOKEN||env.NVIDIA_API_KEY;
  if(nvidiaKey){
   try{
    const response=await fetch("https://integrate.api.nvidia.com/v1/chat/completions",{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+nvidiaKey},signal:AbortSignal.timeout(18000),body:JSON.stringify({
