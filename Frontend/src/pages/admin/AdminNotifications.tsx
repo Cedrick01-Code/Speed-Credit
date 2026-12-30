@@ -2,6 +2,7 @@ import { useMemo, useState } from "react"
 import { useApiData, useAction } from "../../hooks/useApi"
 import { api } from "../../services/api"
 import type { ApiNotification } from "../../types"
+import PushNotifications from "../../components/PushNotifications"
 import {
   Bell,
   CheckCheck,
@@ -75,7 +76,7 @@ export default function AdminNotifications() {
   )
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="p-6 space-y-6">\n      <PushNotifications basePath="/api/v1/admin" />
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="font-display text-3xl text-slate-100 mb-1 flex items-center gap-2">
