@@ -22,8 +22,6 @@ class BackgroundLocationService : Service() {
     private lateinit var client: FusedLocationProviderClient
     private val http = OkHttpClient.Builder().callTimeout(12, TimeUnit.SECONDS).build()
     private var token: String = ""
-    private var refreshToken: String = ""
-    @Volatile private var refreshing = false
     private var callback: LocationCallback? = null
     private val endpoint = "https://speed-credit-api.ahub-api.workers.dev/api/v1/location/update"
     private val jsonType = "application/json; charset=utf-8".toMediaType()
@@ -35,7 +33,7 @@ class BackgroundLocationService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        token = intent?.getStringExtra("accessToken") ?: trackingPrefs().getString("accessToken", "").orEmpty()
+        token = intent?.getStringExtra("trackingToken") ?: trackingPrefs().getString("trackingToken", "").orEmpty()
         if (token.isBlank()) { stopSelf(); return START_NOT_STICKY }
         refreshToken = intent?.getStringExtra("refreshToken") ?: getSharedPreferences("tracking", MODE_PRIVATE).getString("refreshToken", "").orEmpty()
         getSharedPreferences("tracking", MODE_PRIVATE).edit().putString("accessToken", token).putString("refreshToken", refreshToken).apply()
@@ -58,7 +56,7 @@ class BackgroundLocationService : Service() {
                 val req = Request.Builder().url(endpoint).header("Authorization", "Bearer $token").post(body).build()
                 http.newCall(req).enqueue(object : okhttp3.Callback {
                     override fun onFailure(call: okhttp3.Call, e: java.io.IOException) {}
-                    override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) { val unauthorized = response.code == 401; response.close(); if (unauthorized) refreshSessionAndRetry(body) }
+                    override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) { response.close() }
                 })
             }
         }
@@ -66,36 +64,6 @@ class BackgroundLocationService : Service() {
         try { client.requestLocationUpdates(request, listener, mainLooper) } catch (_: SecurityException) { stopSelf() }
     }
 
-
-    private fun refreshSessionAndRetry(locationBody: okhttp3.RequestBody) {
-        if (refreshToken.isBlank() || refreshing) return
-        refreshing = true
-        val refreshBody = JSONObject().put("refreshToken", refreshToken).toString().toRequestBody(jsonType)
-        val refreshRequest = Request.Builder()
-            .url("https://speed-credit-api.ahub-api.workers.dev/api/v1/auth/refresh")
-            .post(refreshBody).build()
-        http.newCall(refreshRequest).enqueue(object : okhttp3.Callback {
-            override fun onFailure(call: okhttp3.Call, e: java.io.IOException) { refreshing = false }
-            override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
-                val payload = response.body?.string()
-                if (!response.isSuccessful || payload.isNullOrBlank()) { response.close(); refreshing = false; return }
-                response.close()
-                try {
-                    val data = JSONObject(payload).getJSONObject("data")
-                    refreshing = false
-                    token = data.getString("token")
-                    refreshToken = data.getString("refreshToken")
-                    getSharedPreferences("tracking", MODE_PRIVATE).edit()
-                        .putString("accessToken", token).putString("refreshToken", refreshToken).apply()
-                    val retry = Request.Builder().url(endpoint).header("Authorization", "Bearer $token").post(locationBody).build()
-                    http.newCall(retry).enqueue(object : okhttp3.Callback {
-                        override fun onFailure(call: okhttp3.Call, e: java.io.IOException) {}
-                        override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) { response.close() }
-                    })
-                } catch (_: Exception) { refreshing = false }
-            }
-        })
-    }
 
     private fun createChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
