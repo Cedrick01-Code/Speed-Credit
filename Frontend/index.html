@@ -18,7 +18,7 @@
         <section style="max-width:420px">
           <div style="width:34px;height:34px;margin:0 auto 18px;border:3px solid #1e293b;border-top-color:#10b981;border-radius:50%;animation:sc-spin .8s linear infinite"></div>
           <h1 style="font-size:22px;font-weight:700;margin:0 0 10px">Speed Credit</h1>
-          <p id="sc-boot-message" style="color:#94a3b8;line-height:1.6;margin:0">Starting your secure loan workspace…</p>
+          <p id="sc-boot-message" style="color:#94a3b8;line-height:1.6;margin:0;white-space:pre-wrap;overflow-wrap:anywhere">Starting your secure loan workspace…</p>
         </section>
       </main>
       <style>@keyframes sc-spin{to{transform:rotate(360deg)}}</style>
@@ -30,12 +30,18 @@
           if (target) target.textContent = message || "The app could not start. Please reload this page.";
         }
         window.addEventListener("error", function (event) {
-          console.error("Speed Credit startup error:", event.error || event.message);
-          showBootError("The application failed while loading. Please close and reopen Speed Credit, or reload this page.");
-        });
+          var target = event.target;
+          var message = event.message || "A browser resource failed to load";
+          var source = event.filename || (target && (target.src || target.href)) || "";
+          var position = event.lineno ? " (line " + event.lineno + ", column " + (event.colno || 0) + ")" : "";
+          console.error("Speed Credit startup error:", event.error || message, source, position);
+          showBootError("Startup error: " + message + (source ? " — " + source : "") + position);
+        }, true);
         window.addEventListener("unhandledrejection", function (event) {
-          console.error("Speed Credit startup rejection:", event.reason);
-          showBootError("The application could not finish starting. Please reload this page.");
+          var reason = event.reason;
+          var message = reason && (reason.stack || reason.message) || String(reason || "Unknown startup rejection");
+          console.error("Speed Credit startup rejection:", reason);
+          showBootError("Startup error: " + message);
         });
       })();
     </script>
