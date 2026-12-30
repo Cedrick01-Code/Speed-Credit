@@ -38,6 +38,8 @@ export async function registerAndVerify(
       EmailAuthProvider.credential(normalizedEmail, password),
     )
   }
+  await user.reload()
+  if (user.emailVerified) return { user, verificationEmailSent: true }
 
   // Keep the Firebase identity so the user can retry registration or resend
   // verification if email delivery or the API request temporarily fails.
