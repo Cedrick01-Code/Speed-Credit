@@ -51,10 +51,29 @@ function contextOf(request) {
     isPwaInstalled: request.headers.get("X-PWA-Installed") === "true",
   };
 }
+function verifiedLocationOf(data) {
+  const value = data?.verifiedLocation
+  const lat = value?.lat, lng = value?.lng
+  if (!value || typeof lat !== "number" || !Number.isFinite(lat) || lat < -90 || lat > 90 ||
+      typeof lng !== "number" || !Number.isFinite(lng) || lng < -180 || lng > 180) {
+    throw new HttpError(403, "Precise GPS location is required. Enable location access and retry.")
+  }
+  return {
+    lat, lng,
+    district: typeof value.district === "string" ? value.district.trim().slice(0, 120) : "",
+    sector: typeof value.sector === "string" ? value.sector.trim().slice(0, 120) : "",
+  }
+}
+async function saveVerifiedLocation(db, userId, location) {
+  const timestamp = nowIso()
+  await db.prepare("UPDATE User SET district=?,sector=?,lat=?,lng=?,lastLocationVerifiedAt=?,updatedAt=? WHERE id=?")
+    .bind(location.district, location.sector, location.lat, location.lng, timestamp, timestamp, userId).run()
+}
 function publicUser(user) {
   return {
     id: user.id, email: user.email, phone: user.phone, fullName: user.fullName,
-    nationalId: user.nationalId ?? null, address: user.address ?? null,\n    district: user.district ?? null, sector: user.sector ?? null, lat: user.lat ?? null, lng: user.lng ?? null, lastLocationVerifiedAt: user.lastLocationVerifiedAt ?? null,
+    nationalId: user.nationalId ?? null, address: user.address ?? null,
+    district: user.district ?? null, sector: user.sector ?? null, lat: user.lat ?? null, lng: user.lng ?? null, lastLocationVerifiedAt: user.lastLocationVerifiedAt ?? null,
     role: user.role, status: user.status, mfaEnabled: user.mfaEnabled,
     emailVerified: user.emailVerified, phoneVerified: user.phoneVerified,
     firstLoginAt: user.firstLoginAt, lastLoginAt: user.lastLoginAt, createdAt: user.createdAt,
