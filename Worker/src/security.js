@@ -165,6 +165,13 @@ async function route(request,env,path){
   await audit(auth.context,db,actor,"IP_RULE_DELETED","IpAccessRule",id);
   return ok({deleted:true});
  }
+ if(method==="GET"&&path==="/locations/live"){
+  const rows=await db.prepare(`SELECT l.userId,l.lat,l.lng,l.accuracy,l.district,l.sector,l.updatedAt,u.fullName,u.email,u.phone,u.role
+   FROM UserLiveLocation l JOIN User u ON u.id=l.userId
+   WHERE l.sharingEnabled=1 AND l.expiresAt>? AND u.status='ACTIVE'
+   ORDER BY l.updatedAt DESC`).bind(now()).all();
+  return ok(rows.results??[]);
+ }
  if(method==="GET"&&path==="/users"){
   const roles=(new URL(request.url).searchParams.get("role")??"").split(",").filter(Boolean);
   const valid=roles.filter(x=>["CLIENT","LOAN_ADMIN","SECURITY_ADMIN"].includes(x));
