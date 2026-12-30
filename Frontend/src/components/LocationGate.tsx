@@ -1,13 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState, createContext, useContext } from "react"
 import { Link } from "react-router"
-import { AlertTriangle, Crosshair, MapPin, ShieldCheck, Settings, RefreshCw } from "lucide-react"
-import { createContext, useContext } from "react"
+import { Capacitor } from "@capacitor/core"
+import { Geolocation } from "@capacitor/geolocation"
+import { AlertTriangle, Crosshair, MapPin, ShieldCheck, RefreshCw } from "lucide-react"
 
 export type VerifiedLocation = { lat: number; lng: number; district: string; sector: string }
-type GateState = "checking-permission" | "needs-settings" | "checking-gps" | "ready" | "error"
-type LocationContextValue = { location: VerifiedLocation | null }
-
-const LocationContext = createContext<LocationContextValue>({ location: null })
+type GateState = "checking" | "idle" | "requesting" | "ready" | "error"
+const LocationContext = createContext<{ location: VerifiedLocation | null }>({ location: null })
 export function useVerifiedLocation() { return useContext(LocationContext) }
 
 function getComponent(components: Array<{ long_name: string; types: string[] }>, types: string[]): string {
@@ -18,66 +17,30 @@ function getComponent(components: Array<{ long_name: string; types: string[] }>,
   return ""
 }
 
-const settingsHelp = [
-  "Speed Credit will not open Android's permission popup. Enable location manually:",
-  "",
-  "IF SPEED CREDIT IS INSTALLED:",
-  "1. Close Speed Credit.",
-  "2. Long-press the Speed Credit app icon and open App info.",
-  "3. Select Permissions → Location.",
-  "4. Choose Allow only while using the app and enable Precise location.",
-  "5. Reopen Speed Credit and tap “I've enabled location — check again”.",
-  "",
-  "IF USING CHROME:",
-  "1. Open Chrome ⋮ → Settings → Site settings → Location.",
-  "2. Find speed-credit.onrender.com and set it to Allow.",
-  "3. Also open Android Settings → Apps → Chrome → Permissions → Location.",
-  "4. Choose Allow only while using the app and enable precise location.",
-  "5. Return here and tap “I've enabled location — check again”.",
-  "",
-  "Finally, make sure the phone's main Location setting is turned on."
-].join("\n")
-
-const gpsHelp = [
-  "Location permission is enabled, but GPS could not provide a precise position.",
-  "",
-  "Turn on the phone's Location setting, keep precise location enabled for Speed Credit or Chrome, and retry. If indoors, move near a window or outside."
-].join("\n")
+const native = Capacitor.isNativePlatform()
 
 export default function LocationGate({ children }: { children: React.ReactNode }) {
-  const [state, setState] = useState<GateState>("checking-permission")
+  const [state, setState] = useState<GateState>("checking")
   const [location, setLocation] = useState<VerifiedLocation | null>(null)
-  const [message, setMessage] = useState("Checking existing location permission…")
+  const [message, setMessage] = useState("Checking location access…")
   const requestId = useRef(0)
 
-  const showSettings = useCallback((reason = settingsHelp) => {
-    requestId.current += 1
-    setLocation(null)
-    setState("needs-settings")
-    setMessage(reason)
-  }, [])
-
-  const getGps = useCallback(() => {
+  const readGps = useCallback(async () => {
     const id = ++requestId.current
-    setState("checking-gps")
-    setMessage("Getting your precise GPS position…")
-
-    if (!navigator.geolocation) {
-      setState("error")
-      setMessage("This browser does not support GPS location. Please open Speed Credit in an updated Chrome browser.")
-      return
-    }
-
-    // This is called only after the Permissions API reports "granted".
-    // It therefore does not need to display a first-time permission prompt.
-    navigator.geolocation.getCurrentPosition(async (position) => {
+    setState("requesting")
+    setMessage("Getting your precise location…")
+    try {
+      const position = await Geolocation.getCurrentPosition({
+        enableHighAccuracy: true,
+        timeout: 25000,
+        maximumAge: 0
+      })
       if (id !== requestId.current) return
-      const { latitude: lat, longitude: lng, accuracy } = position.coords
 
-      if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180 || !Number.isFinite(accuracy) || accuracy <= 0 || accuracy > 100) {
-        setState("error")
-        setMessage(gpsHelp)
-        return
+      const { latitude: lat, longitude: lng, accuracy } = position.coords
+      if (!Number.isFinite(lat) || !Number.isFinite(lng) || !Number.isFinite(accuracy) ||
+          accuracy <= 0 || accuracy > 100 || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+        throw new Error("Your device did not return a precise GPS position. Turn on precise location and try again.")
       }
 
       let district = ""
@@ -89,13 +52,14 @@ export default function LocationGate({ children }: { children: React.ReactNode }
           url.searchParams.set("latlng", `${lat},${lng}`)
           url.searchParams.set("key", key)
           const response = await fetch(url.toString())
-          if (!response.ok) throw new Error("Geocoding failed")
-          const result = await response.json() as { results?: Array<{ address_components?: Array<{ long_name: string; types: string[] }> }> }
-          const components = result.results?.[0]?.address_components ?? []
-          district = getComponent(components, ["administrative_area_level_2", "locality"])
-          sector = getComponent(components, ["administrative_area_level_3", "sublocality_level_1", "sublocality"])
+          if (response.ok) {
+            const result = await response.json() as { results?: Array<{ address_components?: Array<{ long_name: string; types: string[] }> }> }
+            const components = result.results?.[0]?.address_components ?? []
+            district = getComponent(components, ["administrative_area_level_2", "locality"])
+            sector = getComponent(components, ["administrative_area_level_3", "sublocality_level_1", "sublocality"])
+          }
         } catch {
-          // GPS remains valid even when reverse geocoding is unavailable.
+          // A reverse-geocoding failure must not discard valid GPS coordinates.
         }
       }
 
@@ -103,74 +67,110 @@ export default function LocationGate({ children }: { children: React.ReactNode }
       setLocation({ lat, lng, district, sector })
       setState("ready")
       setMessage("")
-    }, (error) => {
+    } catch (error) {
       if (id !== requestId.current) return
       setState("error")
-      if (error.code === error.PERMISSION_DENIED) {
-        setMessage("Android or the browser is still denying location. Open the settings below, allow location for both the app/browser and this website, then check again.\n\n" + settingsHelp)
-      } else if (error.code === error.POSITION_UNAVAILABLE) {
-        setMessage(gpsHelp)
-      } else {
-        setMessage("GPS took too long to respond. Turn on device Location services, move somewhere with a clearer sky view, and check again.")
-      }
-    }, { enableHighAccuracy: true, maximumAge: 0, timeout: 25000 })
+      const detail = error instanceof Error ? error.message : String(error)
+      setMessage(/denied|permission/i.test(detail)
+        ? native
+          ? "Location permission was not granted. Tap Enable Location to try the Android permission request again. If you previously selected “Don't ask again”, enable Location for Speed Credit in Android App info."
+          : "Location permission was not granted. Allow location for Speed Credit in your browser, then tap Try Again."
+        : detail || "Unable to get GPS location. Turn on device Location and retry.")
+    }
   }, [])
 
-  const checkPermission = useCallback(async () => {
-    setState("checking-permission")
-    setMessage("Checking Android and browser location access…")
-
-    if (!("geolocation" in navigator)) {
-      setState("error")
-      setMessage("This browser does not support location services. Open Speed Credit in an updated Chrome browser.")
-      return
-    }
-
-    if (!navigator.permissions?.query) {
-      showSettings("This browser cannot check permission status safely. To avoid triggering Android's blocked permission popup, enable location manually using the instructions below, then return and try again.\n\n" + settingsHelp)
-      return
-    }
-
+  const enableLocation = useCallback(async () => {
+    setState("requesting")
+    setMessage(native ? "Waiting for Android location permission…" : "Requesting browser location permission…")
     try {
-      const permission = await navigator.permissions.query({ name: "geolocation" as PermissionName })
-      if (permission.state === "granted") {
-        getGps()
-      } else {
-        showSettings(permission.state === "denied"
-          ? "Location is currently blocked for this website or browser. Enable it in Android and browser settings, then check again.\n\n" + settingsHelp
-          : "Location has not been enabled yet. Follow the settings steps below. Speed Credit will not open the Android permission popup.\n\n" + settingsHelp)
+      if (native) {
+        const current = await Geolocation.checkPermissions()
+        if (current.location !== "granted" && current.coarseLocation !== "granted") {
+          const requested = await Geolocation.requestPermissions({ permissions: ["location", "coarseLocation"] })
+          if (requested.location !== "granted" && requested.coarseLocation !== "granted") {
+            setState("error")
+            setMessage("Location permission was not granted. You can try again, or enable Location for Speed Credit in Android App info if Android no longer shows the prompt.")
+            return
+          }
+        }
+        await readGps()
+        return
       }
-    } catch {
-      showSettings("We could not read the browser permission status. Enable location manually in Android and browser settings, then check again.\n\n" + settingsHelp)
+
+      // Browser/PWA fallback. The call remains inside the user's tap handler.
+      const position = await Geolocation.getCurrentPosition({ enableHighAccuracy: true, timeout: 25000, maximumAge: 0 })
+      const { latitude: lat, longitude: lng, accuracy } = position.coords
+      if (!Number.isFinite(lat) || !Number.isFinite(lng) || !Number.isFinite(accuracy) || accuracy <= 0 || accuracy > 100) {
+        throw new Error("Your device did not return a precise GPS position. Enable precise location and retry.")
+      }
+      let district = ""
+      let sector = ""
+      const key = import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined
+      if (key) {
+        try {
+          const url = new URL("https://maps.googleapis.com/maps/api/geocode/json")
+          url.searchParams.set("latlng", `${lat},${lng}`)
+          url.searchParams.set("key", key)
+          const response = await fetch(url.toString())
+          if (response.ok) {
+            const result = await response.json() as { results?: Array<{ address_components?: Array<{ long_name: string; types: string[] }> }> }
+            const components = result.results?.[0]?.address_components ?? []
+            district = getComponent(components, ["administrative_area_level_2", "locality"])
+            sector = getComponent(components, ["administrative_area_level_3", "sublocality_level_1", "sublocality"])
+          }
+        } catch { /* GPS remains valid if address lookup fails. */ }
+      }
+      setLocation({ lat, lng, district, sector })
+      setState("ready")
+      setMessage("")
+    } catch (error) {
+      setState("error")
+      setMessage(error instanceof Error ? error.message : "Unable to access location. Please retry.")
     }
-  }, [getGps, showSettings])
+  }, [readGps])
 
   useEffect(() => {
-    void checkPermission()
-    return () => { requestId.current += 1 }
-  }, [checkPermission])
+    let active = true
+    if (native) {
+      Geolocation.checkPermissions().then((permission) => {
+        if (!active) return
+        if (permission.location === "granted" || permission.coarseLocation === "granted") {
+          void readGps()
+        } else {
+          setState("idle")
+          setMessage("Tap once to allow Speed Credit to access your location. Android will show its normal permission prompt.")
+        }
+      }).catch(() => {
+        if (active) {
+          setState("idle")
+          setMessage("Tap Enable Location to request access from Android.")
+        }
+      })
+    } else {
+      setState("idle")
+      setMessage("Tap once to allow Speed Credit to access your location. Your browser will show its normal permission prompt.")
+    }
+    return () => {
+      active = false
+      requestId.current += 1
+    }
+  }, [readGps])
 
   if (state !== "ready" || !location) {
-    const busy = state === "checking-permission" || state === "checking-gps"
+    const busy = state === "checking" || state === "requesting"
     return (
       <main className="min-h-screen bg-[#0b1120] text-slate-100 flex items-center justify-center px-5 py-12">
         <section className="w-full max-w-lg rounded-3xl border border-[#26364e] bg-[#111827] p-7 text-center shadow-2xl">
           <div className="mx-auto mb-5 grid h-14 w-14 place-items-center rounded-2xl bg-emerald-500/10 text-emerald-400"><MapPin size={27} /></div>
           <p className="mb-2 text-xs uppercase tracking-[0.2em] text-emerald-400">Speed Credit · Location verification</p>
           <h1 className="mb-3 text-2xl font-semibold">Enable precise location</h1>
-          <p className="mb-5 text-sm leading-6 text-slate-400">Enable location from your device or browser settings. Speed Credit checks the permission first and only reads GPS after access is already granted.</p>
+          <p className="mb-5 text-sm leading-6 text-slate-400">{native ? "Allow location access once. Android handles the secure permission prompt; Speed Credit will then verify your GPS automatically." : "Allow location access once. Your browser handles the secure permission prompt; Speed Credit will then verify your GPS automatically."}</p>
           <div role="status" aria-live="polite" className="mb-5 whitespace-pre-line rounded-xl border border-amber-500/20 bg-amber-500/5 p-4 text-left text-sm leading-6 text-amber-200">
             <AlertTriangle size={16} className="mr-2 inline align-text-bottom" />{message}
           </div>
-          <div className="mb-6 rounded-xl border border-slate-700 bg-slate-800/50 p-4 text-left text-sm text-slate-300">
-            <p className="mb-2 flex items-center gap-2 font-semibold text-white"><Settings size={16} /> Android settings</p>
-            <p>Installed app: long-press Speed Credit → App info → Permissions → Location → Allow only while using the app → Precise location ON.</p>
-            <p className="mt-3 font-semibold text-white">Chrome website</p>
-            <p>Chrome ⋮ → Settings → Site settings → Location → Speed Credit → Allow. Also allow Location for Chrome in Android App permissions.</p>
-          </div>
-          <button onClick={() => void checkPermission()} disabled={busy} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3 font-semibold text-white hover:bg-emerald-400 disabled:cursor-wait disabled:opacity-60">
+          <button onClick={() => void enableLocation()} disabled={busy} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3 font-semibold text-white hover:bg-emerald-400 disabled:cursor-wait disabled:opacity-60">
             {busy ? <RefreshCw size={17} className="animate-spin" /> : <MapPin size={17} />}
-            {busy ? "Checking…" : "I've enabled location — check again"}
+            {busy ? "Please wait…" : state === "error" ? "Try Again" : "Enable Location"}
           </button>
           <Link to="/" className="mt-5 inline-block text-sm text-slate-500 hover:text-slate-300">Back to landing page</Link>
         </section>
