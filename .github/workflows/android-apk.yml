@@ -1,0 +1,66 @@
+name: Build Speed Credit Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "Frontend/**"
+      - ".github/workflows/android-apk.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Build installable Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: Frontend/package-lock.json
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install frontend and Capacitor dependencies
+        working-directory: Frontend
+        run: npm install
+
+      - name: Type-check and build web app
+        working-directory: Frontend
+        run: npm run build
+
+      - name: Generate native Android project
+        working-directory: Frontend
+        run: npx cap add android
+
+      - name: Sync native plugins and web assets
+        working-directory: Frontend
+        run: npx cap sync android
+
+      - name: Build debug APK
+        working-directory: Frontend/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload installable APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: speed-credit-android-debug
+          path: Frontend/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
