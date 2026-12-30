@@ -154,7 +154,8 @@ export default function LoginPage() {
       return
     }
     setPending(true)
-    if (!verifiedLocation) { setError("Precise location verification is required before verification."); return }\n    const result = await loginMfa(challenge, code, verifiedLocation)
+    if (!verifiedLocation) { setError("Precise location verification is required before verification."); return }
+    const result = await loginMfa(challenge, code, verifiedLocation)
     setPending(false)
     if (result.success) return
     setError(result.error ?? "Verification failed.")
