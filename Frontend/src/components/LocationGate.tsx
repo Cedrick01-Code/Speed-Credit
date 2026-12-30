@@ -11,7 +11,7 @@ import { createContext, useContext } from "react"
 const LocationContext = createContext<LocationContextValue>({ location: null })
 export function useVerifiedLocation() { return useContext(LocationContext) }
 
-function getComponent(components: google.maps.GeocoderAddressComponent[] | any[], types: string[]): string {
+function getComponent(components: Array<{long_name: string; types: string[]}>, types: string[]): string {
   for (const type of types) {
     const match = components.find((item) => Array.isArray(item.types) && item.types.includes(type))
     if (match?.long_name) return String(match.long_name)
