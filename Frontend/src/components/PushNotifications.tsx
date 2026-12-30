@@ -13,7 +13,7 @@ function decodeKey(value: string): Uint8Array {
 }
 
 export default function PushNotifications({ basePath }: { basePath: "/api/v1/admin" | "/api/v1/client" }) {
-  const [status, setStatus] = useState<PushStatus | null>(null)
+  const [status, setStatus] = useState<PushStatus | null>(null)\n  const [localEnabled, setLocalEnabled] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
@@ -23,7 +23,7 @@ export default function PushNotifications({ basePath }: { basePath: "/api/v1/adm
   const refresh = async () => {
     try {
       const result = await api.get<PushStatus>(`${basePath}/push/status`)
-      setStatus(result)
+      setStatus(result)\n      const registration = await navigator.serviceWorker?.getRegistration("/")\n      const localSubscription = await registration?.pushManager.getSubscription()\n      setLocalEnabled(Boolean(localSubscription))
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not check notification settings.")
     }
@@ -91,11 +91,11 @@ export default function PushNotifications({ basePath }: { basePath: "/api/v1/adm
               Receive important Speed Credit alerts on this browser or installed app, even when it is closed.
             </p>
             <p className="mt-1 text-xs text-slate-500">
-              {status?.enabled ? `Enabled on ${status.devices} device(s)` : "Not enabled on this device"}
+              {status?.enabled ? `Enabled on ${status.devices} device(s)` : "No devices have enabled push notifications"}
             </p>
           </div>
         </div>
-        {status?.enabled ? (
+        {localEnabled ? (
           <button onClick={() => void disable()} disabled={busy}
             className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-600 px-4 py-2.5 text-sm text-slate-200 hover:bg-slate-800 disabled:opacity-50">
             {busy ? <Loader2 size={15} className="animate-spin"/> : <BellOff size={15}/>} Disable on this device
