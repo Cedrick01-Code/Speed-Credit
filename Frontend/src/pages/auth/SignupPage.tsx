@@ -36,7 +36,8 @@ function describeError(error: unknown, fallback: string): string {
   return message || fallback
 }
 
-export default function SignupPage() {\n  const { location: verifiedLocation } = useVerifiedLocation()
+export default function SignupPage() {
+  const { location: verifiedLocation } = useVerifiedLocation()
   const [step, setStep] = useState<Step>("form")
   const [form, setForm] = useState({
     fullName: "",
