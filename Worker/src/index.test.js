@@ -41,9 +41,9 @@ test("version endpoint reports active only when runtime readiness is met", async
   assert.equal((await response.json()).status, "active");
 });
 
-test("auth routes are routed to the D1 authentication handler", async () => {
+test("auth routes enforce verified GPS location before authentication", async () => {
   const response = await handleRequest(request("/api/v1/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({}) }), { DB: { prepare: () => ({ bind: () => ({ first: async () => null }) }) }, JWT_ACCESS_SECRET: "x".repeat(40), FRONTEND_URL: "https://speed-credit.example" });
-  assert.equal(response.status, 400);
+  assert.equal(response.status, 403);
   assert.equal((await response.json()).status, "error");
 });
 
