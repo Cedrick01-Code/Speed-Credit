@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react"
 import type { ApiUser, UserRole } from "../types"
 import type { VerifiedLocation } from "../components/LocationGate"
+import LiveLocationTracker from "../components/LiveLocationTracker"
 import { api, publicApi, onSignedOut, clearSession, getAccessToken, readStoredUser, storeTokens, writeStoredUser, startRealtime } from "../services/api"
 
 type LoginResult = {
@@ -84,6 +85,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [user?.id])
 
   const logout = async (reason: "idle" | "signed-out" = "signed-out"): Promise<void> => {
+    try { await api.post("/api/v1/location/stop") } catch { /* tracking row expires automatically */ }
     try {
       await api.post("/api/v1/auth/logout")
     } catch {
@@ -175,6 +177,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }}
     >
       {children}
+      <LiveLocationTracker enabled={Boolean(user)} />
     </AuthContext.Provider>
   )
 }
