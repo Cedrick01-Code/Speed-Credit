@@ -128,11 +128,14 @@ async function handlePushRoute(request, env, path, userId) {
   }
   return null;
 }
-\nasync function clientRoute(request, env, path) {
+
+async function clientRoute(request, env, path) {
   const auth = await authenticate(request, env);
   if (env.API_RATE_LIMITER) { const { success } = await env.API_RATE_LIMITER.limit({ key: `user:${auth.user.id}` }); if (!success) throw new RouteError(429, "Too many requests. Please slow down."); }
   if (auth.user.role !== "CLIENT") throw new RouteError(403, "Client portal only.");
-  const db = env.DB, userId = auth.user.id, method = request.method;\n  const pushResponse = await handlePushRoute(request, env, path, userId);\n  if (pushResponse) return pushResponse;
+  const db = env.DB, userId = auth.user.id, method = request.method;
+  const pushResponse = await handlePushRoute(request, env, path, userId);
+  if (pushResponse) return pushResponse;
   if (method === "GET" && path === "/profile") {
     const contacts = await db.prepare("SELECT id,type,value,verified,createdAt FROM RecoveryContact WHERE userId = ? ORDER BY createdAt").bind(userId).all();
     return ok({ id: auth.user.id, fullName: auth.user.fullName, email: auth.user.email, phone: auth.user.phone, nationalId: auth.user.nationalId, address: auth.user.address, status: auth.user.status, role: auth.user.role, emailVerified: auth.user.emailVerified, phoneVerified: auth.user.phoneVerified, createdAt: auth.user.createdAt, lastLoginAt: auth.user.lastLoginAt, firstLoginAt: auth.user.firstLoginAt, recoveryContacts: contacts.results ?? [] });
@@ -362,7 +365,9 @@ async function handlePushRoute(request, env, path, userId) {
 async function adminRoute(request, env, path) {
   const auth = await requireRoles(request, env, ["LOAN_ADMIN"]);
   if (env.API_RATE_LIMITER) { const { success } = await env.API_RATE_LIMITER.limit({ key: `user:${auth.user.id}` }); if (!success) throw new RouteError(429, "Too many requests. Please slow down."); }
-  const db = env.DB, actorId = auth.user.id, method = request.method;\n  const pushResponse = await handlePushRoute(request, env, path, actorId);\n  if (pushResponse) return pushResponse;
+  const db = env.DB, actorId = auth.user.id, method = request.method;
+  const pushResponse = await handlePushRoute(request, env, path, actorId);
+  if (pushResponse) return pushResponse;
   // Admin notification feed: scope every operation to the authenticated Loan Admin.
   if (method === "GET" && path === "/notifications") {
     const rows = await db.prepare("SELECT * FROM Notification WHERE userId = ? ORDER BY createdAt DESC LIMIT 100").bind(actorId).all();
