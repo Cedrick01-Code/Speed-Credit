@@ -304,8 +304,14 @@ async function routeAuth(request, env, path) {
     const policy = await getSecurityPolicy(db), denial = await ipPolicyDenial(db, user.role, context, policy);
     if (denial) { await recordSecurityEvent(db, { userId: user.id, eventType: "ADMIN_IP_POLICY_DENIED", severity: "HIGH", ipAddress: context.ipAddress, metadata: { reason: denial } }); throw new HttpError(403, denial); }
     if (user.role !== "CLIENT" && policy.passwordExpiryDays > 0 && Date.now() - user.passwordChangedAt.getTime() > policy.passwordExpiryDays * 86400000) throw new HttpError(403, "Your admin password has expired. Reset it before signing in.");
-    const mfaRequired = user.role === "LOAN_ADMIN" ? policy.requireMfaForLoanAdmins : user.role === "SECURITY_ADMIN" ? policy.requireMfaForSecurityAdmins : false;
-    if (user.role !== "CLIENT" && (user.mfaEnabled || mfaRequired)) {
+    // MFA is temporarily paused for LOAN_ADMIN accounts at the owner's request.
+    // This intentionally overrides both the global policy flag and per-user mfaEnabled.
+    const mfaRequired = user.role === "LOAN_ADMIN"
+      ? false
+      : user.role === "SECURITY_ADMIN"
+        ? policy.requireMfaForSecurityAdmins
+        : false;
+    if (user.role !== "CLIENT" && user.role !== "LOAN_ADMIN" && (user.mfaEnabled || mfaRequired)) {
       const mfaContact = user.phone && user.phoneVerified ? { target: user.phone, channel: "WHATSAPP" } : user.email && user.emailVerified ? { target: user.email, channel: "EMAIL" } : null;
       if (!mfaContact) throw new HttpError(403, "Admin MFA requires a verified email address or phone number. Contact support to update your account.");
       const { target, channel } = mfaContact;
