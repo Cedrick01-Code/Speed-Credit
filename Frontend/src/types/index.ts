@@ -15,6 +15,11 @@ export interface ApiUser {
   fullName: string | null
   nationalId?: string | null
   address?: string | null
+  district?: string | null
+  sector?: string | null
+  lat?: number | null
+  lng?: number | null
+  lastLocationVerifiedAt?: string | null
   role: UserRole
   status: UserStatus
   mfaEnabled?: boolean
