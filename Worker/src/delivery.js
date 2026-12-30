@@ -1,3 +1,4 @@
+import { buildPushPayload } from "@block65/webcrypto-web-push";
 const uid = () => crypto.randomUUID();
 const nowIso = (date = new Date()) => date.toISOString();
 const RETRY_MINUTES = [1, 5, 15, 60, 360];
@@ -17,11 +18,48 @@ export async function queueNotificationDeliveries(db, notificationId, userId) {
     SELECT ?,?,'WHATSAPP',?,'whatsapp-web-service','QUEUED',0,?,?
     WHERE NOT EXISTS (SELECT 1 FROM NotificationDelivery WHERE notificationId=? AND channel='WHATSAPP' AND target=?)
   `).bind(uid(),notificationId,user.phone,stamp,stamp,notificationId,user.phone));
+  const subscriptions = await db.prepare("SELECT endpoint FROM PushSubscription WHERE userId=?").bind(userId).all();
+  for (const sub of subscriptions.results ?? []) {
+    statements.push(db.prepare(`INSERT OR IGNORE INTO NotificationDelivery
+      (id,notificationId,channel,target,provider,status,attempts,createdAt,nextAttemptAt)
+      VALUES (?,?,'PUSH',?,'web-push','QUEUED',0,?,?)`)
+      .bind(uid(),notificationId,sub.endpoint,stamp,stamp));
+  }
   if (statements.length) await db.batch(statements);
   return { queued: statements.length };
 }
 
 async function sendDelivery(env, delivery) {
+  if (delivery.channel === "PUSH") {
+    if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY || !env.VAPID_SUBJECT) {
+      return { ok:false, provider:"web-push", error:"Browser push is not configured." };
+    }
+    if (!delivery.p256dh || !delivery.auth) {
+      return { ok:false, provider:"web-push", error:"Push subscription keys are unavailable.", gone:true };
+    }
+    try {
+      const subscription = {
+        endpoint: delivery.target,
+        expirationTime: null,
+        keys: { p256dh: delivery.p256dh, auth: delivery.auth },
+      };
+      const init = await buildPushPayload({
+        data: { title: delivery.title, body: delivery.message, url: "/notifications" },
+        options: { ttl: 86400, urgency: "high" },
+      }, subscription, {
+        subject: env.VAPID_SUBJECT,
+        publicKey: env.VAPID_PUBLIC_KEY,
+        privateKey: env.VAPID_PRIVATE_KEY,
+      });
+      const response = await fetch(delivery.target, init);
+      if (response.status === 404 || response.status === 410) {
+        return { ok:false, gone:true, provider:"web-push", error:"Push subscription expired or was removed." };
+      }
+      return { ok:response.ok, provider:"web-push", reference:null, error:response.ok?null:"Push service rejected the delivery." };
+    } catch {
+      return { ok:false, provider:"web-push", error:"Browser push delivery failed." };
+    }
+  }
   if (delivery.channel === "EMAIL") {
     if (!env.EMAIL_API_URL || !env.EMAIL_API_KEY || !env.EMAIL_FROM) return { ok:false, provider:"email-http", error:"Email gateway is not configured." };
     try {
@@ -77,8 +115,9 @@ async function syncWhatsappStatuses(db, env, now) {
 
 export async function processNotificationDeliveries(db, env, now = new Date(), batchSize = 25) {
   if (!db?.prepare || !db?.batch) throw new Error("D1 binding is unavailable.");
-  const rows = await db.prepare(`SELECT d.*,n.title,n.message FROM NotificationDelivery d
+  const rows = await db.prepare(`SELECT d.*,n.title,n.message,ps.p256dh,ps.auth FROM NotificationDelivery d
     JOIN Notification n ON n.id=d.notificationId
+    LEFT JOIN PushSubscription ps ON ps.endpoint=d.target AND d.channel='PUSH'
     WHERE d.status IN ('QUEUED','FAILED') AND d.attempts < 5
       AND (d.nextAttemptAt IS NULL OR d.nextAttemptAt <= ?)
     ORDER BY d.createdAt ASC LIMIT ?`).bind(nowIso(now),Math.min(100,Math.max(1,batchSize))).all();
@@ -94,12 +133,15 @@ export async function processNotificationDeliveries(db, env, now = new Date(), b
       .bind(leaseUntil,nowIso(now),delivery.id,previousAttempts,nowIso(now)).run();
     if(Number(claimed.meta?.changes??0)!==1) continue;
     const result=await sendDelivery(env,delivery);
-    const retryAt=result.ok||attempt>=5?null:new Date(now.getTime()+RETRY_MINUTES[attempt-1]*60000).toISOString();
+    const retryAt=result.ok||result.gone||attempt>=5?null:new Date(now.getTime()+RETRY_MINUTES[attempt-1]*60000).toISOString();
     const updated=await db.prepare(`UPDATE NotificationDelivery SET provider=?,status=?,attempts=?,error=?,providerRef=?,sentAt=?,lastAttemptAt=?,nextAttemptAt=?
       WHERE id=? AND status IN ('QUEUED','FAILED') AND attempts=? AND lastAttemptAt=?`)
-      .bind(result.provider,result.ok?"SENT":"FAILED",attempt,result.error,result.reference,result.ok?nowIso(now):delivery.sentAt??null,
+      .bind(result.provider,result.ok?"SENT":"FAILED",result.gone?5:attempt,result.error,result.reference,result.ok?nowIso(now):delivery.sentAt??null,
         nowIso(now),retryAt,delivery.id,previousAttempts,nowIso(now)).run();
     if(Number(updated.meta?.changes??0)!==1) continue;
+    if (result.gone && delivery.channel === "PUSH") {
+      await db.prepare("DELETE FROM PushSubscription WHERE endpoint=?").bind(delivery.target).run();
+    }
     if (result.ok) sent++; else failed++;
   }
   const statusUpdates=await syncWhatsappStatuses(db,env,now);
