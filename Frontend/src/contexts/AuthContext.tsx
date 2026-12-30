@@ -73,6 +73,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(
     () =>
       onSignedOut((reason) => {
+        window.SpeedCreditNative?.stopTracking()
         setUser(null)
         setSignedOutReason(reason === "expired" ? "idle" : "signed-out")
       }),
@@ -85,6 +86,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [user?.id])
 
   const logout = async (reason: "idle" | "signed-out" = "signed-out"): Promise<void> => {
+    window.SpeedCreditNative?.stopTracking()
     try { await api.post("/api/v1/location/stop") } catch { /* tracking row expires automatically */ }
     try {
       await api.post("/api/v1/auth/logout")
