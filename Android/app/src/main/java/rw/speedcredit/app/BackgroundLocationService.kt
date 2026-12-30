@@ -56,7 +56,7 @@ class BackgroundLocationService : Service() {
                 val req = Request.Builder().url(endpoint).header("Authorization", "Bearer $token").post(body).build()
                 http.newCall(req).enqueue(object : okhttp3.Callback {
                     override fun onFailure(call: okhttp3.Call, e: java.io.IOException) {}
-                    override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) { response.close() }
+                    override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) { val expired = response.code == 401; response.close(); if (expired) stopSelf() }
                 })
             }
         }
