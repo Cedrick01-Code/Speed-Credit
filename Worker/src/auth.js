@@ -54,7 +54,7 @@ function contextOf(request) {
 function publicUser(user) {
   return {
     id: user.id, email: user.email, phone: user.phone, fullName: user.fullName,
-    nationalId: user.nationalId ?? null, address: user.address ?? null,
+    nationalId: user.nationalId ?? null, address: user.address ?? null,\n    district: user.district ?? null, sector: user.sector ?? null, lat: user.lat ?? null, lng: user.lng ?? null, lastLocationVerifiedAt: user.lastLocationVerifiedAt ?? null,
     role: user.role, status: user.status, mfaEnabled: user.mfaEnabled,
     emailVerified: user.emailVerified, phoneVerified: user.phoneVerified,
     firstLoginAt: user.firstLoginAt, lastLoginAt: user.lastLoginAt, createdAt: user.createdAt,
@@ -326,7 +326,7 @@ async function routeAuth(request, env, path) {
     return success({ token: session.token, refreshToken: session.refreshToken, user: publicUser(user) });
   }
   if (request.method === "POST" && path === "/login-mfa") {
-    const data = await bodyOf(request), challenge = await verifyJwt(requiredString(data.challenge, "Challenge", 20, 5000), env.JWT_ACCESS_SECRET);
+    const data = await bodyOf(request), verifiedLocation = verifiedLocationOf(data), challenge = await verifyJwt(requiredString(data.challenge, "Challenge", 20, 5000), env.JWT_ACCESS_SECRET);
     if (challenge.purpose !== "MFA_PENDING" || !challenge.sub || challenge.ipHash !== await sha256(context.ipAddress)) throw new HttpError(400, "MFA challenge is invalid, expired, or from another device. Sign in again.");
     const code = requiredString(data.code, "Code", 4, 10), user = await findUserById(db, challenge.sub);
     if (!user) throw new HttpError(401, "Account no longer exists.");
