@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Link } from "react-router"
 import { AlertTriangle, Crosshair, MapPin, RefreshCw, ShieldCheck } from "lucide-react"
+import { createContext, useContext } from "react"
 
 export type VerifiedLocation = { lat: number; lng: number; district: string; sector: string }
 
 type GateState = "checking" | "ready" | "blocked"
 type LocationContextValue = { location: VerifiedLocation | null }
-import { createContext, useContext } from "react"
 
 const LocationContext = createContext<LocationContextValue>({ location: null })
 export function useVerifiedLocation() { return useContext(LocationContext) }
@@ -19,37 +19,81 @@ function getComponent(components: Array<{long_name: string; types: string[]}>, t
   return ""
 }
 
+const permissionHelp = [
+  "Speed Credit needs location permission to verify your District and Sector.",
+  "",
+  "To enable it:",
+  "1. Select the lock or site-settings icon beside the website address.",
+  "2. Open Site settings / Permissions and set Location to Allow.",
+  "3. If your browser offers a precise-location option, turn it on.",
+  "4. Return to Speed Credit and select Retry / Enable Location.",
+  "",
+  "On Android, also open Settings → Location and turn on Use location. Then return to the app."
+].join("\n")
+
+const gpsHelp = [
+  "Speed Credit has permission, but your device could not provide a precise GPS location.",
+  "",
+  "Please:",
+  "1. Turn on Location services on your phone or computer.",
+  "2. Enable precise / high-accuracy location for your browser.",
+  "3. Move somewhere with a clearer view of the sky if you are indoors.",
+  "4. Return to Speed Credit and select Retry / Enable Location."
+].join("\n")
+
 export default function LocationGate({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<GateState>("checking")
   const [location, setLocation] = useState<VerifiedLocation | null>(null)
   const [message, setMessage] = useState("Checking your location permission…")
   const [attempt, setAttempt] = useState(0)
   const requestId = useRef(0)
+  const lastAlert = useRef("")
 
-  const clear = useCallback((reason: string) => {
+  const clear = useCallback((reason: string, alertText?: string) => {
     requestId.current += 1
     setLocation(null)
     setState("blocked")
     setMessage(reason)
+    if (alertText && lastAlert.current !== alertText) {
+      lastAlert.current = alertText
+      window.alert(alertText)
+    }
   }, [])
 
   const locate = useCallback(() => {
     const currentRequest = ++requestId.current
+    lastAlert.current = ""
     setState("checking")
     setLocation(null)
     setMessage("Requesting precise GPS coordinates…")
+
     if (!("geolocation" in navigator)) {
-      clear("This browser does not support location services. Open Speed Credit in a modern browser and enable location access.")
+      clear(
+        "This browser does not support location services. Open Speed Credit in a modern browser.",
+        "Speed Credit cannot access location because this browser does not support GPS location. Please open the app in an updated version of Chrome, Edge, or Safari."
+      )
       return
     }
+
     navigator.geolocation.getCurrentPosition(async (position) => {
       if (currentRequest !== requestId.current) return
       const lat = position.coords.latitude
       const lng = position.coords.longitude
+      const accuracy = position.coords.accuracy
+
       if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
-        clear("The browser returned invalid GPS coordinates. Please retry.")
+        clear("The browser returned invalid GPS coordinates. Please retry.", gpsHelp)
         return
       }
+
+      if (!Number.isFinite(accuracy) || accuracy <= 0 || accuracy > 100) {
+        clear(
+          "Your device returned a location that is not precise enough. Enable precise / high-accuracy location and retry.",
+          gpsHelp
+        )
+        return
+      }
+
       let district = ""
       let sector = ""
       const key = import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined
@@ -65,47 +109,83 @@ export default function LocationGate({ children }: { children: React.ReactNode }
           district = getComponent(components, ["administrative_area_level_2", "locality"])
           sector = getComponent(components, ["administrative_area_level_3", "sublocality_level_1", "sublocality"])
         } catch {
-          setMessage("GPS is available, but the address lookup could not complete. You can continue with coordinates; District and Sector may be unavailable.")
+          setMessage("GPS is available, but the address lookup could not complete. District and Sector may be unavailable.")
         }
       } else {
         setMessage("GPS is available. Address lookup is not configured, so District and Sector may be unavailable.")
       }
+
       if (currentRequest !== requestId.current) return
       setLocation({ lat, lng, district, sector })
       setState("ready")
     }, (error) => {
       if (currentRequest !== requestId.current) return
-      const reason = error.code === error.PERMISSION_DENIED
-        ? "Location permission is denied. Enable it in your browser site settings, then retry."
-        : error.code === error.POSITION_UNAVAILABLE
-          ? "Your device could not determine its location. Turn on device location services and retry."
-          : "The GPS request timed out. Make sure location services are enabled and retry."
-      clear(reason)
-    }, { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 })
+
+      if (error.code === error.PERMISSION_DENIED) {
+        clear(
+          "Location permission is blocked. Enable it in your browser site settings, then retry.",
+          permissionHelp
+        )
+        return
+      }
+
+      if (error.code === error.POSITION_UNAVAILABLE) {
+        clear(
+          "Your device location is unavailable. Turn on device location services and precise / high-accuracy location, then retry.",
+          gpsHelp
+        )
+        return
+      }
+
+      clear(
+        "The GPS request timed out. Check that device location services are enabled, then retry.",
+        "Speed Credit is taking too long to get your GPS location. Turn on device Location services, enable precise location for your browser, and retry. If you are indoors, move near a window or outside."
+      )
+    }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 })
   }, [clear])
 
   useEffect(() => {
     let active = true
     let permission: PermissionStatus | null = null
+
     const onChange = () => {
       if (!active || !permission) return
-      if (permission.state !== "granted") clear("Location permission was denied or revoked. Enable it in browser site settings to continue.")
-      else locate()
+      if (permission.state !== "granted") {
+        clear(
+          "Location permission was denied or revoked. Enable it in browser site settings to continue.",
+          permissionHelp
+        )
+      } else {
+        locate()
+      }
     }
+
     if ("permissions" in navigator && navigator.permissions?.query) {
       navigator.permissions.query({ name: "geolocation" as PermissionName })
         .then((status) => {
           if (!active) return
           permission = status
           status.addEventListener("change", onChange)
-          if (status.state === "denied") clear("Location permission is denied. Enable it in browser site settings to continue.")
-          else locate()
+          if (status.state === "denied") {
+            clear(
+              "Location permission is denied. Enable it in browser site settings to continue.",
+              permissionHelp
+            )
+          } else {
+            // A "prompt" state deliberately calls geolocation so the browser can
+            // display its native Allow / Don't allow permission prompt.
+            locate()
+          }
         })
         .catch(() => locate())
-    } else locate()
+    } else {
+      locate()
+    }
+
     return () => {
       active = false
       permission?.removeEventListener("change", onChange)
+      requestId.current += 1
     }
   }, [attempt, clear, locate])
 
@@ -119,10 +199,11 @@ export default function LocationGate({ children }: { children: React.ReactNode }
           <p className="mb-5 text-sm leading-6 text-slate-400">Precise location access is required to verify your District and Sector before signing in or creating an account.</p>
           <div className="mb-5 rounded-xl border border-amber-500/20 bg-amber-500/5 p-4 text-left text-sm text-amber-200"><AlertTriangle size={16} className="mr-2 inline" />{message}</div>
           <div className="mb-6 space-y-2 text-left text-sm text-slate-400">
-            <p><strong className="text-slate-200">To re-enable location:</strong></p>
+            <p><strong className="text-slate-200">To enable location:</strong></p>
             <p>1. Select the lock or site-settings icon beside the website address.</p>
-            <p>2. Open Site settings or Permissions, then set Location to Allow.</p>
-            <p>3. Return here and select Retry / Enable Location.</p>
+            <p>2. Open Site settings / Permissions, then set Location to Allow.</p>
+            <p>3. Enable precise location on your device if that option is available.</p>
+            <p>4. Return here and select Retry / Enable Location.</p>
           </div>
           <button onClick={() => setAttempt((value) => value + 1)} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3 font-semibold text-white hover:bg-emerald-400"><RefreshCw size={17} />Retry / Enable Location</button>
           <Link to="/" className="mt-5 inline-block text-sm text-slate-500 hover:text-slate-300">Back to landing page</Link>
