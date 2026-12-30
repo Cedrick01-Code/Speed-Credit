@@ -5,7 +5,7 @@ import { createContext, useContext } from "react"
 
 export type VerifiedLocation = { lat: number; lng: number; district: string; sector: string }
 
-type GateState = "checking" | "ready" | "blocked"
+type GateState = "idle" | "checking" | "ready" | "blocked"
 type LocationContextValue = { location: VerifiedLocation | null }
 
 const LocationContext = createContext<LocationContextValue>({ location: null })
@@ -42,9 +42,9 @@ const gpsHelp = [
 ].join("\n")
 
 export default function LocationGate({ children }: { children: React.ReactNode }) {
-  const [state, setState] = useState<GateState>("checking")
+  const [state, setState] = useState<GateState>("idle")
   const [location, setLocation] = useState<VerifiedLocation | null>(null)
-  const [message, setMessage] = useState("Checking your location permission…")
+  const [message, setMessage] = useState("Your location is only requested when you choose to continue.")
   const [attempt, setAttempt] = useState(0)
   const requestId = useRef(0)
   const lastAlert = useRef("")
@@ -150,13 +150,14 @@ export default function LocationGate({ children }: { children: React.ReactNode }
 
     const onChange = () => {
       if (!active || !permission) return
-      if (permission.state !== "granted") {
-        clear(
-          "Location permission was denied or revoked. Enable it in browser site settings to continue.",
-          permissionHelp
-        )
+      if (permission.state === "denied") {
+        clear("Location permission is blocked for this site. Follow the steps below to allow it.")
+      } else if (permission.state === "prompt") {
+        setState("idle")
+        setMessage("Tap Allow Location to open your browser's permission prompt.")
       } else {
-        locate()
+        setState("idle")
+        setMessage("Location permission is available. Tap Allow Location to verify your GPS.")
       }
     }
 
@@ -167,19 +168,22 @@ export default function LocationGate({ children }: { children: React.ReactNode }
           permission = status
           status.addEventListener("change", onChange)
           if (status.state === "denied") {
-            clear(
-              "Location permission is denied. Enable it in browser site settings to continue.",
-              permissionHelp
-            )
+            setState("blocked")
+            setMessage("Location access was previously blocked for this site. Your browser must allow it before GPS can be requested again.")
+          } else if (status.state === "granted") {
+            setState("idle")
+            setMessage("Location permission is available. Tap Allow Location to verify your GPS.")
           } else {
-            // A "prompt" state deliberately calls geolocation so the browser can
-            // display its native Allow / Don't allow permission prompt.
-            locate()
+            setState("idle")
+            setMessage("Tap Allow Location to open your browser's permission prompt.")
           }
         })
-        .catch(() => locate())
-    } else {
-      locate()
+        .catch(() => {
+          if (active) {
+            setState("idle")
+            setMessage("Tap Allow Location to request access from your browser.")
+          }
+        })
     }
 
     return () => {
@@ -187,7 +191,7 @@ export default function LocationGate({ children }: { children: React.ReactNode }
       permission?.removeEventListener("change", onChange)
       requestId.current += 1
     }
-  }, [attempt, clear, locate])
+  }, [clear])
 
   if (state !== "ready" || !location) {
     return (
@@ -196,7 +200,7 @@ export default function LocationGate({ children }: { children: React.ReactNode }
           <div className="mx-auto mb-5 grid h-14 w-14 place-items-center rounded-2xl bg-emerald-500/10 text-emerald-400"><MapPin size={27} /></div>
           <p className="mb-2 text-xs uppercase tracking-[0.2em] text-emerald-400">Speed Credit · Location verification</p>
           <h1 className="mb-3 text-2xl font-semibold">Enable precise location</h1>
-          <p className="mb-5 text-sm leading-6 text-slate-400">Precise location access is required to verify your District and Sector before signing in or creating an account.</p>
+          <p className="mb-5 text-sm leading-6 text-slate-400">Tap once to request location access. Your browser or Android device will show its normal permission prompt; choose Allow and keep precise location enabled.</p>
           <div className="mb-5 rounded-xl border border-amber-500/20 bg-amber-500/5 p-4 text-left text-sm text-amber-200"><AlertTriangle size={16} className="mr-2 inline" />{message}</div>
           <div className="mb-6 space-y-2 text-left text-sm text-slate-400">
             <p><strong className="text-slate-200">To enable location:</strong></p>
