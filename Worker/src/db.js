@@ -1,4 +1,4 @@
-const USER_COLUMNS = `id,email,phone,passwordHash,fullName,nationalId,address,role,status,mfaEnabled,forcePasswordReset,emailVerified,phoneVerified,failedLoginCount,lockedUntil,passwordChangedAt,suspensionReason,suspendedAt,firstLoginAt,lastLoginAt,createdAt,updatedAt`;
+const USER_COLUMNS = `id,email,phone,passwordHash,fullName,nationalId,address,district,sector,lat,lng,lastLocationVerifiedAt,role,status,mfaEnabled,forcePasswordReset,emailVerified,phoneVerified,failedLoginCount,lockedUntil,passwordChangedAt,suspensionReason,suspendedAt,firstLoginAt,lastLoginAt,createdAt,updatedAt`;
 
 function requiredDb(db) {
   if (!db || typeof db.prepare !== "function") throw new Error("Cloudflare D1 binding DB is required.");
