@@ -153,8 +153,8 @@ export default function LoginPage() {
       setError("Enter the 6-digit code.")
       return
     }
-    setPending(true)
     if (!verifiedLocation) { setError("Precise location verification is required before verification."); return }
+    setPending(true)
     const result = await loginMfa(challenge, code, verifiedLocation)
     setPending(false)
     if (result.success) return
