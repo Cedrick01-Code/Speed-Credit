@@ -260,12 +260,14 @@ router.post(
       await recordSecurityEvent({ userId: user.id, eventType: 'ADMIN_PASSWORD_EXPIRED', severity: 'HIGH', req })
       throw new ApiError(403, 'Your admin password has expired. Reset it before signing in.')
     }
+    // MFA is temporarily paused for LOAN_ADMIN accounts at the owner's request.
+    // This intentionally overrides both the global policy flag and per-user mfaEnabled.
     const mfaRequired = user.role === 'LOAN_ADMIN'
-      ? policy.requireMfaForLoanAdmins
+      ? false
       : user.role === 'SECURITY_ADMIN'
         ? policy.requireMfaForSecurityAdmins
         : false
-    if (user.role !== 'CLIENT' && (user.mfaEnabled || mfaRequired)) {
+    if (user.role !== 'CLIENT' && user.role !== 'LOAN_ADMIN' && (user.mfaEnabled || mfaRequired)) {
       const issued = await issueCode({
         userId: user.id,
         target: user.phone ?? user.email ?? '',
