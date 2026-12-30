@@ -135,7 +135,7 @@ export default function LocationGate({ children }: { children: React.ReactNode }
     <LocationContext.Provider value={{ location }}>
       <div className="mx-auto mt-3 mb-4 flex w-full max-w-3xl items-start gap-3 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-200">
         <ShieldCheck size={18} className="mt-0.5 shrink-0" />
-        <div className="min-w-0 flex-1"><strong className="block text-sm">Location verified by browser GPS</strong><span>District: {location.district || "Unavailable"} · Sector: {location.sector || "Unavailable"}</span><span className="mt-1 block break-all font-mono text-[11px] text-emerald-300">{location.lat.toFixed(6)}, {location.lng.toFixed(6)}</span></div>
+        <div className="min-w-0 flex-1"><strong className="block text-sm">Location verified by browser GPS</strong><span>District: {location.district || "Unavailable"} · Sector: {location.sector || "Unavailable"}</span>{(!location.district || !location.sector) && <span className="mt-1 block text-emerald-300/70">GPS is verified, but the address lookup is incomplete. Configure the Google Maps key to identify District and Sector.</span>}<span className="mt-1 block break-all font-mono text-[11px] text-emerald-300">{location.lat.toFixed(6)}, {location.lng.toFixed(6)}</span></div>
         <Crosshair size={16} className="shrink-0" />
       </div>
       {children}
