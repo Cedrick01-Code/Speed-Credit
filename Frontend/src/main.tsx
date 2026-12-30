@@ -12,6 +12,9 @@ if ("serviceWorker" in navigator) {
   if (alreadyRecovered) {
     recoveryUrl.searchParams.delete("__sc_pwa_recovered")
     window.history.replaceState({}, "", recoveryUrl)
+    void navigator.serviceWorker.register("/service-worker.js", { scope: "/" }).catch((error) => {
+      console.warn("Speed Credit service worker registration failed:", error)
+    })
   } else {
     recoveryUrl.searchParams.set("__sc_pwa_recovered", "1")
     window.history.replaceState({}, "", recoveryUrl)
