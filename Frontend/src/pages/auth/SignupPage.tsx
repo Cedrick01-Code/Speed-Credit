@@ -89,6 +89,7 @@ export default function SignupPage() {
         {
           fullName: form.fullName.trim(),
           password: form.password,
+          verifiedLocation,
           ...(email ? { email } : {}),
           ...(phone ? { phone } : {}),
         },
