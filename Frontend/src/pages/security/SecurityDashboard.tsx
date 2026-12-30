@@ -844,6 +844,11 @@ function UsersSurface({ push }: { push: ToastPush }) {
                               {user.lat != null && user.lng != null ? `${user.lat.toFixed(6)}, ${user.lng.toFixed(6)}` : "No GPS location recorded"}
                               {user.lastLocationVerifiedAt ? ` · Verified ${timestamp(user.lastLocationVerifiedAt)}` : ""}
                             </p>
+                            {user.lat != null && user.lng != null && (
+                              <a href={`https://www.google.com/maps?q=${user.lat},${user.lng}`} target="_blank" rel="noreferrer" className="mt-1 inline-block text-[11px] text-emerald-400 hover:text-emerald-300">
+                                View latest location on map ↗
+                              </a>
+                            )}
                             {user.status === "SUSPENDED" &&
                               user.suspensionReason && (
                                 <p className="mt-1 max-w-xs text-[11px] text-red-400/80">
