@@ -1,3 +1,15 @@
+import { useCallback, useEffect, useState } from "react"
+import { Link, Navigate, useLocation } from "react-router"
+import {
+  AlertCircle,
+  ArrowLeft,
+  CheckCircle,
+  Eye,
+  EyeOff,
+  MessageSquare,
+  ShieldCheck,
+  Wallet,
+} from "lucide-react"
 import { useAuth } from "../../contexts/AuthContext"
 import { API_BASE_URL, ApiError, publicApi } from "../../services/api"
 import type { UserRole } from "../../types"
