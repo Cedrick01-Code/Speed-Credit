@@ -48,11 +48,11 @@ class MainActivity : Activity() {
         }
         val token = pendingToken ?: return
         pendingToken = null
-        ContextCompat.startForegroundService(this, Intent(this, BackgroundLocationService::class.java).putExtra("accessToken", token))
+        ContextCompat.startForegroundService(this, Intent(this, BackgroundLocationService::class.java).putExtra("accessToken", token).putExtra("refreshToken", refreshToken))
     }
 
     inner class Bridge {
-        @JavascriptInterface fun startTracking(token: String) {
+        @JavascriptInterface fun startTracking(token: String, refreshToken: String) {
             runOnUiThread {
                 if (token.isBlank()) return@runOnUiThread
                 pendingToken = token
