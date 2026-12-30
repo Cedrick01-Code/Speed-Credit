@@ -14,7 +14,6 @@ import {
   Bell,
   MessageSquare,
   X,
-  BookOpen,
 } from "lucide-react"
 import { useAuth } from "../../contexts/AuthContext"
 import { useApiData } from "../../hooks/useApi"
@@ -31,7 +30,6 @@ const navItems = [
   { label: "Notifications", to: "/admin/notifications", icon: Bell },
   { label: "Messages", to: "/admin/messages", icon: MessageSquare },
   { label: "Settings", to: "/admin/settings", icon: Settings },
-  { label: "System Guide", to: "/guide", icon: BookOpen },
 ]
 
 export default function AdminSidebar({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
