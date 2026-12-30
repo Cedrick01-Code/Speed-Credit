@@ -11,9 +11,6 @@ import {
   CheckCircle2,
   XCircle,
 } from "lucide-react"
-import { getApps } from "firebase/app"
-import { getAuth } from "firebase/auth"
-import AdminMfaSetup from "../auth/AdminMfaSetup"
 
 /** POST /api/v1/auth/change-password — either applied or queued for security approval. */
 type ChangePasswordResult = { changed?: boolean; pendingApproval?: boolean; requestId?: string }
@@ -42,7 +39,6 @@ export default function AdminSettings() {
   )
 
   const ready = currentPassword.length > 0 && newPassword.length >= 8
-  const firebaseAdminUser = getApps().length > 0 ? getAuth().currentUser : null
 
   return (
     <div className="p-6 md:p-8 max-w-3xl mx-auto">
@@ -191,21 +187,20 @@ export default function AdminSettings() {
       <p className="text-xs text-slate-600">
         Password changes are the only settings this screen can write; every other rule lives on the server.
       </p>
-      {user?.role !== "CLIENT" && firebaseAdminUser && (
+      {user?.role !== "CLIENT" && (
         <section className="mt-5 bg-[#111827] border border-[#1e2d45] rounded-2xl p-6">
-          <div className="flex items-center gap-3 mb-4">
+          <div className="flex items-center gap-3 mb-3">
             <div className="w-9 h-9 rounded-xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center">
               <ShieldCheck size={16} className="text-indigo-400" />
             </div>
             <div>
-              <h2 className="text-slate-200 font-semibold">Firebase multi-factor authentication</h2>
-              <p className="text-xs text-slate-500">Add an authenticator app or SMS as another sign-in factor.</p>
+              <h2 className="text-slate-200 font-semibold">Admin sign-in verification</h2>
+              <p className="text-xs text-slate-500">Managed by the Speed Credit security policy.</p>
             </div>
           </div>
-          <AdminMfaSetup
-            user={firebaseAdminUser}
-            onComplete={() => window.location.reload()}
-          />
+          <p className="text-sm text-slate-400">
+            When an additional verification step is required, a one-time code is sent to the verified email address or WhatsApp number registered on this account.
+          </p>
         </section>
       )}
     </div>

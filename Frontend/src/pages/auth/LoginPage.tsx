@@ -447,30 +447,10 @@ export default function LoginPage() {
                 {step === "sent" ? (
                   <>
                     <div>
-                      <label className={labelClass}>Admin email</label>
-                      <input
-                        type="email"
-                        required
-                        value={target}
-                        onChange={(e) => setTarget(e.target.value)}
-                        placeholder="admin@example.com"
-                        autoComplete="email"
-                        className={inputClass}
-                      />
-                    </div>
-                    <button type="submit" disabled={pending} className={primaryClass}>
-                      {pending ? <><Spinner /> Sending link…</> : "Send password-reset link"}
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <div>
                       <label className={labelClass}>Recovery code</label>
                       <input
                         value={code}
-                        onChange={(e) =>
-                          setCode(e.target.value.replace(/\D/g, "").slice(0, 6))
-                        }
+                        onChange={(e) => setCode(e.target.value.replace(/\\D/g, "").slice(0, 6))}
                         placeholder="000000"
                         inputMode="numeric"
                         autoComplete="one-time-code"
@@ -500,19 +480,8 @@ export default function LoginPage() {
                         className={inputClass}
                       />
                     </div>
-                    <button
-                      type="submit"
-                      disabled={pending}
-                      className={primaryClass}
-                    >
-                      {pending ? (
-                        <>
-                          <Spinner />
-                          Updating password…
-                        </>
-                      ) : (
-                        "Set new password"
-                      )}
+                    <button type="submit" disabled={pending} className={primaryClass}>
+                      {pending ? <><Spinner /> Updating password…</> : "Set new password"}
                     </button>
                     <button
                       type="button"
@@ -539,19 +508,8 @@ export default function LoginPage() {
                         className={inputClass}
                       />
                     </div>
-                    <button
-                      type="submit"
-                      disabled={pending}
-                      className={primaryClass}
-                    >
-                      {pending ? (
-                        <>
-                          <Spinner />
-                          Sending…
-                        </>
-                      ) : (
-                        "Send recovery code"
-                      )}
+                    <button type="submit" disabled={pending} className={primaryClass}>
+                      {pending ? <><Spinner /> Sending…</> : "Send recovery code"}
                     </button>
                   </>
                 )}
