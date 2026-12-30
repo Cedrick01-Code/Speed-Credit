@@ -8,7 +8,7 @@ test("notification queue creates email and WhatsApp deliveries for available con
     prepare(sql) {
       return {
         bind(...values) {
-          return { sql, values, async first() { return { email: "borrower@example.com", phone: "+250788000000" }; } };
+          return { sql, values, async first() { return { email: "borrower@example.com", phone: "+250788000000" }; }, async all() { return { results: [] }; } };
         },
       };
     },
