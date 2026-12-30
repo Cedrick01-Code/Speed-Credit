@@ -20,8 +20,7 @@ import android.content.pm.PackageManager
 class MainActivity : ComponentActivity() {
     private lateinit var web: WebView
     private var pendingToken: String? = null
-    private var pendingRefreshToken: String = ""
-
+    
     private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         continueIfAllowed()
     }
@@ -57,16 +56,15 @@ class MainActivity : ComponentActivity() {
         }
         val token = pendingToken ?: return
         pendingToken = null
-        ContextCompat.startForegroundService(this, Intent(this, BackgroundLocationService::class.java).putExtra("accessToken", token).putExtra("refreshToken", pendingRefreshToken))
+        ContextCompat.startForegroundService(this, Intent(this, BackgroundLocationService::class.java).putExtra("trackingToken", token))
     }
 
     inner class Bridge {
-        @JavascriptInterface fun startTracking(token: String, refreshToken: String) {
+        @JavascriptInterface fun startTracking(token: String) {
             runOnUiThread {
                 if (token.isBlank()) return@runOnUiThread
                 pendingToken = token
-                pendingRefreshToken = refreshToken
-                val missing = mutableListOf<String>()
+                                val missing = mutableListOf<String>()
                 if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) missing.add(Manifest.permission.ACCESS_FINE_LOCATION)
                 if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) missing.add(Manifest.permission.POST_NOTIFICATIONS)
                 if (missing.isNotEmpty()) permissionLauncher.launch(missing.toTypedArray()) else continueIfAllowed()
