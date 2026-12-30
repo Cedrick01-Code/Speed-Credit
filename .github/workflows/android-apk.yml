@@ -1,4 +1,4 @@
-name: Build Speed Credit Android APK
+name: Build and publish Speed Credit Android APK
 
 on:
   workflow_dispatch:
@@ -9,11 +9,11 @@ on:
       - ".github/workflows/android-apk.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   android:
-    name: Build installable Android APK
+    name: Build and publish installable Android APK
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -57,10 +57,15 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug
 
-      - name: Upload installable APK
-        uses: actions/upload-artifact@v4
+      - name: Publish latest APK release
+        uses: softprops/action-gh-release@v2
         with:
-          name: speed-credit-android-debug
-          path: Frontend/android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 14
+          tag_name: android-latest
+          name: Speed Credit for Android
+          prerelease: true
+          make_latest: false
+          files: Frontend/android/app/build/outputs/apk/debug/app-debug.apk
+          body: |
+            Install Speed Credit on Android.
+            Download speed-credit.apk, open it, and approve Android's install confirmation.
+            Android may ask you to allow installs from the browser used to download the APK.
