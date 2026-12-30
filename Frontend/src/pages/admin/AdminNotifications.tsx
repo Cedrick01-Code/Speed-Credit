@@ -41,7 +41,7 @@ export default function AdminNotifications() {
   // The notification routes live under /client but authorise any signed-in user
   // for their own rows.
   const feed = useApiData<ApiNotification[]>(
-    "/api/v1/client/notifications",
+    "/api/v1/admin/notifications",
     undefined,
     [],
     15_000,
@@ -51,7 +51,7 @@ export default function AdminNotifications() {
   const unreadCount = notifications.filter((n) => !n.read).length
 
   const markRead = useAction<ApiNotification, { read: boolean }>(
-    (notification) => api.post<{ read: boolean }>(`/api/v1/client/notifications/${notification.id}/read`),
+    (notification) => api.post<{ read: boolean }>(`/api/v1/admin/notifications/${notification.id}/read`),
     () => {
       setBusyId(null)
       void feed.reload()
@@ -59,7 +59,7 @@ export default function AdminNotifications() {
   )
 
   const markAllRead = useAction<undefined, { read: number }>(
-    () => api.post<{ read: number }>("/api/v1/client/notifications/read-all"),
+    () => api.post<{ read: number }>("/api/v1/admin/notifications/read-all"),
     () => {
       setBusyId(null)
       void feed.reload()
@@ -67,7 +67,7 @@ export default function AdminNotifications() {
   )
 
   const remove = useAction<ApiNotification, { deleted: boolean }>(
-    (notification) => api.del<{ deleted: boolean }>(`/api/v1/client/notifications/${notification.id}`),
+    (notification) => api.del<{ deleted: boolean }>(`/api/v1/admin/notifications/${notification.id}`),
     () => {
       setBusyId(null)
       void feed.reload()
