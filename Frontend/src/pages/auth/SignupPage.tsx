@@ -82,7 +82,7 @@ export default function SignupPage() {
 
     setPending(true)
     try {
-      await registerAndVerify(email, form.password)
+      const firebaseRegistration = await registerAndVerify(email, form.password)
       await publicApi.post<RegisterResponse>(
         "/api/v1/auth/register",
         {
@@ -93,6 +93,9 @@ export default function SignupPage() {
         },
       )
       setStep("verify")
+      if (!firebaseRegistration.verificationEmailSent) {
+        setError("Your account was created, but Firebase could not send the verification email. Use Resend verification email below.")
+      }
     } catch (cause) {
       setError(describeError(cause, "Could not create your account."))
     } finally {

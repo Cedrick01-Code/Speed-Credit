@@ -1,7 +1,11 @@
 import {
+  browserLocalPersistence,
   createUserWithEmailAndPassword,
+  EmailAuthProvider,
   sendEmailVerification,
+  setPersistence,
   signInWithEmailAndPassword,
+  reauthenticateWithCredential,
   type User,
 } from "firebase/auth";
 import { auth } from "../lib/firebase";
@@ -10,26 +14,48 @@ export type LoginVerificationResult =
   | { user: User; verified: true }
   | { user: User; verified: false };
 
+export type RegistrationVerificationResult = {
+  user: User
+  verificationEmailSent: boolean
+}
+
 export async function registerAndVerify(
   email: string,
   password: string,
-): Promise<User> {
-  const credential = await createUserWithEmailAndPassword(
-    auth,
-    email.trim(),
-    password,
-  );
+): Promise<RegistrationVerificationResult> {
+  await setPersistence(auth, browserLocalPersistence)
+  const normalizedEmail = email.trim().toLowerCase()
+  const existingUser =
+    auth.currentUser?.email?.toLowerCase() === normalizedEmail
+      ? auth.currentUser
+      : null
+  const user =
+    existingUser ??
+    (await createUserWithEmailAndPassword(auth, normalizedEmail, password)).user
+  if (existingUser) {
+    await reauthenticateWithCredential(
+      existingUser,
+      EmailAuthProvider.credential(normalizedEmail, password),
+    )
+  }
+  await user.reload()
+  if (user.emailVerified) return { user, verificationEmailSent: true }
 
-  // The account is created first; if mail delivery fails, the caller can
-  // offer resendVerificationEmail without asking the user to register again.
-  await sendEmailVerification(credential.user);
-  return credential.user;
+  // Keep the Firebase identity so the user can retry registration or resend
+  // verification if email delivery or the API request temporarily fails.
+  try {
+    await sendEmailVerification(user)
+    return { user, verificationEmailSent: true }
+  } catch {
+    return { user, verificationEmailSent: false }
+  }
 }
 
 export async function loginAndCheckVerification(
   email: string,
   password: string,
 ): Promise<LoginVerificationResult> {
+  await setPersistence(auth, browserLocalPersistence)
   const credential = await signInWithEmailAndPassword(
     auth,
     email.trim(),
@@ -54,6 +80,7 @@ export async function resendVerificationEmail(
     throw new Error("Sign in before requesting another verification email.");
   }
 
+  await setPersistence(auth, browserLocalPersistence)
   await sendEmailVerification(user);
 }
 

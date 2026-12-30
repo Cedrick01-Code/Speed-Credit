@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react"
 import type { ApiUser, UserRole } from "../types"
 import { auth } from "../lib/firebase"
+import { signOut } from "firebase/auth"
 import { api, publicApi, onSignedOut, clearSession, getAccessToken, readStoredUser, storeTokens, writeStoredUser, startRealtime } from "../services/api"
 
 type LoginResult = {
@@ -71,6 +72,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(
     () =>
       onSignedOut((reason) => {
+        void signOut(auth).catch(() => undefined)
         setUser(null)
         setSignedOutReason(reason === "expired" ? "idle" : "signed-out")
       }),
@@ -89,6 +91,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // A dead or already-revoked session still ends locally.
     }
     clearSession()
+    await signOut(auth).catch(() => undefined)
     setUser(null)
     setSignedOutReason(reason)
   }
@@ -136,6 +139,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const next = applySession(result as { token: string; refreshToken?: string; user: ApiUser })
       return { success: true, role: next.role }
     } catch (error) {
+      await signOut(auth).catch(() => undefined)
       return { success: false, error: error instanceof Error ? error.message : "Sign-in failed." }
     }
   }
