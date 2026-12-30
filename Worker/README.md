@@ -13,13 +13,13 @@ npx wrangler deploy --dry-run
 ## Bindings and configuration
 
 - D1 binding: `DB` → `speed-credit-sql`.
-- D1 migrations: `migrations/`; `0001_refresh_token_history.sql` creates token-history storage and backfills any existing session hashes. `0002_notification_delivery_retries.sql` adds delivery retry/receipt timestamps. `0003_operational_query_indexes.sql` adds composite indexes for payment review, overdue schedules, the admin inbox and WhatsApp delivery polling. `0004_admin_inbox_ordering.sql` aligns the admin inbox index with its mixed sort order. All four migrations are applied to the target D1 database.
+- D1 migrations: `migrations/`; `0001_refresh_token_history.sql` creates token-history storage and backfills any existing session hashes. `0002_notification_delivery_retries.sql` adds delivery retry/receipt timestamps. `0003_operational_query_indexes.sql` adds composite indexes for payment review, overdue schedules, the admin inbox and WhatsApp delivery polling. `0004_admin_inbox_ordering.sql` aligns the admin inbox index with its mixed sort order. `0005_firebase_admin_auth.sql` records whether a session was established through Firebase or the existing password flow.
 - Rate-limit bindings: `AUTH_RATE_LIMITER`, `API_RATE_LIMITER`, `CHAT_RATE_LIMITER`, and `CONTACT_RATE_LIMITER`.
 - `FRONTEND_URL`: exact Firebase Hosting origin.
 
 ## Worker secrets and variables
 
-- Auth and delivery: `JWT_ACCESS_SECRET` (32+ random characters), `ACCESS_TOKEN_TTL`, `REFRESH_TOKEN_TTL`, `VERIFICATION_CODE_TTL_MS`, `EMAIL_API_URL`, `EMAIL_API_KEY`, `EMAIL_FROM`, `WHATSAPP_SERVICE_URL`, `WHATSAPP_SERVICE_SECRET`.
+- Auth and delivery: `JWT_ACCESS_SECRET` (32+ random characters), `FIREBASE_PROJECT_ID` (set in `wrangler.toml`), `ACCESS_TOKEN_TTL`, `REFRESH_TOKEN_TTL`, `VERIFICATION_CODE_TTL_MS`, `EMAIL_API_URL`, `EMAIL_API_KEY`, `EMAIL_FROM`, `WHATSAPP_SERVICE_URL`, `WHATSAPP_SERVICE_SECRET`.
 - Cloudinary: `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, optional `MAX_UPLOAD_BYTES`.
 - KYC: `KYC_PROVIDER` (defaults to `mock`), `KYC_API_KEY`, `KYC_API_URL`, optional `KYC_COUNTRY`.
 - Support chat: optional `GEMINI_API_KEY` and `GEMINI_MODEL`.
@@ -34,7 +34,16 @@ Never commit real values. Do not expose Cloudinary or provider secrets as `VITE_
 
 ## Ported API areas
 
-- Authentication: registration, verification, login, admin MFA, refresh, logout, current user, password recovery/reset and password change.
+- Authentication: client phone/email password login, client verification/recovery/reset, Firebase-verified admin email sessions with mandatory Firebase MFA, refresh, logout and current user. Client password change remains on the existing API flow.
+
+Admin identities can be imported from D1 to Firebase Auth while preserving their existing bcrypt passwords. Run the importer after initial setup and whenever a new admin is created. Existing Firebase UIDs are skipped. From `Worker/`, securely pipe the remote admin query directly into the importer (never save the output):
+
+```bash
+npx wrangler d1 execute speed-credit-sql --remote --json --command "SELECT id,email,emailVerified,passwordHash,status,role FROM User WHERE role != 'CLIENT' AND email IS NOT NULL" \
+  | GOOGLE_APPLICATION_CREDENTIALS=/secure/path/firebase-service-account.json node scripts/import-firebase-admins.mjs
+```
+
+The service account needs Firebase Authentication Admin privileges. The import preserves password hashes but not Firebase MFA enrollment; each admin must enroll a TOTP or SMS factor at first sign-in. Enable Firebase Email/Password sign-in and the TOTP MFA provider in Firebase Authentication. Set the verification and password-reset email templates to return to the Hosting domain. SMS MFA also requires Firebase Blaze billing and an authorized Hosting domain. Configure GitHub Actions secrets `FIREBASE_WEB_API_KEY` and `FIREBASE_WEB_APP_ID` to enable the deployed frontend build; local frontend values are documented in `Frontend/.env.example`.
 - Client: profile, recovery contacts, contact changes, activity feed/PDF, applications, loans, eligible installments, overdue summary and notifications.
 - Loan administration: dashboard, clients, applications, loan details, approval, rejection and disbursement.
 - Payments: evidence upload/history, admin queue, private evidence retrieval, approve/reject, overdue queue, ledger adjustment/reversal.

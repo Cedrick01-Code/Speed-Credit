@@ -80,13 +80,13 @@ export async function createSessionRecord(binding, session, now = new Date()) {
   const refreshTokenId = crypto.randomUUID();
   const statements = [
     db.prepare(`INSERT INTO Session
-      (id,userId,sessionId,refreshTokenHash,device,browser,ipAddress,country,region,city,latitude,longitude,timezone,lastActivity,deviceInfo,os,isPwaInstalled,expiresAt,createdAt)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      (id,userId,sessionId,refreshTokenHash,device,browser,ipAddress,country,region,city,latitude,longitude,timezone,lastActivity,deviceInfo,os,isPwaInstalled,expiresAt,createdAt,authMethod)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
       .bind(sessionId, session.userId, session.sessionId, session.refreshTokenHash,
         session.device ?? null, session.browser ?? null, session.ipAddress ?? null, session.country ?? null,
         session.region ?? null, session.city ?? null, session.latitude ?? null, session.longitude ?? null,
         session.timezone ?? null, timestamp, session.deviceInfo ?? null, session.os ?? null,
-        session.isPwaInstalled ? 1 : 0, new Date(session.expiresAt).toISOString(), timestamp),
+        session.isPwaInstalled ? 1 : 0, new Date(session.expiresAt).toISOString(), timestamp, session.authMethod ?? "password"),
     db.prepare("INSERT INTO RefreshToken (id,sessionId,tokenHash,createdAt) VALUES (?,?,?,?)")
       .bind(refreshTokenId, session.sessionId, session.refreshTokenHash, timestamp),
   ];

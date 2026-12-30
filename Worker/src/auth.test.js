@@ -44,3 +44,37 @@ test("unknown refresh tokens are rejected without changing sessions",async()=>{
   assert.match((await response.json()).message,/Invalid refresh token/);
   assert.equal(db.calls.filter(call=>call.kind==="run").length,0);
 });
+
+test("Firebase session exchange fails closed when project verification is not configured", async () => {
+  const db = mockD1(null);
+  const response = await handleAuthRequest(
+    new Request("https://api.test/api/v1/auth/firebase-session", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ idToken: "header.payload.signature" }),
+    }),
+    { DB: db },
+    "/firebase-session",
+  );
+  assert.equal(response.status, 503);
+  assert.match((await response.json()).message, /Firebase Authentication is not configured/);
+  assert.equal(db.calls.length, 0);
+});
+
+test("Firebase session exchange rejects tokens for another project before user lookup", async () => {
+  const payload = btoa(JSON.stringify({ aud: "another-project" }))
+    .replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
+  const db = mockD1(null);
+  const response = await handleAuthRequest(
+    new Request("https://api.test/api/v1/auth/firebase-session", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ idToken: `e30.${payload}.signature` }),
+    }),
+    { DB: db, FIREBASE_PROJECT_ID: "speed-credit-d6443" },
+    "/firebase-session",
+  );
+  assert.equal(response.status, 401);
+  assert.match((await response.json()).message, /Invalid Firebase ID token/);
+  assert.equal(db.calls.length, 0);
+});
