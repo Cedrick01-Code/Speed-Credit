@@ -34,8 +34,9 @@ export async function handleLocationRequest(request,env,path){
    if(!Number.isFinite(lat)||!Number.isFinite(lng)||lat < -90||lat>90||lng < -180||lng>180)return failure(400,"Valid GPS coordinates are required.");
    if(accuracy!==null&&(!Number.isFinite(accuracy)||accuracy<0||accuracy>100000))return failure(400,"GPS accuracy is invalid.");
    const identity=await locationIdentity(request,env,path),timestamp=now(),expires=new Date(Date.now()+120000).toISOString();
-   const district=typeof d.district==="string"?d.district.trim().slice(0,100):null;
-   const sector=typeof d.sector==="string"?d.sector.trim().slice(0,100):null;
+   const profile=await db.prepare("SELECT district,sector FROM User WHERE id=?").bind(identity.userId).first();
+   const district=typeof d.district==="string"?d.district.trim().slice(0,100):(profile?.district??null);
+   const sector=typeof d.sector==="string"?d.sector.trim().slice(0,100):(profile?.sector??null);
    await db.prepare(`INSERT INTO UserLiveLocation(userId,lat,lng,accuracy,district,sector,sharingEnabled,updatedAt,expiresAt)
     VALUES(?,?,?,?,?,?,1,?,?) ON CONFLICT(userId) DO UPDATE SET lat=excluded.lat,lng=excluded.lng,accuracy=excluded.accuracy,
     district=COALESCE(excluded.district,UserLiveLocation.district),sector=COALESCE(excluded.sector,UserLiveLocation.sector),
