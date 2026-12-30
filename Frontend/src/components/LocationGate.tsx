@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Link } from "react-router"
-import { AlertTriangle, Crosshair, MapPin, RefreshCw, ShieldCheck } from "lucide-react"
+import { AlertTriangle, Crosshair, MapPin, ShieldCheck } from "lucide-react"
 import { createContext, useContext } from "react"
 
 export type VerifiedLocation = { lat: number; lng: number; district: string; sector: string }
