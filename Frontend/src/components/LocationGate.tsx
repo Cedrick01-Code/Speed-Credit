@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Link } from "react-router"
-import { AlertTriangle, Crosshair, MapPin, ShieldCheck } from "lucide-react"
+import { AlertTriangle, Crosshair, MapPin, RefreshCw, ShieldCheck } from "lucide-react"
 import { createContext, useContext } from "react"
 
 export type VerifiedLocation = { lat: number; lng: number; district: string; sector: string }
@@ -45,7 +45,6 @@ export default function LocationGate({ children }: { children: React.ReactNode }
   const [state, setState] = useState<GateState>("idle")
   const [location, setLocation] = useState<VerifiedLocation | null>(null)
   const [message, setMessage] = useState("Your location is only requested when you choose to continue.")
-  const [attempt, setAttempt] = useState(0)
   const requestId = useRef(0)
   const lastAlert = useRef("")
 
@@ -209,7 +208,7 @@ export default function LocationGate({ children }: { children: React.ReactNode }
             <p>3. Enable precise location on your device if that option is available.</p>
             <p>4. Return here and select Retry / Enable Location.</p>
           </div>
-          <button onClick={() => setAttempt((value) => value + 1)} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3 font-semibold text-white hover:bg-emerald-400"><RefreshCw size={17} />Retry / Enable Location</button>
+          <button onClick={locate} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3 font-semibold text-white hover:bg-emerald-400"><MapPin size={17} />Allow Location</button>
           <Link to="/" className="mt-5 inline-block text-sm text-slate-500 hover:text-slate-300">Back to landing page</Link>
         </section>
       </main>
