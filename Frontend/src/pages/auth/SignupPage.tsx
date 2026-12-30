@@ -10,6 +10,7 @@ import {
 } from "lucide-react"
 import { API_BASE_URL, ApiError, publicApi } from "../../services/api"
 import type { ApiUser } from "../../types"
+import { useVerifiedLocation } from "../../components/LocationGate"
 
 const inputClass =
   "w-full bg-[#0d1626] border border-[#1e2d45] focus:border-emerald-500/50 rounded-xl px-4 py-2.5 text-sm text-slate-200 placeholder-slate-600 focus:outline-none transition-colors"
@@ -35,7 +36,7 @@ function describeError(error: unknown, fallback: string): string {
   return message || fallback
 }
 
-export default function SignupPage() {
+export default function SignupPage() {\n  const { location: verifiedLocation } = useVerifiedLocation()
   const [step, setStep] = useState<Step>("form")
   const [form, setForm] = useState({
     fullName: "",
