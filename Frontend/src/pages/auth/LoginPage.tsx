@@ -450,7 +450,7 @@ export default function LoginPage() {
                       <label className={labelClass}>Recovery code</label>
                       <input
                         value={code}
-                        onChange={(e) => setCode(e.target.value.replace(/\\D/g, "").slice(0, 6))}
+                        onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
                         placeholder="000000"
                         inputMode="numeric"
                         autoComplete="one-time-code"
@@ -529,7 +529,7 @@ export default function LoginPage() {
                     className={inputClass}
                   />
                 </div>}
-                {portal === "client" && <div>
+                {true && <div>
                   <label className={labelClass}>Recovery code</label>
                   <input
                     value={code}
