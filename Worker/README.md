@@ -22,7 +22,7 @@ npx wrangler deploy --dry-run
 - Auth and delivery: `JWT_ACCESS_SECRET` (32+ random characters), `ACCESS_TOKEN_TTL`, `REFRESH_TOKEN_TTL`, `VERIFICATION_CODE_TTL_MS`, `EMAIL_API_URL`, `EMAIL_API_KEY`, `EMAIL_FROM`, `WHATSAPP_SERVICE_URL`, `WHATSAPP_SERVICE_SECRET`.
 - Cloudinary: `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, optional `MAX_UPLOAD_BYTES`.
 - KYC: `KYC_PROVIDER` (defaults to `mock`), `KYC_API_KEY`, `KYC_API_URL`, optional `KYC_COUNTRY`.
-- Support chat: optional `GEMINI_API_KEY` and `GEMINI_MODEL`.
+- Support chat: optional Cloudflare Worker secret `NVIDIA_API_KEY` and variable `NVIDIA_MODEL` (NVIDIA NIM OpenAI-compatible chat completions). Optional `GEMINI_API_KEY` and `GEMINI_MODEL` are retained as a secondary provider fallback.
 
 Never commit real values. Do not expose Cloudinary or provider secrets as `VITE_*` variables.
 
