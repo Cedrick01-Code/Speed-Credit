@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { MapPin, MapPinOff, Radio, ShieldCheck } from "lucide-react";
-import { api } from "../services/api";
+import { api, getAccessToken } from "../services/api";
 
 type Coords = { lat:number; lng:number; accuracy:number };
 type LiveLocationTrackerProps = { enabled:boolean };
+declare global { interface Window { SpeedCreditNative?: { startTracking(token:string):void; stopTracking():void } } }
 
 export default function LiveLocationTracker({enabled}:LiveLocationTrackerProps){
  const [sharing,setSharing]=useState(false);
@@ -28,7 +29,7 @@ export default function LiveLocationTracker({enabled}:LiveLocationTrackerProps){
  const stop=async()=>{
   if(watchId.current!==null&&"geolocation"in navigator)navigator.geolocation.clearWatch(watchId.current);
   watchId.current=null;latest.current=null;sharingRef.current=false;setSharing(false);
-  try{await api.post("/api/v1/location/stop");}catch{/* session may already have ended */}
+  try{await api.post("/api/v1/location/stop");}catch{/* session may already have ended */}\n  window.SpeedCreditNative?.stopTracking();
  };
 
  const start=()=>{
@@ -75,7 +76,7 @@ export default function LiveLocationTracker({enabled}:LiveLocationTrackerProps){
    </div>
   </div>
   <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-800 pt-2">
-   <span className="flex items-center gap-1 text-[10px] text-slate-500"><ShieldCheck size={12}/> User-controlled GPS sharing</span>
+   <span className="flex items-center gap-1 text-[10px] text-slate-500"><ShieldCheck size={12}/> User-controlled GPS sharing</span>\n   {window.SpeedCreditNative&&sharing&&<button onClick={()=>{const token=getAccessToken();if(token){window.SpeedCreditNative?.startTracking(token);setMessage("Android background service requested. Grant background location and keep its ongoing notification visible.");}}} className="rounded-lg border border-sky-500/30 px-2 py-1.5 text-[10px] text-sky-300 hover:bg-sky-500/10">Enable Android background</button>}
    {sharing?<button onClick={()=>void stop()} className="inline-flex items-center gap-1 rounded-lg border border-red-500/30 px-3 py-1.5 text-xs text-red-300 hover:bg-red-500/10"><MapPinOff size={13}/>Stop sharing</button>:<button onClick={start} className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"><MapPin size={13}/>Start sharing</button>}
   </div>
  </div>;
