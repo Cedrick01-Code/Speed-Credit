@@ -55,7 +55,7 @@ jobs:
           cache: npm
           cache-dependency-path: Worker/package-lock.json
       - name: Install Worker dependencies
-        run: npm ci --no-audit --no-fund
+        run: npm install --no-audit --no-fund
       - name: Run Worker tests
         run: npm test
       - name: Apply D1 migrations
