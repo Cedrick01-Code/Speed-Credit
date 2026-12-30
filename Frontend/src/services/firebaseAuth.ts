@@ -1,9 +1,11 @@
 import {
   browserLocalPersistence,
   createUserWithEmailAndPassword,
+  EmailAuthProvider,
   sendEmailVerification,
   setPersistence,
   signInWithEmailAndPassword,
+  reauthenticateWithCredential,
   type User,
 } from "firebase/auth";
 import { auth } from "../lib/firebase";
@@ -30,6 +32,12 @@ export async function registerAndVerify(
   const user =
     existingUser ??
     (await createUserWithEmailAndPassword(auth, normalizedEmail, password)).user
+  if (existingUser) {
+    await reauthenticateWithCredential(
+      existingUser,
+      EmailAuthProvider.credential(normalizedEmail, password),
+    )
+  }
 
   // Keep the Firebase identity so the user can retry registration or resend
   // verification if email delivery or the API request temporarily fails.
