@@ -30,8 +30,9 @@ class BackgroundLocationService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        token = intent?.getStringExtra("accessToken").orEmpty()
+        token = intent?.getStringExtra("accessToken") ?: getSharedPreferences("tracking", MODE_PRIVATE).getString("accessToken", "").orEmpty()
         if (token.isBlank()) { stopSelf(); return START_NOT_STICKY }
+        getSharedPreferences("tracking", MODE_PRIVATE).edit().putString("accessToken", token).apply()
         startForeground(4107, notification())
         beginUpdates()
         return START_STICKY
@@ -85,6 +86,7 @@ class BackgroundLocationService : Service() {
                 .header("Authorization", "Bearer $token").post(body).build()
             try { http.newCall(req).execute().close() } catch (_: Exception) {}
         }
+        getSharedPreferences("tracking", MODE_PRIVATE).edit().remove("accessToken").apply()
         super.onDestroy()
     }
 
