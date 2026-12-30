@@ -12,8 +12,10 @@ import {
 const projectId = import.meta.env.VITE_FIREBASE_PROJECT_ID || "speed-credit-d6443"
 
 function firebaseConfig() {
-  const apiKey = import.meta.env.VITE_FIREBASE_API_KEY
-  const appId = import.meta.env.VITE_FIREBASE_APP_ID
+  // Firebase web configuration is public project metadata, not a secret.
+  // Keep deployment working even when optional GitHub Actions variables are absent.
+  const apiKey = import.meta.env.VITE_FIREBASE_API_KEY || "AIzaSyBzf6iL5sUelQ99J9Jl0hE-TsCy8bp0Y8k"
+  const appId = import.meta.env.VITE_FIREBASE_APP_ID || "1:707215410859:web:1afcb8d1ee7cc85b6bd9ee"
   if (!apiKey || !appId) {
     throw new Error("Firebase Auth is not configured. Set VITE_FIREBASE_API_KEY and VITE_FIREBASE_APP_ID.")
   }
