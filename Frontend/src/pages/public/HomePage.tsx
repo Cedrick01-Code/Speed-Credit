@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react"
 import SupportChat from "../../components/SupportChat"
+import PWAInstallButton from "../../components/PWAInstallButton"
 import { API_BASE_URL, ApiError, publicApi } from "../../services/api"
 
 const services = [
@@ -260,6 +261,7 @@ export default function HomePage() {
         )}
       </dialog>
       <SupportChat />
+      <PWAInstallButton />
     </div>
   )
 }
