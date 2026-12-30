@@ -1,3 +1,4 @@
+import { queueNotificationDeliveries } from "./delivery.js";
 import bcrypt from "bcryptjs";
 import {
   findUserById, findUserByIdentifier, createClientUser, recordFailedLogin,
@@ -253,6 +254,8 @@ async function notifySecurityAdmins(db, user) {
   for (const admin of admins.results ?? []) {
     await db.prepare("INSERT INTO Notification (id,userId,title,message,type,read,createdAt) VALUES (?,?,?,?,?,0,?)")
       .bind(newId(), admin.id, "Loan admin requested a password change", `${user.fullName ?? user.email ?? user.phone} asked to change their password. Review it in the security portal.`, "INFO", timestamp).run();
+    const latest = await db.prepare("SELECT id FROM Notification WHERE userId=? AND createdAt=? ORDER BY rowid DESC LIMIT 1").bind(admin.id,timestamp).first();
+    if (latest?.id) await queueNotificationDeliveries(db,latest.id,admin.id);
   }
 }
 async function routeAuth(request, env, path) {
@@ -411,6 +414,7 @@ async function routeAuth(request, env, path) {
     const notifId = newId();
     await db.prepare("INSERT INTO Notification (id,userId,title,message,type,read,createdAt) VALUES (?,?,?,?,?,0,?)")
       .bind(notifId, user.id, "Password changed", "Your Speed Credit password was reset. If this was not you, contact support immediately.", "INFO", nowIso()).run();
+    await queueNotificationDeliveries(db, notifId, user.id);
     return success({ reset: true });
   }
   if (request.method === "POST" && path === "/change-password") {
