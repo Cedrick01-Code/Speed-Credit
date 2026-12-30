@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react"
 import type { ApiUser, UserRole } from "../types"
+import type { VerifiedLocation } from "../components/LocationGate"
 import { api, publicApi, onSignedOut, clearSession, getAccessToken, readStoredUser, storeTokens, writeStoredUser, startRealtime } from "../services/api"
 
 type LoginResult = {
@@ -17,8 +18,8 @@ interface AuthContextValue {
   signedOutReason: string | null
   idleLimitMs: number
   isLoading: boolean
-  login: (identifier: string, password: string) => Promise<LoginResult>
-  loginMfa: (challenge: string, code: string) => Promise<LoginResult>
+  login: (identifier: string, password: string, verifiedLocation: VerifiedLocation) => Promise<LoginResult>
+  loginMfa: (challenge: string, code: string, verifiedLocation: VerifiedLocation) => Promise<LoginResult>
   logout: () => Promise<void>
   refreshUser: () => Promise<ApiUser | null>
   clearSignedOutReason: () => void
@@ -35,6 +36,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [idleLimitMs, setIdleLimitMs] = useState(300_000)
   const [isLoading, setIsLoading] = useState(true)
   const bootstrapped = useRef(false)
+  const verifiedLocationRef = useRef<VerifiedLocation | null>(null)
 
   const applySession = useCallback((next: { token: string; refreshToken?: string; user: ApiUser }) => {
     storeTokens(next)
@@ -111,7 +113,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [user, idleLimitMs])
 
-  const login = async (identifier: string, password: string): Promise<LoginResult> => {
+  const login = async (identifier: string, password: string, verifiedLocation: VerifiedLocation): Promise<LoginResult> => {\n    verifiedLocationRef.current = verifiedLocation
     try {
       const result = await publicApi.post<{
         token?: string
@@ -120,7 +122,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         mfaRequired?: boolean
         challenge?: string
         channel?: string
-      }>("/api/v1/auth/login", { identifier, password })
+      }>("/api/v1/auth/login", { identifier, password, verifiedLocation })
 
       if (result.mfaRequired) {
         return { success: false, mfaRequired: true, challenge: result.challenge, channel: result.channel }
@@ -132,11 +134,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
-  const loginMfa = async (challenge: string, code: string): Promise<LoginResult> => {
+  const loginMfa = async (challenge: string, code: string, verifiedLocation: VerifiedLocation): Promise<LoginResult> => {
     try {
       const result = await publicApi.post<{ token: string; refreshToken?: string; user: ApiUser }>(
         "/api/v1/auth/login-mfa",
-        { challenge, code },
+        { challenge, code, verifiedLocation },
       )
       const next = applySession(result)
       return { success: true, role: next.role }
