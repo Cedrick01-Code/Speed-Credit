@@ -4,16 +4,16 @@ Speed Credit is a production-oriented loan management platform for managing borr
 
 ## Architecture
 
-- Frontend: React + TypeScript + Vite + Tailwind CSS + PWA support
-- Backend: Node.js + TypeScript + Express.js + JWT authentication
-- Database: MongoDB + Prisma ORM
-- Security: Role-based authorization, audit logging, rate limiting, session tracking
-- Offline support: IndexedDB-guided queueing and service worker caching
+- Frontend: React + TypeScript + Vite + Tailwind CSS + installable PWA, hosted on Render
+- Backend: Cloudflare Worker (`speed-credit-api`) with D1-backed JWT authentication and role-based API routes
+- Database: Cloudflare D1 (`speed-credit-sql`)
+- Security: password hashing, optional email/WhatsApp MFA, audit logging, rate limiting and session tracking
+- Offline support: IndexedDB queueing and service-worker caching; financial transactions remain server-authoritative
 
 ## Project structure
 
 - Frontend/ — PWA client and admin portal
-- Backend/ — API, validation, Prisma schema, and seed scripts
+- Backend/ — legacy Express/MongoDB implementation retained for reference; not used by the deployed PWA
 - .env.example — environment variables for backend and app configuration
 
 ## Local development
@@ -83,10 +83,10 @@ Run the following before declaring the app production-ready:
 
 ## Deployment
 
-- Use environment-based secret storage.
-- Keep MongoDB credentials outside source control.
-- Use secure HTTPS and production cookies or secure tokens.
-- Configure provider adapters for email, SMS, WhatsApp, and KYC before production use.
+- Render hosts the frontend from `Frontend/` on the `main` branch.
+- Cloudflare Worker `speed-credit-api` serves the API and uses D1 database `speed-credit-sql`.
+- The frontend uses `VITE_API_URL=https://speed-credit-api.ahub-api.workers.dev`.
+- Configure Worker secrets and provider credentials through Cloudflare, never in frontend variables.
 
 ## Production checklist
 

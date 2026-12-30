@@ -18,15 +18,11 @@ jobs:
     outputs:
       worker_ready: ${{ steps.check.outputs.worker_ready }}
       jwt_ready: ${{ steps.check.outputs.jwt_ready }}
-      firebase_ready: ${{ steps.check.outputs.firebase_ready }}
     steps:
       - id: check
         env:
           CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           JWT_SECRET: ${{ secrets.JWT_ACCESS_SECRET }}
-          FIREBASE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SPEED_CREDIT_D6443 }}
-          FIREBASE_WEB_KEY: ${{ vars.FIREBASE_WEB_API_KEY || 'AIzaSyBzf6iL5sUelQ99J9Jl0hE-TsCy8bp0Y8k' }}
-          FIREBASE_WEB_APP: ${{ vars.FIREBASE_WEB_APP_ID || '1:707215410859:web:1afcb8d1ee7cc85b6bd9ee' }}
         run: |
           if [[ -n "$CF_TOKEN" ]]; then
             echo "worker_ready=true" >> "$GITHUB_OUTPUT"
@@ -40,19 +36,11 @@ jobs:
             echo "jwt_ready=false" >> "$GITHUB_OUTPUT"
             echo "Missing or too-short JWT_ACCESS_SECRET (must be at least 32 characters)" >> "$GITHUB_STEP_SUMMARY"
           fi
-          if [[ -n "$FIREBASE_ACCOUNT" ]]; then
-            echo "firebase_ready=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "firebase_ready=false" >> "$GITHUB_OUTPUT"
-            echo "Firebase Hosting deployment requires FIREBASE_SERVICE_ACCOUNT_SPEED_CREDIT_D6443." >> "$GITHUB_STEP_SUMMARY"
-          fi
 
   deploy-worker:
     needs: preflight
     if: needs.preflight.outputs.worker_ready == 'true' && needs.preflight.outputs.jwt_ready == 'true'
     runs-on: ubuntu-latest
-    outputs:
-      ready: ${{ steps.health.outputs.ready }}
     defaults:
       run:
         working-directory: Worker
@@ -61,8 +49,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+          cache-dependency-path: Worker/package-lock.json
       - name: Install Worker dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
+      - name: Run Worker tests
+        run: npm test
       - name: Apply D1 migrations
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -79,72 +71,9 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: f72dfa231e243c287876edead790aa11
         run: npx wrangler deploy
-      - name: Check API readiness without switching the frontend
-        id: health
+      - name: Verify API readiness
         run: |
-          response="$(curl --silent --show-error --max-time 20 https://speed-credit-api.ahub-api.workers.dev/health || true)"
-          echo "$response" | jq . || true
-          if echo "$response" | jq -e '.apiReady == true' >/dev/null 2>&1; then
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "Worker deployed, but /health does not yet report apiReady=true. Firebase frontend cutover remains disabled." >> "$GITHUB_STEP_SUMMARY"
-          fi
-
-  deploy-firebase:
-    needs: [preflight, deploy-worker]
-    if: needs.preflight.outputs.firebase_ready == 'true' && needs.deploy-worker.result == 'success' && needs.deploy-worker.outputs.ready == 'true'
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: Frontend
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: Frontend/package-lock.json
-      - run: npm ci
-      - name: Build production frontend
-        env:
-          VITE_API_URL: https://speed-credit-api.ahub-api.workers.dev
-          VITE_FIREBASE_PROJECT_ID: speed-credit-d6443
-          VITE_FIREBASE_AUTH_DOMAIN: speed-credit-d6443.firebaseapp.com
-          VITE_FIREBASE_API_KEY: ${{ vars.FIREBASE_WEB_API_KEY || 'AIzaSyBzf6iL5sUelQ99J9Jl0hE-TsCy8bp0Y8k' }}
-          VITE_FIREBASE_APP_ID: ${{ vars.FIREBASE_WEB_APP_ID || '1:707215410859:web:1afcb8d1ee7cc85b6bd9ee' }}
-        run: |
-          npm run build
-          if grep -Rqi 'http://localhost:4000' dist/assets; then
-            echo "Production frontend bundle contains the local API URL." >&2
-            exit 1
-          fi
-          if [[ -z "$VITE_FIREBASE_API_KEY" || -z "$VITE_FIREBASE_APP_ID" ]]; then
-            echo "Missing FIREBASE_WEB_API_KEY or FIREBASE_WEB_APP_ID repository secret." >&2
-            exit 1
-          fi
-      - name: Recreate the Firebase Hosting site if it was deleted
-        env:
-          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SPEED_CREDIT_D6443 }}
-        run: |
-          printf '%s' "$FIREBASE_SERVICE_ACCOUNT_JSON" > "$RUNNER_TEMP/firebase-service-account.json"
-          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-service-account.json"
-          set +e
-          output="$(npx --yes firebase-tools@16.0.1 hosting:sites:create speed-credit-d6443 --project speed-credit-d6443 2>&1)"
-          status=$?
-          set -e
-          printf '%s\n' "$output"
-          if [[ $status -eq 0 ]]; then
-            echo "Firebase Hosting site created."
-          elif grep -qiE 'already exists|Channel .* already exists' <<< "$output"; then
-            echo "Firebase Hosting live channel already exists; continuing to deployment."
-          else
-            exit "$status"
-          fi
-      - uses: FirebaseExtended/action-hosting-deploy@v0
-        with:
-          repoToken: ${{ secrets.GITHUB_TOKEN }}
-          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SPEED_CREDIT_D6443 }}
-          projectId: speed-credit-d6443
-          channelId: live
-          entryPoint: Frontend
+          response="$(curl --silent --show-error --fail --max-time 20 https://speed-credit-api.ahub-api.workers.dev/health)"
+          echo "$response" | jq .
+          echo "$response" | jq -e '.apiReady == true' >/dev/null
+          echo "Cloudflare Worker is healthy. Render handles frontend deployment independently." >> "$GITHUB_STEP_SUMMARY"

@@ -57,7 +57,6 @@ export async function handleRequest(request, env = {}) {
     const cloudinaryConfigured = Boolean(env.CLOUDINARY_CLOUD_NAME && env.CLOUDINARY_API_KEY && env.CLOUDINARY_API_SECRET);
     const jwtConfigured = typeof env.JWT_ACCESS_SECRET === "string" && env.JWT_ACCESS_SECRET.length >= 32;
     const apiReady = databaseConnected && jwtConfigured;
-    const firebaseAuthConfigured = Boolean(env.FIREBASE_PROJECT_ID);
     const emailConfigured = Boolean(env.EMAIL_API_URL && env.EMAIL_API_KEY && env.EMAIL_FROM);
     const whatsappConfigured = Boolean(env.WHATSAPP_SERVICE_URL && env.WHATSAPP_SERVICE_SECRET);
     const kycConfigured = (env.KYC_PROVIDER ?? "mock") === "mock" || Boolean(env.KYC_API_KEY && env.KYC_API_URL);
@@ -66,7 +65,6 @@ export async function handleRequest(request, env = {}) {
       service: "speed-credit-api",
       database: databaseConnected ? "connected" : "unavailable",
       authentication: jwtConfigured ? "configured" : "not_configured",
-      firebaseAuth: firebaseAuthConfigured ? "configured" : "not_configured",
       cloudinary: cloudinaryConfigured ? "configured" : "not_configured",
       email: emailConfigured ? "configured" : "not_configured",
       whatsapp: whatsappConfigured ? "configured" : "not_configured",
@@ -79,7 +77,6 @@ export async function handleRequest(request, env = {}) {
         ...(!emailConfigured ? ["email_delivery_provider_configuration"] : []),
         ...(!whatsappConfigured ? ["whatsapp_service_deployment"] : []),
         ...(!kycConfigured ? ["kyc_provider_configuration"] : []),
-        ...(!firebaseAuthConfigured ? ["firebase_authentication_configuration"] : []),
       ],
     }, apiReady ? 200 : 503, origin);
   }

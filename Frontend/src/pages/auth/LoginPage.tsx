@@ -1,35 +1,5 @@
-import { useCallback, useEffect, useState } from "react"
-import { Link, Navigate, useLocation } from "react-router"
-import {
-  Wallet,
-  Eye,
-  EyeOff,
-  AlertCircle,
-  ArrowLeft,
-  CheckCircle,
-  ShieldCheck,
-  MessageSquare,
-} from "lucide-react"
-import {
-  getMultiFactorResolver,
-  signInWithEmailAndPassword,
-  signOut,
-  type MultiFactorError,
-  type MultiFactorResolver,
-  type User,
-} from "firebase/auth"
 import { useAuth } from "../../contexts/AuthContext"
 import { API_BASE_URL, ApiError, publicApi } from "../../services/api"
-import {
-  applyFirebaseEmailVerification,
-  checkFirebasePasswordResetCode,
-  confirmFirebasePasswordReset,
-  getFirebaseAuth,
-  sendAdminPasswordReset,
-  sendAdminVerificationEmail,
-} from "../../services/firebaseAuth"
-import AdminMfaChallenge from "./AdminMfaChallenge"
-import AdminMfaSetup from "./AdminMfaSetup"
 import type { UserRole } from "../../types"
 
 const inputClass =
@@ -42,7 +12,7 @@ const primaryClass =
 /** A surface is chosen from the URL because one component serves four routes. */
 type Surface = "login" | "forgot" | "reset" | "verify"
 /** After the password is accepted an admin has to confirm the delivered code. */
-type Step = "credentials" | "mfa" | "firebase-mfa" | "firebase-enroll" | "email-verification" | "sent" | "done"
+type Step = "credentials" | "mfa" | "sent" | "done"
 
 type Portal = "client" | "loan-admin" | "security-admin"
 
@@ -106,7 +76,7 @@ export default function LoginPage() {
   const location = useLocation()
   const surface = surfaceOf(location.pathname)
   const portal = portalOf(location.pathname, location.search)
-  const { user, login, loginMfa, loginFirebase, signedOutReason, clearSignedOutReason } =
+  const { user, login, loginMfa, signedOutReason, clearSignedOutReason } =
     useAuth()
 
   const [identifier, setIdentifier] = useState("")
@@ -118,9 +88,6 @@ export default function LoginPage() {
   const [challenge, setChallenge] = useState<string | null>(null)
   const [channel, setChannel] = useState<string | undefined>(undefined)
   const [code, setCode] = useState("")
-  const [firebaseUser, setFirebaseUser] = useState<User | null>(null)
-  const [resolver, setResolver] = useState<MultiFactorResolver | null>(null)
-  const [firebaseActionCode, setFirebaseActionCode] = useState("")
 
   // Recovery / reset / verify state.
   const [target, setTarget] = useState("")
@@ -132,25 +99,6 @@ export default function LoginPage() {
   useEffect(() => {
     clearSignedOutReason()
   }, [clearSignedOutReason])
-
-  useEffect(() => {
-    if (portal === "client" || surface === "login" || surface === "forgot") return
-    const params = new URLSearchParams(location.search)
-    const actionCode = params.get("oobCode") ?? ""
-    if (surface === "verify" && params.get("mode") === "verifyEmail" && actionCode) {
-      setPending(true)
-      void applyFirebaseEmailVerification(actionCode)
-        .then(() => setStep("done"))
-        .catch((cause) => setError(describeError(cause, "This verification link is invalid or expired.")))
-        .finally(() => setPending(false))
-    } else if (surface === "reset" && params.get("mode") === "resetPassword" && actionCode) {
-      setPending(true)
-      void checkFirebasePasswordResetCode(actionCode)
-        .then(() => setFirebaseActionCode(actionCode))
-        .catch((cause) => setError(describeError(cause, "This password-reset link is invalid or expired.")))
-        .finally(() => setPending(false))
-    }
-  }, [location.search, portal, surface])
 
   const resetFlow = useCallback(() => {
     setError(null)
@@ -165,50 +113,9 @@ export default function LoginPage() {
       return
     }
     setPending(true)
-    if (portal !== "client") {
-      try {
-        if (!identifier.trim().includes("@")) {
-          setError("Admin sign-in requires the email address on the account.")
-          return
-        }
-        const credential = await signInWithEmailAndPassword(
-          getFirebaseAuth(),
-          identifier.trim().toLowerCase(),
-          password,
-        )
-        setFirebaseUser(credential.user)
-        const result = await loginFirebase(await credential.user.getIdToken(true))
-        if (result.success) return
-        if (result.mfaEnrollmentRequired) {
-          setStep("firebase-enroll")
-          return
-        }
-        if (result.error?.includes("Verify your admin email")) {
-          setError(result.error)
-          setStep("email-verification")
-          return
-        }
-        setError(result.error ?? "Sign-in failed.")
-      } catch (cause) {
-        if (
-          typeof cause === "object" &&
-          cause !== null &&
-          "code" in cause &&
-          cause.code === "auth/multi-factor-auth-required"
-        ) {
-          setResolver(getMultiFactorResolver(getFirebaseAuth(), cause as MultiFactorError))
-          setStep("firebase-mfa")
-        } else {
-          setError(describeError(cause, "Firebase admin sign-in failed."))
-        }
-      } finally {
-        setPending(false)
-      }
-      return
-    }
     const result = await login(identifier.trim(), password)
     setPending(false)
-    if (result.success) return // the <Navigate> below takes over as soon as `user` is set
+    if (result.success) return
     if (result.mfaRequired && result.challenge) {
       setChallenge(result.challenge)
       setChannel(result.channel)
@@ -217,26 +124,6 @@ export default function LoginPage() {
       return
     }
     setError(result.error ?? "Sign-in failed.")
-  }
-
-  const completeFirebaseMfa = async (verifiedUser: User) => {
-    const result = await loginFirebase(await verifiedUser.getIdToken(true))
-    if (result.success) return
-    if (result.mfaEnrollmentRequired) {
-      setFirebaseUser(verifiedUser)
-      setStep("firebase-enroll")
-      return
-    }
-    setError(result.error ?? "Could not create an authenticated session.")
-  }
-
-  const finishMfaEnrollment = async () => {
-    await signOut(getFirebaseAuth())
-    setFirebaseUser(null)
-    setResolver(null)
-    setPassword("")
-    setStep("credentials")
-    setNotice("MFA is enabled. Sign in again to verify your second factor.")
   }
 
   const submitMfa = async (event: React.FormEvent) => {
@@ -266,27 +153,12 @@ export default function LoginPage() {
       return
     }
     setPending(true)
-    if (portal !== "client") {
-      try {
-        await sendAdminPasswordReset(target.trim())
-        setNotice("If the admin account exists, Firebase sent a password-reset link to its email.")
-        setStep("done")
-      } catch (cause) {
-        setError(describeError(cause, "Could not send the Firebase password-reset link."))
-      } finally {
-        setPending(false)
-      }
-      return
-    }
     try {
-      const result = await publicApi.post<{
-        requested: boolean
-        message: string
-      }>("/api/v1/auth/forgot-password", { target: target.trim() })
-      setNotice(
-        result.message ??
-          "If that contact is registered, a recovery code has been sent.",
+      const result = await publicApi.post<{ requested: boolean; message: string }>(
+        "/api/v1/auth/forgot-password",
+        { target: target.trim() },
       )
+      setNotice(result.message ?? "If that contact is registered, a recovery code has been sent.")
       setStep("sent")
     } catch (cause) {
       setError(describeError(cause, "Could not request a recovery code."))
@@ -298,34 +170,8 @@ export default function LoginPage() {
   const submitReset = async (event: React.FormEvent) => {
     event.preventDefault()
     resetFlow()
-    if (portal !== "client") {
-      if (!firebaseActionCode || newPassword.length < 8) {
-        setError("Open a valid Firebase reset link and enter a password of at least 8 characters.")
-        return
-      }
-      if (newPassword !== confirmPassword) {
-        setError("The new passwords do not match.")
-        return
-      }
-      setPending(true)
-      try {
-        await confirmFirebasePasswordReset(firebaseActionCode, newPassword)
-        setStep("done")
-      } catch (cause) {
-        setError(describeError(cause, "Could not reset the Firebase password."))
-      } finally {
-        setPending(false)
-      }
-      return
-    }
-    if (
-      target.trim().length < 3 ||
-      !/^\d{6}$/.test(code) ||
-      newPassword.length < 8
-    ) {
-      setError(
-        "Enter the contact, the 6-digit code and a new password of at least 8 characters.",
-      )
+    if (target.trim().length < 3 || !/^\\d{6}$/.test(code) || newPassword.length < 8) {
+      setError("Enter the contact, the 6-digit recovery code and a new password of at least 8 characters.")
       return
     }
     if (newPassword !== confirmPassword) {
@@ -371,20 +217,6 @@ export default function LoginPage() {
     }
   }
 
-  const resendAdminVerification = async () => {
-    if (!firebaseUser) return
-    setPending(true)
-    setError(null)
-    try {
-      await sendAdminVerificationEmail(firebaseUser)
-      setNotice("Firebase sent a new verification link to your admin email.")
-    } catch (cause) {
-      setError(describeError(cause, "Could not resend the Firebase verification link."))
-    } finally {
-      setPending(false)
-    }
-  }
-
   if (surface === "login" && user)
     return <Navigate to={landingPath(user.role, location.pathname)} replace />
 
@@ -405,15 +237,15 @@ export default function LoginPage() {
     surface === "forgot"
         ? portal === "client"
           ? "We will send a code to your registered email or phone."
-          : "Firebase will send a secure password-reset link to your admin email."
+          : "We will send a recovery code to your registered email or phone."
       : surface === "reset"
           ? portal === "client"
             ? "Use the recovery code to choose a new password."
-            : "Use the Firebase email link to choose a new password."
+            : "Use the recovery code to choose a new password."
         : surface === "verify"
             ? portal === "client"
               ? "Enter the verification code sent when you registered."
-              : "Firebase is confirming your admin email address."
+              : "Enter the verification code sent to your registered contact."
           : `Sign in to your ${
               portal === "security-admin"
                 ? "security console"
@@ -545,50 +377,6 @@ export default function LoginPage() {
               </form>
             )}
 
-            {surface === "login" && step === "firebase-mfa" && resolver && (
-              <AdminMfaChallenge
-                resolver={resolver}
-                onVerified={(verifiedUser) => void completeFirebaseMfa(verifiedUser)}
-              />
-            )}
-
-            {surface === "login" && step === "firebase-enroll" && firebaseUser && (
-              <div className="space-y-4">
-                <p className="text-sm text-slate-400">
-                  Admin sign-in requires Firebase MFA. Enroll an authenticator app or an SMS factor before continuing.
-                </p>
-                <AdminMfaSetup user={firebaseUser} onComplete={() => void finishMfaEnrollment()} />
-              </div>
-            )}
-
-            {surface === "login" && step === "email-verification" && (
-              <div className="space-y-4">
-                <p className="text-sm text-slate-300">
-                  Verify your admin email with the link Firebase sent before signing in.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => void resendAdminVerification()}
-                  disabled={pending || !firebaseUser}
-                  className={primaryClass}
-                >
-                  {pending ? "Sending…" : "Resend verification link"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setStep("credentials")
-                    setFirebaseUser(null)
-                    setPassword("")
-                    resetFlow()
-                  }}
-                  className="w-full text-xs text-slate-500 hover:text-slate-300 py-1"
-                >
-                  Back to sign in
-                </button>
-              </div>
-            )}
-
             {/* ---------- admin MFA ---------- */}
             {surface === "login" && step === "mfa" && (
               <form onSubmit={submitMfa} className="space-y-4">
@@ -656,7 +444,7 @@ export default function LoginPage() {
                 onSubmit={step === "sent" ? submitReset : submitForgot}
                 className="space-y-4"
               >
-                {portal !== "client" ? (
+                {step === "sent" ? (
                   <>
                     <div>
                       <label className={labelClass}>Admin email</label>
@@ -674,7 +462,7 @@ export default function LoginPage() {
                       {pending ? <><Spinner /> Sending link…</> : "Send password-reset link"}
                     </button>
                   </>
-                ) : step === "sent" ? (
+                ) : (
                   <>
                     <div>
                       <label className={labelClass}>Recovery code</label>
@@ -773,7 +561,7 @@ export default function LoginPage() {
             {/* ---------- reset password straight from a link ---------- */}
             {surface === "reset" && step !== "done" && (
               <form onSubmit={submitReset} className="space-y-4">
-                {portal === "client" && <div>
+                {true && <div>
                   <label className={labelClass}>Email or Phone</label>
                   <input
                     type="text"
@@ -837,12 +625,7 @@ export default function LoginPage() {
             )}
 
             {/* ---------- signup verification ---------- */}
-            {surface === "verify" && portal !== "client" && step !== "done" && (
-              <p className="text-sm text-slate-400">
-                {pending ? "Checking the Firebase verification link…" : "Open the verification link from your Firebase email to continue."}
-              </p>
-            )}
-            {surface === "verify" && portal === "client" && step !== "done" && (
+            {surface === "verify" && true && step !== "done" && (
               <form onSubmit={submitVerify} className="space-y-4">
                 <div>
                   <label className={labelClass}>Email or Phone</label>
@@ -897,7 +680,7 @@ export default function LoginPage() {
                       ? "Your account is verified and active."
                       : "Your admin email is verified."
                     : surface === "forgot"
-                      ? "Password-reset instructions were sent."
+                      ? "Your password has been updated."
                       : "Your password has been updated."}
                 </p>
                 <p className="text-xs text-slate-500 mb-5">
@@ -906,7 +689,7 @@ export default function LoginPage() {
                       ? "You can now sign in and apply for a loan."
                       : "You can now sign in to the admin portal."
                     : surface === "forgot"
-                      ? "Check your email for the link from Firebase."
+                      ? "Check your registered email or WhatsApp for the recovery code."
                       : "Every other session was signed out for safety."}
                 </p>
                 <Link

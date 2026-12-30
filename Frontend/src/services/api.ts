@@ -8,7 +8,7 @@
 
 export const API_BASE_URL =
   (import.meta.env.VITE_API_URL as string | undefined) ??
-  (import.meta.env.DEV ? "http://localhost:4000" : "https://speed-credit-api.ahub-api.workers.dev")
+  "https://speed-credit-api.ahub-api.workers.dev"
 
 import { enqueue } from "./offlineQueue"
 

@@ -93,79 +93,6 @@ async function verifyJwt(token, secret) {
   if (!payload.exp || payload.exp <= Math.floor(Date.now() / 1000)) throw new HttpError(401, "Invalid or expired token.");
   return payload;
 }
-let firebaseJwksCache = null;
-let firebaseJwksExpiresAt = 0;
-async function verifyFirebaseIdToken(token, projectId) {
-  if (!projectId) throw new HttpError(503, "Firebase Authentication is not configured.");
-  const parts = token.split(".");
-  if (parts.length !== 3) throw new HttpError(401, "Invalid Firebase ID token.");
-
-  let header, payload;
-  try {
-    header = JSON.parse(new TextDecoder().decode(decodeBase64url(parts[0])));
-    payload = JSON.parse(new TextDecoder().decode(decodeBase64url(parts[1])));
-  } catch {
-    throw new HttpError(401, "Invalid Firebase ID token.");
-  }
-  if (header.alg !== "RS256" || typeof header.kid !== "string") {
-    throw new HttpError(401, "Invalid Firebase ID token.");
-  }
-
-  const now = Math.floor(Date.now() / 1000);
-  if (
-    payload.aud !== projectId ||
-    payload.iss !== `https://securetoken.google.com/${projectId}` ||
-    typeof payload.sub !== "string" ||
-    payload.sub.length < 1 ||
-    payload.sub.length > 128 ||
-    typeof payload.exp !== "number" ||
-    payload.exp <= now ||
-    typeof payload.iat !== "number" ||
-    payload.iat > now + 300 ||
-    typeof payload.auth_time !== "number" ||
-    payload.auth_time > now + 300 ||
-    payload.auth_time < now - 300
-  ) {
-    throw new HttpError(401, "Invalid or expired Firebase ID token.");
-  }
-
-  if (!firebaseJwksCache || firebaseJwksExpiresAt <= Date.now()) {
-    let response;
-    try {
-      response = await fetch("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com");
-    } catch {
-      throw new HttpError(503, "Firebase token verification is temporarily unavailable.");
-    }
-    if (!response.ok) throw new HttpError(503, "Firebase token verification is temporarily unavailable.");
-    const cacheControl = response.headers.get("cache-control") ?? "";
-    const maxAge = Number(/max-age=(\d+)/i.exec(cacheControl)?.[1] ?? 3600);
-    firebaseJwksCache = await response.json();
-    firebaseJwksExpiresAt = Date.now() + Math.max(60, Math.min(maxAge, 86_400)) * 1000;
-  }
-
-  const jwk = firebaseJwksCache.keys?.find((key) => key.kid === header.kid);
-  if (!jwk) throw new HttpError(401, "Invalid Firebase ID token.");
-  let valid = false;
-  try {
-    const key = await crypto.subtle.importKey(
-      "jwk",
-      jwk,
-      { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
-      false,
-      ["verify"],
-    );
-    valid = await crypto.subtle.verify(
-      "RSASSA-PKCS1-v1_5",
-      key,
-      decodeBase64url(parts[2]),
-      encoder.encode(`${parts[0]}.${parts[1]}`),
-    );
-  } catch {
-    valid = false;
-  }
-  if (!valid) throw new HttpError(401, "Invalid Firebase ID token.");
-  return payload;
-}
 function randomCode() {
   const bytes = new Uint32Array(1); crypto.getRandomValues(bytes);
   return String(bytes[0] % 1_000_000).padStart(6, "0");
@@ -331,37 +258,6 @@ async function notifySecurityAdmins(db, user) {
 async function routeAuth(request, env, path) {
   const db = env.DB, context = contextOf(request);
   if (!db) throw new HttpError(503, "Database is unavailable.");
-  if (request.method === "POST" && path === "/firebase-session") {
-    const data = await bodyOf(request);
-    const payload = await verifyFirebaseIdToken(
-      requiredString(data.idToken, "Firebase ID token", 20, 10_000),
-      env.FIREBASE_PROJECT_ID,
-    );
-    const email = typeof payload.email === "string" ? payload.email.trim().toLowerCase() : "";
-    if (!email || payload.email_verified !== true) {
-      throw new HttpError(403, "Verify your admin email address before signing in.");
-    }
-    const user = await findUserByIdentifier(db, email);
-    if (!user || user.role === "CLIENT") throw new HttpError(403, "This Firebase account is not an admin account.");
-    if (user.status !== "ACTIVE") throw new HttpError(403, `Account is ${user.status.toLowerCase()}.`);
-    const secondFactor = payload.firebase?.sign_in_second_factor;
-    if (!secondFactor) return success({ mfaEnrollmentRequired: true });
-
-    const policy = await getSecurityPolicy(db);
-    const denial = await ipPolicyDenial(db, user.role, context, policy);
-    if (denial) throw new HttpError(403, denial);
-    const session = await recordLoginSession(db, user, context, env, "firebase");
-    await recordAudit(db, {
-      userId: user.id,
-      actorId: user.id,
-      action: "LOGIN_FIREBASE_MFA",
-      entityType: "Session",
-      entityId: session.sessionId,
-      ipAddress: context.ipAddress,
-      userAgent: context.userAgent,
-    });
-    return success({ token: session.token, refreshToken: session.refreshToken, user: publicUser(user) });
-  }
   if (request.method === "POST" && path === "/register") {
     const data = await bodyOf(request);
     const email = data.email ? requiredString(data.email, "Email", 3, 254).toLowerCase() : null;
