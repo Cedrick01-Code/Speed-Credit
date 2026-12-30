@@ -325,7 +325,7 @@ async function adminRoute(request, env, path) {
     const rows = await db.prepare("SELECT * FROM Notification WHERE userId = ? ORDER BY createdAt DESC LIMIT 100").bind(actorId).all();
     return ok((rows.results ?? []).map((r) => ({ ...r, read: Boolean(r.read) })));
   }
-  const adminReadOne = path.match(/^\\/notifications\\/([^/]+)\\/read$/);
+  const adminReadOne = path.startsWith("/notifications/") && path.endsWith("/read") ? [null, path.slice("/notifications/".length, -"/read".length)] : null;
   if (method === "POST" && adminReadOne) {
     const result = await db.prepare("UPDATE Notification SET read = 1 WHERE id = ? AND userId = ?").bind(decodeURIComponent(adminReadOne[1]), actorId).run();
     if (Number(result.meta?.changes ?? 0) === 0) throw new RouteError(404, "Notification not found.");
@@ -335,7 +335,7 @@ async function adminRoute(request, env, path) {
     const result = await db.prepare("UPDATE Notification SET read = 1 WHERE userId = ? AND read = 0").bind(actorId).run();
     return ok({ read: Number(result.meta?.changes ?? 0) });
   }
-  const adminDeleteOne = path.match(/^\\/notifications\\/([^/]+)$/);
+  const adminDeleteOne = path.startsWith("/notifications/") && !path.endsWith("/read") ? [null, path.slice("/notifications/".length)] : null;
   if (method === "DELETE" && adminDeleteOne) {
     const result = await db.prepare("DELETE FROM Notification WHERE id = ? AND userId = ?").bind(decodeURIComponent(adminDeleteOne[1]), actorId).run();
     if (Number(result.meta?.changes ?? 0) === 0) throw new RouteError(404, "Notification not found.");
