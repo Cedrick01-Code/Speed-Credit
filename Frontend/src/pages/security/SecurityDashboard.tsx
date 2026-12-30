@@ -844,6 +844,13 @@ function UsersSurface({ push }: { push: ToastPush }) {
                               {user.lat != null && user.lng != null ? `${user.lat.toFixed(6)}, ${user.lng.toFixed(6)}` : "No GPS location recorded"}
                               {user.lastLocationVerifiedAt ? ` · Verified ${timestamp(user.lastLocationVerifiedAt)}` : ""}
                             </p>
+                            <p className="mt-1 text-[11px] text-emerald-300/80">
+                              GPS: {user.district || "District unavailable"} / {user.sector || "Sector unavailable"}
+                            </p>
+                            <p className="font-mono text-[10px] text-slate-500">
+                              {user.lat != null && user.lng != null ? `${user.lat.toFixed(6)}, ${user.lng.toFixed(6)}` : "No GPS location recorded"}
+                              {user.lastLocationVerifiedAt ? ` · Verified ${timestamp(user.lastLocationVerifiedAt)}` : ""}
+                            </p>
                             {user.status === "SUSPENDED" &&
                               user.suspensionReason && (
                                 <p className="mt-1 max-w-xs text-[11px] text-red-400/80">
