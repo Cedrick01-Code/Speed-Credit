@@ -58,7 +58,7 @@ export async function handleRequest(request, env = {}) {
     const jwtConfigured = typeof env.JWT_ACCESS_SECRET === "string" && env.JWT_ACCESS_SECRET.length >= 32;
     const apiReady = databaseConnected && jwtConfigured;
     const emailConfigured = Boolean(env.EMAIL_API_URL && env.EMAIL_API_KEY && env.EMAIL_FROM);
-    const whatsappConfigured = Boolean(env.WHATSAPP_SERVICE_URL && env.WHATSAPP_SERVICE_SECRET);
+    const whatsappConfigured = Boolean(env.WHATSAPP_SERVICE_URL && env.WHATSAPP_SERVICE_SECRET);\n    const browserPushConfigured = Boolean(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY && env.VAPID_SUBJECT);
     const kycConfigured = (env.KYC_PROVIDER ?? "mock") === "mock" || Boolean(env.KYC_API_KEY && env.KYC_API_URL);
     return json({
       status: apiReady ? "ok" : "degraded",
@@ -67,7 +67,7 @@ export async function handleRequest(request, env = {}) {
       authentication: jwtConfigured ? "configured" : "not_configured",
       cloudinary: cloudinaryConfigured ? "configured" : "not_configured",
       email: emailConfigured ? "configured" : "not_configured",
-      whatsapp: whatsappConfigured ? "configured" : "not_configured",
+      whatsapp: whatsappConfigured ? "configured" : "not_configured",\n      browserPush: browserPushConfigured ? "configured" : "not_configured",
       kyc: kycConfigured ? "configured" : "not_configured",
       apiReady,
       migrationStatus: apiReady ? "active" : "degraded",
@@ -75,7 +75,7 @@ export async function handleRequest(request, env = {}) {
       pendingAreas: [
         ...(!cloudinaryConfigured ? ["cloudinary_live_provider_verification"] : []),
         ...(!emailConfigured ? ["email_delivery_provider_configuration"] : []),
-        ...(!whatsappConfigured ? ["whatsapp_service_deployment"] : []),
+        ...(!whatsappConfigured ? ["whatsapp_service_deployment"] : []),\n        ...(!browserPushConfigured ? ["browser_push_vapid_configuration"] : []),
         ...(!kycConfigured ? ["kyc_provider_configuration"] : []),
       ],
     }, apiReady ? 200 : 503, origin);
