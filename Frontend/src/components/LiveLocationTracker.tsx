@@ -28,8 +28,7 @@ export default function LiveLocationTracker({enabled}:LiveLocationTrackerProps){
    if(window.SpeedCreditNative&&!nativeStarted.current){
     try{const result=await api.post<{trackingToken:string}>("/api/v1/location/start");window.SpeedCreditNative.startTracking(result.trackingToken);nativeStarted.current=true;}
     catch(e){setMessage(e instanceof Error?e.message:"Android background location could not start; live sharing continues while the app is open.");}
-   }
-   setMessage("");
+   }else{setMessage("");}
   }catch(e){setMessage(e instanceof Error?e.message:"Location update failed. Sharing will retry.");}
   finally{busy.current=false;}
  },[]);
