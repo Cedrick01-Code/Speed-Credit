@@ -6,6 +6,7 @@ type LiveLocationTrackerProps = { enabled:boolean };
 declare global { interface Window { SpeedCreditNative?: { startTracking(token:string):void; stopTracking():void } } }
 
 const CONSENT_KEY = "sc.liveLocationConsent.v1";
+const hasLocationConsent = () => { try { return localStorage.getItem(CONSENT_KEY) === "granted"; } catch { return false; } };
 
 export default function LiveLocationTracker({enabled}:LiveLocationTrackerProps){
  const watchId=useRef<number|null>(null);
@@ -38,7 +39,7 @@ export default function LiveLocationTracker({enabled}:LiveLocationTrackerProps){
  },[]);
 
  const start=useCallback(()=>{
-  if(!enabled||localStorage.getItem(CONSENT_KEY)!=="granted"||!("geolocation"in navigator)||!window.isSecureContext||watchId.current!==null)return;
+  if(!enabled||!hasLocationConsent()||!("geolocation"in navigator)||!window.isSecureContext||watchId.current!==null)return;
   sharing.current=true;
   watchId.current=navigator.geolocation.watchPosition(position=>{
    const {latitude:lat,longitude:lng,accuracy}=position.coords;
@@ -50,7 +51,7 @@ export default function LiveLocationTracker({enabled}:LiveLocationTrackerProps){
 
  useEffect(()=>{
   if(!enabled)return;
-  const onConsentChange=()=>{if(localStorage.getItem(CONSENT_KEY)==="granted")start();else stop();};
+  const onConsentChange=()=>{if(hasLocationConsent())start();else stop();};
   const onVisible=()=>{if(document.visibilityState==="visible"&&watchId.current===null)start();};
   window.addEventListener("sc:location-consent-changed",onConsentChange);
   document.addEventListener("visibilitychange",onVisible);
