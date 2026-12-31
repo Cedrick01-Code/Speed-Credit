@@ -3,8 +3,9 @@ import { Link } from "react-router"
 import { Capacitor } from "@capacitor/core"
 import { Geolocation } from "@capacitor/geolocation"
 import { AlertTriangle, Crosshair, MapPin, ShieldCheck, RefreshCw } from "lucide-react"
+import { api } from "../services/api"
 
-export type VerifiedLocation = { lat: number; lng: number; district: string; sector: string }
+export type VerifiedLocation = { lat: number; lng: number; accuracy: number; district: string; sector: string }
 type GateState = "checking" | "idle" | "requesting" | "ready" | "error"
 const LocationContext = createContext<{ location: VerifiedLocation | null }>({ location: null })
 export function useVerifiedLocation() { return useContext(LocationContext) }
@@ -39,8 +40,8 @@ export default function LocationGate({ children }: { children: React.ReactNode }
 
       const { latitude: lat, longitude: lng, accuracy } = position.coords
       if (!Number.isFinite(lat) || !Number.isFinite(lng) || !Number.isFinite(accuracy) ||
-          accuracy <= 0 || accuracy > 100 || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
-        throw new Error("Your device did not return a precise GPS position. Turn on precise location and try again.")
+          accuracy <= 0 || accuracy > 5000 || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+        throw new Error("Your device did not return a usable location. Turn on Location services and retry.")
       }
 
       let district = ""
@@ -73,16 +74,8 @@ export default function LocationGate({ children }: { children: React.ReactNode }
           // Keep the verified GPS fix; administrative lookup can retry on the next sign-in.
         }
       }
-      if (!district || !sector) {
-        try {
-          const area = await api.get<{ district?: string; sector?: string }>("/api/v1/location/resolve", { lat, lng })
-          district = district || area.district || ""
-          sector = sector || area.sector || ""
-        } catch {
-          // Keep the verified GPS fix; administrative lookup can retry on the next sign-in.
-        }
-      }
-      setLocation({ lat, lng, district, sector })
+
+      setLocation({ lat, lng, accuracy, district, sector })
       setState("ready")
       setMessage("")
     } catch (error) {
@@ -115,32 +108,9 @@ export default function LocationGate({ children }: { children: React.ReactNode }
         return
       }
 
-      // Browser/PWA fallback. The call remains inside the user's tap handler.
-      const position = await Geolocation.getCurrentPosition({ enableHighAccuracy: true, timeout: 25000, maximumAge: 0 })
-      const { latitude: lat, longitude: lng, accuracy } = position.coords
-      if (!Number.isFinite(lat) || !Number.isFinite(lng) || !Number.isFinite(accuracy) || accuracy <= 0 || accuracy > 100) {
-        throw new Error("Your device did not return a precise GPS position. Enable precise location and retry.")
-      }
-      let district = ""
-      let sector = ""
-      const key = import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined
-      if (key) {
-        try {
-          const url = new URL("https://maps.googleapis.com/maps/api/geocode/json")
-          url.searchParams.set("latlng", `${lat},${lng}`)
-          url.searchParams.set("key", key)
-          const response = await fetch(url.toString())
-          if (response.ok) {
-            const result = await response.json() as { results?: Array<{ address_components?: Array<{ long_name: string; types: string[] }> }> }
-            const components = result.results?.[0]?.address_components ?? []
-            district = getComponent(components, ["administrative_area_level_2", "locality"])
-            sector = getComponent(components, ["administrative_area_level_3", "sublocality_level_1", "sublocality"])
-          }
-        } catch { /* GPS remains valid if address lookup fails. */ }
-      }
-      setLocation({ lat, lng, district, sector })
-      setState("ready")
-      setMessage("")
+      // Use the same tested GPS flow for browser/PWA and native Android.
+      await readGps()
+      return
     } catch (error) {
       setState("error")
       setMessage(error instanceof Error ? error.message : "Unable to access location. Please retry.")
@@ -200,7 +170,7 @@ export default function LocationGate({ children }: { children: React.ReactNode }
     <LocationContext.Provider value={{ location }}>
       <div className="mx-auto mt-3 mb-4 flex w-full max-w-3xl items-start gap-3 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-200">
         <ShieldCheck size={18} className="mt-0.5 shrink-0" />
-        <div className="min-w-0 flex-1"><strong className="block text-sm">Location verified by device GPS</strong><span>District: {location.district || "Unavailable"} · Sector: {location.sector || "Unavailable"}</span>{(!location.district || !location.sector) && <span className="mt-1 block text-emerald-300/70">GPS is verified; district/sector lookup may be unavailable.</span>}<span className="mt-1 block break-all font-mono text-[11px] text-emerald-300">{location.lat.toFixed(6)}, {location.lng.toFixed(6)}</span></div>
+        <div className="min-w-0 flex-1"><strong className="block text-sm">Location detected by device</strong><span>District: {location.district || "Resolving…"} · Sector: {location.sector || "Resolving…"}</span><span className="mt-1 block text-[11px] text-emerald-300/80">Estimated accuracy: ±{Math.round(location.accuracy)} m</span>{(!location.district || !location.sector) && <span className="mt-1 block text-emerald-300/70">GPS is verified; district/sector lookup may be unavailable.</span>}<span className="mt-1 block break-all font-mono text-[11px] text-emerald-300">{location.lat.toFixed(6)}, {location.lng.toFixed(6)}</span></div>
         <Crosshair size={16} className="shrink-0" />
       </div>
       {children}
