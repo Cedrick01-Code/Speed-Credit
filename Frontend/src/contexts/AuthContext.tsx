@@ -71,6 +71,7 @@ function LocationConsentPrompt({ user }: { user: ApiUser | null }) {
     navigator.geolocation.getCurrentPosition(
       () => {
         localStorage.setItem(LOCATION_CONSENT_KEY, "granted")
+        window.dispatchEvent(new Event("sc:location-consent-changed"))
         setMessage("Location permission granted. Your location can now be recorded while you are signed in.")
         setVisible(false)
         setBusy(false)
@@ -90,7 +91,10 @@ function LocationConsentPrompt({ user }: { user: ApiUser | null }) {
   }
 
   const continueWithout = () => {
-    if (rememberChoice) localStorage.setItem(LOCATION_CONSENT_KEY, "declined")
+    if (rememberChoice) {
+      localStorage.setItem(LOCATION_CONSENT_KEY, "declined")
+      window.dispatchEvent(new Event("sc:location-consent-changed"))
+    }
     setDismissedForSession(true)
     setVisible(false)
   }
