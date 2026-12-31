@@ -24,5 +24,7 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: Frontend/package-lock.json
-      - run: npm ci
+      # package-lock.json predates the current Capacitor dependency tree.
+      # Install from package.json until the lockfile is regenerated and committed.
+      - run: npm install --no-audit --no-fund
       - run: npm run build
