@@ -91,7 +91,7 @@ export default function ClientLoanApplication() {
     const requestedAmount = Number(form.amount)
     if (form.fullName.trim().length < 3) { setFormError("Enter your full name (at least 3 characters)."); return }
     if (!/^\d{16}$/.test(form.nationalId.trim())) { setFormError("National ID must contain exactly 16 digits."); return }
-    if (!Number.isSafeInteger(requestedAmount) || requestedAmount < 10000 || requestedAmount > 100000000) { setFormError("Requested amount must be between 10,000 and 100,000,000 RWF."); return }
+    if (!Number.isSafeInteger(requestedAmount) || requestedAmount <= 0) { setFormError("Requested amount must be a positive whole number of RWF."); return }
     if (![1,2,3,4,5,6].includes(Number(form.repaymentPeriod))) { setFormError("Choose a valid repayment period."); return }
     if (!["WEEKLY","BIWEEKLY","MONTHLY"].includes(form.paymentFrequency)) { setFormError("Choose a valid payment frequency."); return }
 
@@ -311,8 +311,6 @@ export default function ClientLoanApplication() {
               type="text"
               inputMode="numeric"
               required
-              min={10000}
-              max={100000000}
               value={form.amount ? Number(form.amount).toLocaleString("en-RW") : ""}
               onChange={(event) => setForm((previous) => ({ ...previous, amount: event.target.value.replace(/\D/g, "") }))}
               className="w-full rounded-xl border border-[#1e2d45] bg-[#0d1626] px-4 py-2.5 text-sm text-slate-200 outline-none focus:border-emerald-500/50"
