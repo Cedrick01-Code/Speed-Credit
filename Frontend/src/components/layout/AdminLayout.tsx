@@ -6,7 +6,6 @@ import { useAuth } from "../../contexts/AuthContext"
 import { formatCountdown, useIdleCountdown } from "../../utils/idleWarning"
 import OfflineBanner from "./OfflineBanner"
 import SupportChat from "../SupportChat"
-import LiveLocationTracker from "../LiveLocationTracker"
 
 /** The roles the backend admin router accepts (Backend/src/routes/admin.ts). */
 const ADMIN_ROLES: string[] = ["LOAN_ADMIN", "SECURITY_ADMIN"]
@@ -72,8 +71,6 @@ export default function AdminLayout() {
         <Outlet />
         </div>
       </main>
-      <SupportChat />
-      <LiveLocationTracker enabled={user.role === "LOAN_ADMIN"} />
-    </div>
+      <SupportChat />    </div>
   )
 }
