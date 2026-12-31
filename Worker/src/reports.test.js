@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { handleReportsRequest } from "./reports.js";
+import { handleReportsRequest, toPdf } from "./reports.js";
 
 test("report datasets require a loan-admin session", async () => {
   const response=await handleReportsRequest(new Request("https://api.test/api/v1/reports/portfolio"),{},"/portfolio");
@@ -11,4 +11,18 @@ test("report datasets require a loan-admin session", async () => {
 test("public report verification rejects malformed tokens", async () => {
   const response=await handleReportsRequest(new Request("https://api.test/api/v1/reports/public/not-a-token"),{DB:{}}, "/public/not-a-token");
   assert.equal(response.status,404);
+});
+
+test("branded PDF reports can be generated without optional QR bytes", async () => {
+  const bytes=await toPdf({
+    title:"Loan Portfolio Report",
+    subtitle:"2026-12-01 to 2026-12-31",
+    generatedAt:"2026-12-31T12:00:00.000Z",
+    columns:[{key:"loanNumber",label:"Loan #"}],
+    rows:[{loanNumber:"SC-TEST-001"}],
+    summary:[{label:"Records",value:1}],
+    reportReference:"SC-20261231-TEST"
+  });
+  assert.ok(bytes instanceof Uint8Array);
+  assert.ok(bytes.byteLength>500);
 });
