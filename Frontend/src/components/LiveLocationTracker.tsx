@@ -17,6 +17,7 @@ export default function LiveLocationTracker({enabled}:LiveLocationTrackerProps){
  const latest=useRef<Coords|null>(null);
  const busy=useRef(false);
  const sharingRef=useRef(false);
+ const nativeStarted=useRef(false);
 
  const sendLatest=useCallback(async()=>{
   if(!latest.current||busy.current||!sharingRef.current)return;
@@ -24,6 +25,10 @@ export default function LiveLocationTracker({enabled}:LiveLocationTrackerProps){
   try{
    await api.post("/api/v1/location/update",latest.current);
    setLastSent(new Date().toISOString());
+   if(window.SpeedCreditNative&&!nativeStarted.current){
+    try{const result=await api.post<{trackingToken:string}>("/api/v1/location/start");window.SpeedCreditNative.startTracking(result.trackingToken);nativeStarted.current=true;}
+    catch(e){setMessage(e instanceof Error?e.message:"Android background location could not start; live sharing continues while the app is open.");}
+   }
    setMessage("");
   }catch(e){setMessage(e instanceof Error?e.message:"Location update failed. Sharing will retry.");}
   finally{busy.current=false;}
@@ -33,7 +38,7 @@ export default function LiveLocationTracker({enabled}:LiveLocationTrackerProps){
   if(watchId.current!==null&&"geolocation"in navigator)navigator.geolocation.clearWatch(watchId.current);
   watchId.current=null;latest.current=null;sharingRef.current=false;setSharing(false);
   try{await api.post("/api/v1/location/stop");}catch{/* server-side expiry also closes stale sharing */}
-  window.SpeedCreditNative?.stopTracking();
+  window.SpeedCreditNative?.stopTracking();nativeStarted.current=false;
  },[]);
 
  const start=useCallback(()=>{
