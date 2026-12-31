@@ -13,7 +13,6 @@ import {
 import { useAuth } from "../../contexts/AuthContext"
 import { API_BASE_URL, ApiError, publicApi } from "../../services/api"
 import type { UserRole } from "../../types"
-import { useVerifiedLocation } from "../../components/LocationGate"
 
 const inputClass =
   "w-full bg-[#0d1626] border border-[#1e2d45] focus:border-emerald-500/50 rounded-xl px-4 py-2.5 text-sm text-slate-200 placeholder-slate-600 focus:outline-none transition-colors"
@@ -91,7 +90,6 @@ export default function LoginPage() {
   const portal = portalOf(location.pathname, location.search)
   const { user, login, loginMfa, signedOutReason, clearSignedOutReason } =
     useAuth()
-  const { location: verifiedLocation } = useVerifiedLocation()
 
   const [identifier, setIdentifier] = useState("")
   const [password, setPassword] = useState("")
@@ -127,7 +125,7 @@ export default function LoginPage() {
       return
     }
     setPending(true)
-    const result = await login(identifier.trim(), password, verifiedLocation)
+    const result = await login(identifier.trim(), password)
     setPending(false)
     if (result.success) return
     if (result.mfaRequired && result.challenge) {
@@ -153,7 +151,7 @@ export default function LoginPage() {
       return
     }
     setPending(true)
-    const result = await loginMfa(challenge, code, verifiedLocation)
+    const result = await loginMfa(challenge, code)
     setPending(false)
     if (result.success) return
     setError(result.error ?? "Verification failed.")
