@@ -276,7 +276,8 @@ async function clientRoute(request, env, path) {
   }
   if (method === "POST" && path === "/applications") {
     const data = await readBody(request);
-    const fullName = str(data.fullName, "Full name", 2, 200), nationalId = str(data.nationalId, "National ID", 5, 100);
+    const fullName = str(data.fullName, "Full name", 3, 200), nationalId = str(data.nationalId, "National ID", 16, 16);
+    if (!/^\\d{16}$/.test(nationalId)) throw new RouteError(400, "National ID must contain exactly 16 digits.");
     const address = data.address == null ? null : str(data.address, "Address", 3, 300);
     const phone = data.phone == null ? null : str(data.phone, "Phone", 7, 20);
     const email = data.email == null ? null : str(data.email, "Email", 3, 254).toLowerCase();
