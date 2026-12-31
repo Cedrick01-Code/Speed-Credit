@@ -51,12 +51,11 @@ export default function LiveLocationTracker({enabled}:LiveLocationTrackerProps){
  useEffect(()=>{
   if(!enabled)return;
   const onConsentChange=()=>{if(localStorage.getItem(CONSENT_KEY)==="granted")start();else stop();};
-  window.addEventListener("sc:location-consent-changed",onConsentChange);
-  if(localStorage.getItem(CONSENT_KEY)!=="granted")return()=>window.removeEventListener("sc:location-consent-changed",onConsentChange);
-  start();
-  const timer=window.setInterval(()=>void sendLatest(),30000);
   const onVisible=()=>{if(document.visibilityState==="visible"&&watchId.current===null)start();};
+  window.addEventListener("sc:location-consent-changed",onConsentChange);
   document.addEventListener("visibilitychange",onVisible);
+  const timer=window.setInterval(()=>void sendLatest(),30000);
+  if(localStorage.getItem(CONSENT_KEY)==="granted")start();
   return()=>{
    window.clearInterval(timer);
    document.removeEventListener("visibilitychange",onVisible);
