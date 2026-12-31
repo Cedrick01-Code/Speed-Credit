@@ -56,7 +56,7 @@ export default function LiveLocationTracker({enabled}:LiveLocationTrackerProps){
   window.addEventListener("sc:location-consent-changed",onConsentChange);
   document.addEventListener("visibilitychange",onVisible);
   const timer=window.setInterval(()=>void sendLatest(),30000);
-  if(localStorage.getItem(CONSENT_KEY)==="granted")start();
+  if(hasLocationConsent())start();
   return()=>{
    window.clearInterval(timer);
    document.removeEventListener("visibilitychange",onVisible);
