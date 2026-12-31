@@ -123,7 +123,7 @@ async function publicReport(request,env,token){
 }
 export async function handleReportsRequest(request,env,path){
  try{
-  const publicMatch=path.match(/^\\/public\\/([^/]+)$/);
+  const publicMatch=path.match(/^\/public\/([^/]+)$/);
   if(publicMatch)return await publicReport(request,env,publicMatch[1]);
   const auth=await requireRoles(request,env,["LOAN_ADMIN"]),db=env.DB;
   if(env.API_RATE_LIMITER){const {success}=await env.API_RATE_LIMITER.limit({key:"user:"+auth.user.id});if(!success)throw new ReportError(429,"Too many requests. Please slow down.");}
