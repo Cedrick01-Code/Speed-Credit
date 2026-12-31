@@ -32,6 +32,14 @@ const AuthContext = createContext<AuthContextValue | null>(null)
 const ACTIVITY_KEY = "sc.lastActivity"
 const LOCATION_CONSENT_KEY = "sc.liveLocationConsent.v1"
 
+function readLocationConsent(): string | null {
+  try { return localStorage.getItem(LOCATION_CONSENT_KEY) } catch { return null }
+}
+
+function saveLocationConsent(value: "granted" | "declined"): boolean {
+  try { localStorage.setItem(LOCATION_CONSENT_KEY, value); return true } catch { return false }
+}
+
 function LocationConsentPrompt({ user }: { user: ApiUser | null }) {
   const [visible, setVisible] = useState(false)
   const [rememberChoice, setRememberChoice] = useState(true)
@@ -44,7 +52,7 @@ function LocationConsentPrompt({ user }: { user: ApiUser | null }) {
       setVisible(false)
       return
     }
-    const choice = localStorage.getItem(LOCATION_CONSENT_KEY)
+    const choice = readLocationConsent()
     if (choice === "granted" || choice === "declined") {
       setVisible(false)
       return
@@ -72,7 +80,11 @@ function LocationConsentPrompt({ user }: { user: ApiUser | null }) {
     setMessage("Waiting for your device's location permission…")
     navigator.geolocation.getCurrentPosition(
       () => {
-        localStorage.setItem(LOCATION_CONSENT_KEY, "granted")
+        if (!saveLocationConsent("granted")) {
+          setBusy(false)
+          setMessage("Your browser granted location, but blocked Speed Credit from saving your choice on this device. Location tracking will stay off and you may be asked again next time. Allow site data/storage for this website, then retry.")
+          return
+        }
         window.dispatchEvent(new Event("sc:location-consent-changed"))
         setMessage("Location permission granted. Your location can now be recorded while you are signed in.")
         setVisible(false)
@@ -93,10 +105,11 @@ function LocationConsentPrompt({ user }: { user: ApiUser | null }) {
   }
 
   const continueWithout = () => {
-    if (rememberChoice) {
-      localStorage.setItem(LOCATION_CONSENT_KEY, "declined")
-      window.dispatchEvent(new Event("sc:location-consent-changed"))
+    if (rememberChoice && !saveLocationConsent("declined")) {
+      setMessage("Your browser blocked saving this choice. You can still continue, but Speed Credit may ask again the next time you sign in. Uncheck the remember option and continue.")
+      return
     }
+    if (rememberChoice) window.dispatchEvent(new Event("sc:location-consent-changed"))
     setDismissedForSession(true)
     setVisible(false)
   }
