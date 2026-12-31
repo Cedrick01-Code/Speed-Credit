@@ -68,7 +68,15 @@ export default function SignupPage() {
       )
       return
     }
-    if (email && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) { setError("Enter a valid email address."); return }\n    if (phone && !/^\\+?[0-9\\s()-]{9,18}$/.test(phone)) { setError("Enter a valid phone number."); return }\n    if (form.password.length < 8) {
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setError("Enter a valid email address.")
+      return
+    }
+    if (phone && !/^\+?[0-9\s()-]{9,18}$/.test(phone)) {
+      setError("Enter a valid phone number.")
+      return
+    }
+    if (form.password.length < 8) {
       setError("Password must be at least 8 characters.")
       return
     }
