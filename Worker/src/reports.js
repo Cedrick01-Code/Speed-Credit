@@ -142,6 +142,7 @@ export async function handleReportsRequest(request,env,path){
   await db.prepare("INSERT INTO PublicReport (token,dataset,payloadJson,createdAt,expiresAt,createdBy) VALUES (?,?,?,?,?,?)").bind(token,dataset,JSON.stringify(publicPayload),createdAt,expiresAt,auth.user.id).run();
   let qrPng=null;
   try{const qrResponse=await fetch("https://api.qrserver.com/v1/create-qr-code/?size=240x240&format=png&data="+encodeURIComponent(publicUrl));if(qrResponse.ok)qrPng=await qrResponse.arrayBuffer();}catch{}
+  if(!qrPng){await db.prepare("DELETE FROM PublicReport WHERE token=?").bind(token).run();throw new ReportError(503,"QR code generation is temporarily unavailable. Please try the report export again.");}
   await recordAudit(db,{actorId:auth.user.id,action:"REPORT_EXPORTED",category:"REPORT",entityType:"Report",entityId:reportReference,ipAddress:auth.context.ipAddress,userAgent:auth.context.userAgent,metadata:{dataset,from:range.from.toISOString(),to:range.to.toISOString(),rows:table.rows.length,expiresAt}});
   const bytes=await toPdf(publicPayload,{reportUrl:publicUrl,qrPng}),filename=dataset+"-"+day(now())+".pdf";
   return new Response(bytes,{status:200,headers:{"content-type":"application/pdf","content-disposition":`attachment; filename="${filename}"`,"cache-control":"no-store","x-report-reference":reportReference,"x-report-verification-url":publicUrl}});
