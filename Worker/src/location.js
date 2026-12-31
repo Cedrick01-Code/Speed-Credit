@@ -5,14 +5,29 @@ const failure=(status,message)=>new Response(JSON.stringify({status:"error",mess
 const now=()=>new Date().toISOString();
 const geocodeCache=new Map();
 async function resolveAdministrativeArea(lat,lng){
- const key=lat.toFixed(3)+","+lng.toFixed(3),cached=geocodeCache.get(key);
- if(cached&&Date.now()-cached.at<6*60*60*1000)return cached.value;
- const url=new URL("https://nominatim.openstreetmap.org/reverse");
- url.searchParams.set("format","jsonv2");url.searchParams.set("lat",String(lat));url.searchParams.set("lon",String(lng));url.searchParams.set("zoom","18");url.searchParams.set("addressdetails","1");
- const response=await fetch(url.toString(),{headers:{"accept":"application/json","user-agent":"SpeedCredit/1.0 (location verification)"}});
- if(!response.ok)throw new Error("Administrative area lookup unavailable.");
- const data=await response.json(),a=data.address??{};
- const value={district:a.state_district??a.county??a.district??"",sector:a.suburb??a.city_district??a.neighbourhood??a.village??a.town??""};
+ const key=lat.toFixed(5)+","+lng.toFixed(5),cached=geocodeCache.get(key);
+ if(cached&&Date.now()-cached.at<24*60*60*1000)return cached.value;
+ // Rwanda's 2022 sector polygons from the national government GIS service.
+ // A point-in-polygon query returns the administrative sector, not a nearby
+ // neighbourhood name such as Kibagabaga.
+ const endpoint="https://gh.space.gov.rw/server/rest/services/Admin_Boundaries/FeatureServer/3/query";
+ const params=new URLSearchParams({
+  where:"1=1",
+  geometry:JSON.stringify({x:lng,y:lat,spatialReference:{wkid:4326}}),
+  geometryType:"esriGeometryPoint",
+  inSR:"4326",
+  spatialRel:"esriSpatialRelIntersects",
+  outFields:"province,district,sector",
+  returnGeometry:"false",
+  f:"json"
+ });
+ const response=await fetch(endpoint+"?"+params.toString(),{headers:{"accept":"application/json"}});
+ if(!response.ok)throw new Error("Rwanda administrative boundary service is unavailable.");
+ const data=await response.json();
+ if(data.error)throw new Error(data.error.message||"Rwanda administrative boundary lookup failed.");
+ const attributes=data.features?.[0]?.attributes;
+ if(!attributes?.district||!attributes?.sector)throw new Error("GPS point is outside the Rwanda administrative boundary dataset.");
+ const value={district:String(attributes.district),sector:String(attributes.sector)};
  geocodeCache.set(key,{at:Date.now(),value});
  return value;
 }
@@ -54,9 +69,13 @@ export async function handleLocationRequest(request,env,path){
    if(accuracy!==null&&(!Number.isFinite(accuracy)||accuracy<0||accuracy>100000))return failure(400,"GPS accuracy is invalid.");
    const identity=await locationIdentity(request,env,path),timestamp=now(),expires=new Date(Date.now()+120000).toISOString();
    const profile=await db.prepare("SELECT district,sector FROM User WHERE id=?").bind(identity.userId).first();
-   let district=typeof d.district==="string"?d.district.trim().slice(0,100):(profile?.district??null);
-   let sector=typeof d.sector==="string"?d.sector.trim().slice(0,100):(profile?.sector??null);
-   if(!district||!sector){try{const area=await resolveAdministrativeArea(lat,lng);district=district||area.district||null;sector=sector||area.sector||null;}catch{/* Keep GPS coordinates even when geocoding is temporarily unavailable. */}}
+   let district=profile?.district??null;
+   let sector=profile?.sector??null;
+   try{
+    const area=await resolveAdministrativeArea(lat,lng);
+    district=area.district;
+    sector=area.sector;
+   }catch{/* Preserve profile labels only if the official boundary service is temporarily unavailable. */}
    await db.prepare(`INSERT INTO UserLiveLocation(userId,lat,lng,accuracy,district,sector,sharingEnabled,updatedAt,expiresAt)
     VALUES(?,?,?,?,?,?,1,?,?) ON CONFLICT(userId) DO UPDATE SET lat=excluded.lat,lng=excluded.lng,accuracy=excluded.accuracy,
     district=COALESCE(excluded.district,UserLiveLocation.district),sector=COALESCE(excluded.sector,UserLiveLocation.sector),
