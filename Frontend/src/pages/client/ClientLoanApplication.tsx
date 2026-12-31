@@ -89,7 +89,7 @@ export default function ClientLoanApplication() {
     setResult(null)
     setFormError("")
     const requestedAmount = Number(form.amount)
-    if (form.fullName.trim().length < 3) { setFormError("Enter your full name (at least 3 characters)."); return }
+    if (form.fullName.trim().length < 3) { setFormError("Enter your full name (at least 3 characters)."); return }\n    if (!form.phone.trim() && !form.email.trim()) { setFormError("Provide the phone number or email registered to your account."); return }\n    if (form.email.trim() && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(form.email.trim())) { setFormError("Enter a valid email address."); return }
     if (!/^\d{16}$/.test(form.nationalId.trim())) { setFormError("National ID must contain exactly 16 digits."); return }
     if (!Number.isSafeInteger(requestedAmount) || requestedAmount <= 0) { setFormError("Requested amount must be a positive whole number of RWF."); return }
     if (![1,2,3,4,5,6].includes(Number(form.repaymentPeriod))) { setFormError("Choose a valid repayment period."); return }
