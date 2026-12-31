@@ -361,8 +361,9 @@ async function routeAuth(request, env, path) {
     if (denial) throw new HttpError(403, denial);
     await saveVerifiedLocation(db, user.id, verifiedLocation);
     Object.assign(user, verifiedLocation, { lastLocationVerifiedAt: nowIso() });
+    Object.assign(context, { latitude: verifiedLocation.lat, longitude: verifiedLocation.lng, city: verifiedLocation.sector || null, region: verifiedLocation.district || null, country: "RW" });
     const session = await recordLoginSession(db, user, context, env);
-    await recordAudit(db, { userId: user.id, actorId: user.id, action: "LOGIN_MFA", entityType: "Session", entityId: session.sessionId, ipAddress: context.ipAddress, userAgent: context.userAgent });
+    await recordAudit(db, { userId: user.id, actorId: user.id, action: "LOGIN_MFA", entityType: "Session", entityId: session.sessionId, ipAddress: context.ipAddress, country: context.country, region: context.region, city: context.city, latitude: context.latitude, longitude: context.longitude, timezone: context.timezone, deviceInfo: context.deviceInfo, userAgent: context.userAgent, metadata: { locationSource: "device_gps", district: context.region, sector: context.city } });
     return success({ token: session.token, refreshToken: session.refreshToken, user: publicUser(user) });
   }
   if (request.method === "POST" && path === "/refresh") {
