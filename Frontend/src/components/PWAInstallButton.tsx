@@ -6,6 +6,7 @@ type InstallPromptEvent = Event & {
   userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>
 }
 
+// This is the APK asset itself, not the GitHub release page.
 const ANDROID_APK_URL =
   "https://github.com/Cedrick01-Code/Speed-Credit/releases/download/android-latest/speed-credit.apk"
 
@@ -46,12 +47,18 @@ export default function PWAInstallButton() {
   if (installed) return null
 
   const install = async () => {
-    const isAndroid = /Android/i.test(navigator.userAgent)
-
-    // On Android browser, provide the native APK instead of the browser PWA
-    // prompt. Android will ask the user to confirm the package installation.
-    if (isAndroid) {
-      window.location.href = ANDROID_APK_URL
+    if (/Android/i.test(navigator.userAgent)) {
+      // Trigger a real file download from the user's tap. The release asset
+      // responds as an Android package attachment, so the browser download
+      // manager receives speed-credit.apk instead of showing GitHub's page.
+      const link = document.createElement("a")
+      link.href = ANDROID_APK_URL
+      link.download = "speed-credit.apk"
+      link.rel = "noopener"
+      link.style.display = "none"
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
       return
     }
 
