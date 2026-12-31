@@ -1,4 +1,5 @@
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+import qrcode from "qrcode-generator";
 import { requireRoles } from "./auth.js";
 import { recordAudit } from "./security-db.js";
 
@@ -106,7 +107,7 @@ export async function toPdf(table,{reportUrl=null,qrPng=null}={}){
  for(const row of table.rows)drawRow(columns.map(c=>row[c.key]));
  const summary=table.summary??[];
  if(summary.length){y-=10;if(y<margin+70)addPage();page.drawText("Summary",{x:margin,y,size:11,font:bold});y-=18;for(const item of summary){page.drawText(pdfSafe(item.label+": "+(typeof item.value==="number"?new Intl.NumberFormat("en-RW").format(item.value):String(item.value))),{x:margin,y,size:8,font});y-=12;}}
- if(qrPng){try{const qr=await pdf.embedPng(qrPng);const verify=pdf.addPage(pageSize);pages.push(verify);verify.drawRectangle({x:margin,y:pageSize[1]-margin-42,width:34,height:34,color:rgb(0.03,0.53,0.31)});verify.drawText("SC",{x:margin+4,y:pageSize[1]-margin-30,size:14,font:bold,color:rgb(1,1,1)});verify.drawText("SPEED CREDIT · REPORT VERIFICATION",{x:margin+44,y:pageSize[1]-margin-20,size:12,font:bold,color:rgb(0.03,0.53,0.31)});verify.drawText("Scan the QR code to open the online report.",{x:margin,y:pageSize[1]-margin-85,size:11,font});verify.drawImage(qr,{x:margin,y:pageSize[1]-margin-285,width:180,height:180});verify.drawText("Report reference: "+pdfSafe(table.reportReference),{x:margin,y:pageSize[1]-margin-310,size:10,font:bold});verify.drawText("Anyone with this QR code or link can view this report until it expires in 30 days.",{x:margin,y:pageSize[1]-margin-328,size:8,font});}catch{}}
+ if(reportUrl){const qr=qrcode(0,"M");qr.addData(reportUrl);qr.make();const count=qr.getModuleCount(),verify=pdf.addPage(pageSize);pages.push(verify);verify.drawRectangle({x:margin,y:pageSize[1]-margin-42,width:34,height:34,color:rgb(0.03,0.53,0.31)});verify.drawText("SC",{x:margin+4,y:pageSize[1]-margin-30,size:14,font:bold,color:rgb(1,1,1)});verify.drawText("SPEED CREDIT · REPORT VERIFICATION",{x:margin+44,y:pageSize[1]-margin-20,size:12,font:bold,color:rgb(0.03,0.53,0.31)});verify.drawText("Scan the QR code to open the online report.",{x:margin,y:pageSize[1]-margin-85,size:11,font});const qrSize=190,quiet=4,module=qrSize/(count+quiet*2),qrX=margin,qrY=pageSize[1]-margin-300;verify.drawRectangle({x:qrX,y:qrY,width:qrSize,height:qrSize,color:rgb(1,1,1)});for(let row=0;row<count;row++)for(let col=0;col<count;col++)if(qr.isDark(row,col))verify.drawRectangle({x:qrX+(col+quiet)*module,y:qrY+qrSize-(row+quiet+1)*module,width:module,height:module,color:rgb(0,0,0)});verify.drawText("Report reference: "+pdfSafe(table.reportReference),{x:margin,y:qrY-18,size:10,font:bold});verify.drawText("Anyone with this QR code or link can view this report until it expires in 30 days.",{x:margin,y:qrY-36,size:8,font});}
  pages.forEach((p,i)=>{p.drawText("SPEED CREDIT · CONFIDENTIAL",{x:margin,y:16,size:7,font:bold,color:rgb(0.03,0.53,0.31)});p.drawText(`Page ${i+1} of ${pages.length}`,{x:pageSize[0]-margin-65,y:16,size:7,font});});
  if(reportUrl){const last=pages[pages.length-1];last.drawText("Online verification: "+reportUrl,{x:margin,y:28,size:6,font});}
  return await pdf.save();
@@ -140,11 +141,8 @@ export async function handleReportsRequest(request,env,path){
   const createdAt=now().toISOString(),expiresAt=new Date(Date.now()+30*86400000).toISOString();
   await db.prepare("DELETE FROM PublicReport WHERE expiresAt<=?").bind(createdAt).run();
   await db.prepare("INSERT INTO PublicReport (token,dataset,payloadJson,createdAt,expiresAt,createdBy) VALUES (?,?,?,?,?,?)").bind(token,dataset,JSON.stringify(publicPayload),createdAt,expiresAt,auth.user.id).run();
-  let qrPng=null;
-  try{const qrResponse=await fetch("https://api.qrserver.com/v1/create-qr-code/?size=240x240&format=png&data="+encodeURIComponent(publicUrl));if(qrResponse.ok)qrPng=await qrResponse.arrayBuffer();}catch{}
-  if(!qrPng){await db.prepare("DELETE FROM PublicReport WHERE token=?").bind(token).run();throw new ReportError(503,"QR code generation is temporarily unavailable. Please try the report export again.");}
   await recordAudit(db,{actorId:auth.user.id,action:"REPORT_EXPORTED",category:"REPORT",entityType:"Report",entityId:reportReference,ipAddress:auth.context.ipAddress,userAgent:auth.context.userAgent,metadata:{dataset,from:range.from.toISOString(),to:range.to.toISOString(),rows:table.rows.length,expiresAt}});
-  const bytes=await toPdf(publicPayload,{reportUrl:publicUrl,qrPng}),filename=dataset+"-"+day(now())+".pdf";
+  const bytes=await toPdf(publicPayload,{reportUrl:publicUrl}),filename=dataset+"-"+day(now())+".pdf";
   return new Response(bytes,{status:200,headers:{"content-type":"application/pdf","content-disposition":`attachment; filename="${filename}"`,"cache-control":"no-store","x-report-reference":reportReference,"x-report-verification-url":publicUrl}});
  }catch(error){return fail(error);}
 }
