@@ -48,6 +48,14 @@ async function locationIdentity(request,env,path){
 export async function handleLocationRequest(request,env,path){
  try{
   const db=env.DB,method=request.method;
+  if(method==="GET"&&path==="/me"){
+   const auth=await requireRoles(request,env,["CLIENT"]);
+   const [user,live]=await Promise.all([
+    db.prepare("SELECT lat,lng,district,sector,lastLocationVerifiedAt FROM User WHERE id=?").bind(auth.user.id).first(),
+    db.prepare("SELECT lat,lng,accuracy,district,sector,updatedAt FROM UserLiveLocation WHERE userId=? AND sharingEnabled=1 AND expiresAt>?").bind(auth.user.id,now()).first()
+   ]);
+   return response({location:live??(user?.lat!=null&&user?.lng!=null?{lat:user.lat,lng:user.lng,accuracy:null,district:user.district??null,sector:user.sector??null,updatedAt:user.lastLocationVerifiedAt??null}:null),sharing:Boolean(live)});
+  }
   if(method==="GET"&&path==="/resolve"){
    const url=new URL(request.url),lat=Number(url.searchParams.get("lat")),lng=Number(url.searchParams.get("lng"));
    if(!Number.isFinite(lat)||!Number.isFinite(lng)||lat < -90||lat>90||lng < -180||lng>180)return failure(400,"Valid GPS coordinates are required.");
@@ -81,6 +89,8 @@ export async function handleLocationRequest(request,env,path){
     district=COALESCE(excluded.district,UserLiveLocation.district),sector=COALESCE(excluded.sector,UserLiveLocation.sector),
     sharingEnabled=1,updatedAt=excluded.updatedAt,expiresAt=excluded.expiresAt`)
     .bind(identity.userId,lat,lng,accuracy,district,sector,timestamp,expires).run();
+   await db.prepare("UPDATE User SET lat=?,lng=?,district=COALESCE(?,district),sector=COALESCE(?,sector),lastLocationVerifiedAt=?,updatedAt=? WHERE id=?")
+    .bind(lat,lng,district,sector,timestamp,timestamp,identity.userId).run();
    return response({updated:true,updatedAt:timestamp});
   }
   if(method==="POST"&&path==="/stop"){
