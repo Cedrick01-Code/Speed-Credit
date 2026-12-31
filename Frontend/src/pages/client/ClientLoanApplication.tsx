@@ -87,10 +87,17 @@ export default function ClientLoanApplication() {
     event.preventDefault()
     setResult(null)
 
+    const requestedAmount=Number(form.amount);
+    if(form.fullName.trim().length<3){submit.reset();return;}
+    if(!/^\\d{16}$/.test(form.nationalId.trim())){submit.reset();return;}
+    if(!Number.isSafeInteger(requestedAmount)||requestedAmount<10000||requestedAmount>100000000){submit.reset();return;}
+    if(![1,2,3,4,5,6].includes(Number(form.repaymentPeriod))){submit.reset();return;}
+    if(!["WEEKLY","BIWEEKLY","MONTHLY"].includes(form.paymentFrequency)){submit.reset();return;}
+
     const body: ApplicationBody = {
       fullName: form.fullName.trim(),
       nationalId: form.nationalId.trim(),
-      amount: Number(form.amount),
+      amount: requestedAmount,
       repaymentPeriod: Number(form.repaymentPeriod),
       paymentFrequency: form.paymentFrequency,
     }
