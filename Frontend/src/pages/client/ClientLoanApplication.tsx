@@ -55,6 +55,7 @@ export default function ClientLoanApplication() {
     purpose: "Business expansion",
   })
   const [result, setResult] = useState<ApplicationResponse | null>(null)
+  const [formError, setFormError] = useState("")
 
   // A key minted up front means the server can answer a queued replay with the
   // application it already created instead of opening a second one.
@@ -86,13 +87,13 @@ export default function ClientLoanApplication() {
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
     setResult(null)
-
-    const requestedAmount=Number(form.amount);
-    if(form.fullName.trim().length<3){submit.reset();return;}
-    if(!/^\\d{16}$/.test(form.nationalId.trim())){submit.reset();return;}
-    if(!Number.isSafeInteger(requestedAmount)||requestedAmount<10000||requestedAmount>100000000){submit.reset();return;}
-    if(![1,2,3,4,5,6].includes(Number(form.repaymentPeriod))){submit.reset();return;}
-    if(!["WEEKLY","BIWEEKLY","MONTHLY"].includes(form.paymentFrequency)){submit.reset();return;}
+    setFormError("")
+    const requestedAmount = Number(form.amount)
+    if (form.fullName.trim().length < 3) { setFormError("Enter your full name (at least 3 characters)."); return }
+    if (!/^\d{16}$/.test(form.nationalId.trim())) { setFormError("National ID must contain exactly 16 digits."); return }
+    if (!Number.isSafeInteger(requestedAmount) || requestedAmount < 10000 || requestedAmount > 100000000) { setFormError("Requested amount must be between 10,000 and 100,000,000 RWF."); return }
+    if (![1,2,3,4,5,6].includes(Number(form.repaymentPeriod))) { setFormError("Choose a valid repayment period."); return }
+    if (!["WEEKLY","BIWEEKLY","MONTHLY"].includes(form.paymentFrequency)) { setFormError("Choose a valid payment frequency."); return }
 
     const body: ApplicationBody = {
       fullName: form.fullName.trim(),
@@ -239,6 +240,9 @@ export default function ClientLoanApplication() {
               Full name
             </label>
             <input
+              required
+              minLength={3}
+              autoComplete="name"
               value={form.fullName}
               onChange={setField("fullName")}
               className="w-full rounded-xl border border-[#1e2d45] bg-[#0d1626] px-4 py-2.5 text-sm text-slate-200 outline-none focus:border-emerald-500/50"
@@ -249,6 +253,11 @@ export default function ClientLoanApplication() {
               National ID
             </label>
             <input
+              required
+              inputMode="numeric"
+              pattern="[0-9]{16}"
+              minLength={16}
+              maxLength={16}
               value={form.nationalId}
               onChange={setField("nationalId")}
               className="w-full rounded-xl border border-[#1e2d45] bg-[#0d1626] px-4 py-2.5 text-sm text-slate-200 outline-none focus:border-emerald-500/50"
@@ -259,6 +268,8 @@ export default function ClientLoanApplication() {
               Phone
             </label>
             <input
+              type="tel"
+              autoComplete="tel"
               value={form.phone}
               onChange={setField("phone")}
               className="w-full rounded-xl border border-[#1e2d45] bg-[#0d1626] px-4 py-2.5 text-sm text-slate-200 outline-none focus:border-emerald-500/50"
@@ -272,6 +283,8 @@ export default function ClientLoanApplication() {
               Email
             </label>
             <input
+              type="email"
+              autoComplete="email"
               value={form.email}
               onChange={setField("email")}
               className="w-full rounded-xl border border-[#1e2d45] bg-[#0d1626] px-4 py-2.5 text-sm text-slate-200 outline-none focus:border-emerald-500/50"
@@ -297,6 +310,9 @@ export default function ClientLoanApplication() {
             <input
               type="text"
               inputMode="numeric"
+              required
+              min={10000}
+              max={100000000}
               value={form.amount ? Number(form.amount).toLocaleString("en-RW") : ""}
               onChange={(event) => setForm((previous) => ({ ...previous, amount: event.target.value.replace(/\D/g, "") }))}
               className="w-full rounded-xl border border-[#1e2d45] bg-[#0d1626] px-4 py-2.5 text-sm text-slate-200 outline-none focus:border-emerald-500/50"
@@ -349,6 +365,8 @@ export default function ClientLoanApplication() {
           No repayment schedule is calculated here — installments are generated
           by the loan administrator once your application is approved.
         </p>
+
+        {formError && <p role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-300">{formError}</p>}
 
         {submit.error && (
           <div className="flex items-center gap-2.5 px-4 py-3 bg-red-500/10 border border-red-500/30 rounded-xl text-sm text-red-400">
