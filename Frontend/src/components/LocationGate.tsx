@@ -29,7 +29,7 @@ export default function LocationGate({ children }: { children: React.ReactNode }
   const readGps = useCallback(async () => {
     const id = ++requestId.current
     setState("requesting")
-    setMessage("Getting your precise location…")
+    setMessage("Getting your device location…")
     try {
       const position = await Geolocation.getCurrentPosition({
         enableHighAccuracy: true,
@@ -151,8 +151,8 @@ export default function LocationGate({ children }: { children: React.ReactNode }
         <section className="w-full max-w-lg rounded-3xl border border-[#26364e] bg-[#111827] p-7 text-center shadow-2xl">
           <div className="mx-auto mb-5 grid h-14 w-14 place-items-center rounded-2xl bg-emerald-500/10 text-emerald-400"><MapPin size={27} /></div>
           <p className="mb-2 text-xs uppercase tracking-[0.2em] text-emerald-400">Speed Credit · Location verification</p>
-          <h1 className="mb-3 text-2xl font-semibold">Enable precise location</h1>
-          <p className="mb-5 text-sm leading-6 text-slate-400">{native ? "Allow location access once. Android handles the secure permission prompt; Speed Credit will then verify your GPS automatically." : "Allow location access once. Your browser handles the secure permission prompt; Speed Credit will then verify your GPS automatically."}</p>
+          <h1 className="mb-3 text-2xl font-semibold">Enable location access</h1>
+          <p className="mb-5 text-sm leading-6 text-slate-400">{native ? "Allow location access once. Android handles the secure permission prompt; Speed Credit will detect your location automatically." : "Allow location access once. Your browser handles the secure permission prompt; Speed Credit will then verify your GPS automatically."}</p>
           <div role="status" aria-live="polite" className="mb-5 whitespace-pre-line rounded-xl border border-amber-500/20 bg-amber-500/5 p-4 text-left text-sm leading-6 text-amber-200">
             <AlertTriangle size={16} className="mr-2 inline align-text-bottom" />{message}
           </div>
