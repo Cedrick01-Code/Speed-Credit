@@ -62,13 +62,13 @@ export default function SignupPage() {
     setError(null)
     const email = form.email.trim()
     const phone = form.phone.trim()
-    if (!form.fullName.trim() || (!email && !phone)) {
+    if (form.fullName.trim().length < 3 || (!email && !phone)) {
       setError(
         "Please fill in all required fields (Full name, Email or Phone, Password).",
       )
       return
     }
-    if (form.password.length < 8) {
+    if (email && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) { setError("Enter a valid email address."); return }\n    if (phone && !/^\\+?[0-9\\s()-]{9,18}$/.test(phone)) { setError("Enter a valid phone number."); return }\n    if (form.password.length < 8) {
       setError("Password must be at least 8 characters.")
       return
     }
@@ -188,7 +188,7 @@ export default function SignupPage() {
                   <label className={labelClass}>Password</label>
                   <div className="relative">
                     <input
-                      type={showPw ? "text" : "password"}
+                      type={showPw ? "text" : "password"}\n                      required\n                      minLength={8}
                       value={form.password}
                       onChange={set("password")}
                       placeholder="Min 8 characters"
