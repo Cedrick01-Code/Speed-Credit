@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Shield, Lock, Eye, EyeOff, AlertCircle, CheckCircle, Loader2, Clock, Search, Download } from "lucide-react"
+import { Shield, Lock, Eye, EyeOff, AlertCircle, CheckCircle, Loader2, Clock, Search, Download, MapPin } from "lucide-react"
 import { useAction, useApiData } from "../../hooks/useApi"
 import { api, fetchBlob } from "../../services/api"
 import { useAuth } from "../../contexts/AuthContext"
@@ -10,6 +10,7 @@ type ChangePasswordResult = {
   requestId?: string
 }
 type Activity = { action: string; category: string; severity: string; outcome: string; ipAddress?: string | null; deviceInfo?: string; createdAt: string }
+type MyLocation = { location: { lat:number; lng:number; accuracy:number|null; district:string|null; sector:string|null; updatedAt:string|null } | null; sharing:boolean }
 
 export default function ClientSecurity() {
   const { user, signedOutReason, idleLimitMs, clearSignedOutReason } = useAuth()
@@ -21,6 +22,7 @@ export default function ClientSecurity() {
   const [mismatch, setMismatch] = useState("")
   const [result, setResult] = useState<ChangePasswordResult | null>(null)
   const activity = useApiData<Activity[]>('/api/v1/client/activity')
+  const myLocation = useApiData<MyLocation>("/api/v1/location/me")
   const [activityQuery, setActivityQuery] = useState('')
   const exportActivity = async () => {
     const blob = await fetchBlob('/api/v1/client/activity/export')
@@ -242,6 +244,19 @@ export default function ClientSecurity() {
         </div>
       </div>
 
+      <section className="bg-[#111827] border border-[#1e2d45] rounded-2xl p-5 md:p-6 space-y-3">
+        <div className="flex items-center gap-3"><div className="grid h-9 w-9 place-items-center rounded-xl border border-emerald-500/20 bg-emerald-500/10"><MapPin size={16} className="text-emerald-400"/></div><div><h2 className="text-slate-200 font-semibold">My location record</h2><p className="mt-1 text-xs text-slate-500">Only you can view this record from your client account.</p></div></div>
+        {myLocation.loading && <p className="text-sm text-slate-500">Loading your location…</p>}
+        {myLocation.error && <p className="text-sm text-red-400">{myLocation.error}</p>}
+        {!myLocation.loading && !myLocation.error && !myLocation.data?.location && <p className="text-sm text-slate-500">No GPS location has been recorded for this account yet.</p>}
+        {myLocation.data?.location && <div className="rounded-xl border border-[#1e2d45] bg-[#0d1626] p-4">
+          <p className="text-sm text-slate-200">{myLocation.data.location.district || "District unavailable"} · {myLocation.data.location.sector || "Sector unavailable"}</p>
+          <p className="mt-1 break-all font-mono text-xs text-slate-400">{myLocation.data.location.lat.toFixed(6)}, {myLocation.data.location.lng.toFixed(6)}</p>
+          <p className="mt-1 text-xs text-slate-500">{myLocation.data.location.accuracy != null ? "GPS accuracy ±" + Math.round(myLocation.data.location.accuracy) + " m · " : ""}{myLocation.data.location.updatedAt ? new Date(myLocation.data.location.updatedAt).toLocaleString() : "Time unavailable"}</p>
+          <a href={"https://www.google.com/maps?q=" + myLocation.data.location.lat + "," + myLocation.data.location.lng} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-2 text-xs font-medium text-emerald-400 hover:text-emerald-300">View my location on map ↗</a>
+          <p className="mt-2 text-[11px] text-slate-500">{myLocation.data.sharing ? "Live sharing is active while you are signed in." : "Showing your last recorded GPS location."}</p>
+        </div>}
+      </section>
       <section className="bg-[#111827] border border-[#1e2d45] rounded-2xl p-5 md:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-slate-200 font-semibold">Account activity</h2><p className="text-xs text-slate-500 mt-1">Recent security and account events visible to you.</p></div><button onClick={() => void exportActivity()} className="inline-flex items-center gap-2 rounded-lg border border-[#1e2d45] px-3 py-2 text-sm text-slate-300 hover:border-emerald-500/50"><Download size={15}/> Export PDF</button></div>
         <label className="flex items-center gap-2 rounded-xl border border-[#1e2d45] bg-[#0d1626] px-3 py-2.5 text-slate-400"><Search size={15}/><input value={activityQuery} onChange={e => setActivityQuery(e.target.value)} placeholder="Search activity, result, or IP" className="w-full bg-transparent text-sm text-slate-200 outline-none placeholder:text-slate-600"/></label>
