@@ -18,11 +18,11 @@ function getComponent(components: Array<{ long_name: string; types: string[] }>,
   return ""
 }
 
-const native = Capacitor.isNativePlatform()
+const native = Capacitor.isNativePlatform()\nconst LIVE_CONSENT_KEY = "sc.liveLocationConsent.v1"
 
 export default function LocationGate({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<GateState>("checking")
-  const [location, setLocation] = useState<VerifiedLocation | null>(null)
+  const [location, setLocation] = useState<VerifiedLocation | null>(null)\n  const [shareConsent, setShareConsent] = useState<"unknown" | "granted" | "declined">(() => { const value = localStorage.getItem(LIVE_CONSENT_KEY); return value === "granted" ? "granted" : value === "declined" ? "declined" : "unknown" })
   const [message, setMessage] = useState("Checking location access…")
   const requestId = useRef(0)
 
@@ -166,13 +166,23 @@ export default function LocationGate({ children }: { children: React.ReactNode }
     )
   }
 
+  if (shareConsent === "unknown") {
+    return (
+      <main className="min-h-screen bg-[#0b1120] text-slate-100 flex items-center justify-center px-5 py-12">
+        <section className="w-full max-w-lg rounded-3xl border border-[#26364e] bg-[#111827] p-7 text-center shadow-2xl">
+          <div className="mx-auto mb-5 grid h-14 w-14 place-items-center rounded-2xl bg-emerald-500/10 text-emerald-400"><ShieldCheck size={27} /></div>
+          <p className="mb-2 text-xs uppercase tracking-[0.2em] text-emerald-400">Speed Credit · Privacy choice</p>
+          <h1 className="mb-3 text-2xl font-semibold">Share live location?</h1>
+          <p className="mb-6 text-sm leading-6 text-slate-400">If you allow, Speed Credit will share your live GPS position while you are signed in. Security Admin and authorized sector administrators can use it to locate you on a map. Loan Admins cannot view your live GPS. Sharing stops when you sign out.</p>
+          <button onClick={() => { localStorage.setItem(LIVE_CONSENT_KEY, "granted"); setShareConsent("granted") }} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3 font-semibold text-white hover:bg-emerald-400">Allow live location</button>
+          <button onClick={() => { localStorage.setItem(LIVE_CONSENT_KEY, "declined"); setShareConsent("declined") }} className="mt-4 text-sm text-slate-400 hover:text-slate-200">Continue without sharing</button>
+        </section>
+      </main>
+    )
+  }
+
   return (
     <LocationContext.Provider value={{ location }}>
-      <div className="mx-auto mt-3 mb-4 flex w-full max-w-3xl items-start gap-3 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-200">
-        <ShieldCheck size={18} className="mt-0.5 shrink-0" />
-        <div className="min-w-0 flex-1"><strong className="block text-sm">Location detected by device</strong><span>District: {location.district || "Resolving…"} · Sector: {location.sector || "Resolving…"}</span><span className="mt-1 block text-[11px] text-emerald-300/80">Estimated accuracy: ±{Math.round(location.accuracy)} m</span>{(!location.district || !location.sector) && <span className="mt-1 block text-emerald-300/70">GPS is verified; district/sector lookup may be unavailable.</span>}<span className="mt-1 block break-all font-mono text-[11px] text-emerald-300">{location.lat.toFixed(6)}, {location.lng.toFixed(6)}</span></div>
-        <Crosshair size={16} className="shrink-0" />
-      </div>
       {children}
     </LocationContext.Provider>
   )
