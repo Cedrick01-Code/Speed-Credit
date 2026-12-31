@@ -6,7 +6,6 @@ import { AlertTriangle, LogOut, Menu } from "lucide-react"
 import { formatCountdown, useIdleCountdown } from "../../utils/idleWarning"
 import OfflineBanner from "./OfflineBanner"
 import SupportChat from "../SupportChat"
-import LiveLocationTracker from "../LiveLocationTracker"
 
 export default function ClientLayout() {
   const { user, isLoading, idleLimitMs, logout } = useAuth()
@@ -105,8 +104,6 @@ export default function ClientLayout() {
         <Outlet />
         </div>
       </main>
-      <SupportChat />
-      <LiveLocationTracker enabled={user.role === "CLIENT"} />
-    </div>
+      <SupportChat />    </div>
   )
 }
