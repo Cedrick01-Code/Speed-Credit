@@ -196,7 +196,9 @@ export default function SignupPage() {
                   <label className={labelClass}>Password</label>
                   <div className="relative">
                     <input
-                      type={showPw ? "text" : "password"}\n                      required\n                      minLength={8}
+                      type={showPw ? "text" : "password"}
+                      required
+                      minLength={8}
                       value={form.password}
                       onChange={set("password")}
                       placeholder="Min 8 characters"
