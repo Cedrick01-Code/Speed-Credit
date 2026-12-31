@@ -11,6 +11,7 @@ import {
   Wallet,
 } from "lucide-react"
 import { useAuth } from "../../contexts/AuthContext"
+import type { VerifiedLocation } from "../../components/LocationGate"
 import { API_BASE_URL, ApiError, publicApi } from "../../services/api"
 import type { UserRole } from "../../types"
 
@@ -20,6 +21,45 @@ const labelClass =
   "text-xs text-slate-500 uppercase tracking-wider block mb-1.5"
 const primaryClass =
   "w-full bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-white py-2.5 rounded-xl text-sm font-medium transition-all mt-2 flex items-center justify-center gap-2"
+
+const LOCATION_CONSENT_KEY = "sc.liveLocationConsent.v1"
+
+function requireCurrentLocation(): Promise<VerifiedLocation> {
+  return new Promise((resolve, reject) => {
+    if (!("geolocation" in navigator)) {
+      reject(new Error("This browser does not support location. Enable location in a supported browser to sign in."))
+      return
+    }
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const location: VerifiedLocation = {
+          lat: position.coords.latitude,
+          lng: position.coords.longitude,
+          accuracy: position.coords.accuracy,
+          district: "",
+          sector: "",
+        }
+        try {
+          localStorage.setItem(LOCATION_CONSENT_KEY, "granted")
+        } catch {
+          reject(new Error("Your browser blocked site storage. Allow cookies/site data for Speed Credit and try again."))
+          return
+        }
+        resolve(location)
+      },
+      (error) => {
+        if (error.code === error.PERMISSION_DENIED) {
+          reject(new Error("Location permission is required to sign in. Allow Location for Speed Credit in your browser or Android app settings, then return and try again."))
+        } else if (error.code === error.POSITION_UNAVAILABLE) {
+          reject(new Error("Your device could not determine your location. Turn on Android Location/GPS and try again."))
+        } else {
+          reject(new Error("Location request timed out. Turn on device Location, check your connection, and try again."))
+        }
+      },
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 },
+    )
+  })
+}
 
 /** A surface is chosen from the URL because one component serves four routes. */
 type Surface = "login" | "forgot" | "reset" | "verify"
@@ -125,7 +165,15 @@ export default function LoginPage() {
       return
     }
     setPending(true)
-    const result = await login(identifier.trim(), password)
+    let verifiedLocation: VerifiedLocation
+    try {
+      verifiedLocation = await requireCurrentLocation()
+    } catch (cause) {
+      setPending(false)
+      setError(cause instanceof Error ? cause.message : "Location is required to sign in.")
+      return
+    }
+    const result = await login(identifier.trim(), password, verifiedLocation)
     setPending(false)
     if (result.success) return
     if (result.mfaRequired && result.challenge) {
@@ -151,7 +199,15 @@ export default function LoginPage() {
       return
     }
     setPending(true)
-    const result = await loginMfa(challenge, code)
+    let verifiedLocation: VerifiedLocation
+    try {
+      verifiedLocation = await requireCurrentLocation()
+    } catch (cause) {
+      setPending(false)
+      setError(cause instanceof Error ? cause.message : "Location is required to verify sign-in.")
+      return
+    }
+    const result = await loginMfa(challenge, code, verifiedLocation)
     setPending(false)
     if (result.success) return
     setError(result.error ?? "Verification failed.")
