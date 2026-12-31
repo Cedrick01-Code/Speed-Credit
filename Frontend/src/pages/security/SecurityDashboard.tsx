@@ -73,6 +73,8 @@ type SessionRow = {
   country: string | null
   region: string | null
   city: string | null
+  latitude: number | null
+  longitude: number | null
   deviceInfo: string | null
   os: string | null
   isPwaInstalled: boolean
@@ -1963,7 +1965,10 @@ function AlertsSurface({ push }: { push: ToastPush }) {
                         {timestamp(row.createdAt)}
                       </p>
                       <p className="mt-1 break-all text-[11px] text-slate-400">
-                        {[row.city, row.region, row.country].filter(Boolean).join(", ") || "Location unavailable"} · IP {row.ipAddress ?? "unavailable"} · {row.deviceInfo ?? "device unknown"}
+                        {[row.city, row.region, row.country].filter(Boolean).join(", ") || (row.latitude != null && row.longitude != null ? "GPS coordinates recorded" : "Location unavailable")} · IP {row.ipAddress ?? "unavailable"} · {row.deviceInfo ?? "device unknown"}
+                      {row.latitude != null && row.longitude != null && (
+                        <span className="mt-1 block font-mono text-[11px] text-emerald-300">GPS {row.latitude.toFixed(6)}, {row.longitude.toFixed(6)} · <a className="underline underline-offset-2" href={`https://www.google.com/maps?q=${row.latitude},${row.longitude}`} target="_blank" rel="noreferrer">Open map</a></span>
+                      )}
                       </p>
                       {row.metadata && (
                         <p className="mt-1 max-w-2xl truncate font-mono text-[11px] text-slate-600">
