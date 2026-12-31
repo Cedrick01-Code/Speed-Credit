@@ -218,9 +218,12 @@ export default function ClientPaymentEvidence() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setSubmitDone(false)
+    setFileError("")
 
-    if (!selectedLoanId || !selectedScheduleId) return
-    if (!evidenceFile) return
+    if (!selectedLoanId || !selectedScheduleId) { setFileError("Choose a loan and installment."); return }
+    if (!paymentDate || Number.isNaN(Date.parse(paymentDate))) { setFileError("Choose a valid payment date."); return }
+    if (!evidenceFile) { setFileError("Upload payment evidence before submitting."); return }
+    if (!Number.isFinite(Number(amount)) || Number(amount) <= 0 || Number(amount) > Number(selectedSchedule?.availableAmount ?? 0)) { setFileError("Enter an amount above zero and no greater than the remaining installment balance."); return }
 
     const result = await submit.execute({
       loanId: selectedLoanId,
