@@ -44,8 +44,8 @@ function GatedSignup() { return <LocationGate><SignupPage /></LocationGate> }
 export const router = createBrowserRouter([
   { path: "/", Component: HomePage },
   { path: "/guide", Component: SystemGuide },
-  { path: "/login", Component: GatedLogin },
-  { path: "/signup", Component: GatedSignup },
+  { path: "/login", Component: LoginPage },
+  { path: "/signup", Component: SignupPage },
   { path: "/forgot-password", Component: LoginPage },
   { path: "/verify", Component: LoginPage },
   { path: "/reset-password", Component: LoginPage },
