@@ -86,7 +86,7 @@ export async function toPdf(table,{reportUrl=null,qrPng=null}={}){
  const addPage=()=>{page=pdf.addPage(pageSize);pages.push(page);y=pageSize[1]-margin;
   page.drawRectangle({x:margin,y:y-42,width:34,height:34,color:rgb(0.03,0.53,0.31)});
   page.drawText("SC",{x:margin+4,y:y-30,size:14,font:bold,color:rgb(1,1,1)});
-  page.drawText("SPEED CREDIT",{x:margin+44,y:y-15,size:12,font:bold,color:{r:0.03,g:0.53,b:0.31}});
+  page.drawText("SPEED CREDIT",{x:margin+44,y:y-15,size:12,font:bold,color:rgb(0.03,0.53,0.31)});
   page.drawText("OFFICIAL FINANCIAL REPORT",{x:margin+44,y:y-29,size:7,font:bold});
   y-=58;page.drawText(table.title,{x:margin,y,size:16,font:bold});y-=20;page.drawText(table.subtitle+" | Generated "+table.generatedAt,{x:margin,y,size:8,font});y-=24;};
  addPage();
@@ -106,8 +106,8 @@ export async function toPdf(table,{reportUrl=null,qrPng=null}={}){
  for(const row of table.rows)drawRow(columns.map(c=>row[c.key]));
  const summary=table.summary??[];
  if(summary.length){y-=10;if(y<margin+70)addPage();page.drawText("Summary",{x:margin,y,size:11,font:bold});y-=18;for(const item of summary){page.drawText(pdfSafe(item.label+": "+(typeof item.value==="number"?new Intl.NumberFormat("en-RW").format(item.value):String(item.value))),{x:margin,y,size:8,font});y-=12;}}
- if(qrPng){try{const qr=await pdf.embedPng(qrPng);const verify=pdf.addPage(pageSize);pages.push(verify);verify.drawRectangle({x:margin,y:pageSize[1]-margin-42,width:34,height:34,color:{r:0.03,g:0.53,b:0.31}});verify.drawText("SC",{x:margin+4,y:pageSize[1]-margin-30,size:14,font:bold,color:{r:1,g:1,b:1}});verify.drawText("SPEED CREDIT · REPORT VERIFICATION",{x:margin+44,y:pageSize[1]-margin-20,size:12,font:bold,color:{r:0.03,g:0.53,b:0.31}});verify.drawText("Scan the QR code to open the online report.",{x:margin,y:pageSize[1]-margin-85,size:11,font});verify.drawImage(qr,{x:margin,y:pageSize[1]-margin-285,width:180,height:180});verify.drawText("Report reference: "+pdfSafe(table.reportReference),{x:margin,y:pageSize[1]-margin-310,size:10,font:bold});verify.drawText("Online verification link expires after 30 days.",{x:margin,y:pageSize[1]-margin-328,size:8,font});}catch{}}
- pages.forEach((p,i)=>{p.drawText("SPEED CREDIT · CONFIDENTIAL",{x:margin,y:16,size:7,font:bold,color:{r:0.03,g:0.53,b:0.31}});p.drawText(`Page ${i+1} of ${pages.length}`,{x:pageSize[0]-margin-65,y:16,size:7,font});});
+ if(qrPng){try{const qr=await pdf.embedPng(qrPng);const verify=pdf.addPage(pageSize);pages.push(verify);verify.drawRectangle({x:margin,y:pageSize[1]-margin-42,width:34,height:34,color:rgb(0.03,0.53,0.31)});verify.drawText("SC",{x:margin+4,y:pageSize[1]-margin-30,size:14,font:bold,color:rgb(1,1,1)});verify.drawText("SPEED CREDIT · REPORT VERIFICATION",{x:margin+44,y:pageSize[1]-margin-20,size:12,font:bold,color:rgb(0.03,0.53,0.31)});verify.drawText("Scan the QR code to open the online report.",{x:margin,y:pageSize[1]-margin-85,size:11,font});verify.drawImage(qr,{x:margin,y:pageSize[1]-margin-285,width:180,height:180});verify.drawText("Report reference: "+pdfSafe(table.reportReference),{x:margin,y:pageSize[1]-margin-310,size:10,font:bold});verify.drawText("Online verification link expires after 30 days.",{x:margin,y:pageSize[1]-margin-328,size:8,font});}catch{}}
+ pages.forEach((p,i)=>{p.drawText("SPEED CREDIT · CONFIDENTIAL",{x:margin,y:16,size:7,font:bold,color:rgb(0.03,0.53,0.31)});p.drawText(`Page ${i+1} of ${pages.length}`,{x:pageSize[0]-margin-65,y:16,size:7,font});});
  if(reportUrl){const last=pages[pages.length-1];last.drawText("Online verification: "+reportUrl,{x:margin,y:28,size:6,font});}
  return await pdf.save();
 }
