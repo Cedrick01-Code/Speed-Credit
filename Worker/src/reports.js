@@ -1,4 +1,4 @@
-import { PDFDocument, StandardFonts } from "pdf-lib";
+import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import { requireRoles } from "./auth.js";
 import { recordAudit } from "./security-db.js";
 
@@ -84,8 +84,8 @@ export async function toPdf(table,{reportUrl=null,qrPng=null}={}){
  const widths=columns.map(()=>usable/columns.length);
  const pages=[];let page,y;
  const addPage=()=>{page=pdf.addPage(pageSize);pages.push(page);y=pageSize[1]-margin;
-  page.drawRectangle({x:margin,y:y-42,width:34,height:34,color:{r:0.03,g:0.53,b:0.31}});
-  page.drawText("SC",{x:margin+4,y:y-30,size:14,font:bold,color:{r:1,g:1,b:1}});
+  page.drawRectangle({x:margin,y:y-42,width:34,height:34,color:rgb(0.03,0.53,0.31)});
+  page.drawText("SC",{x:margin+4,y:y-30,size:14,font:bold,color:rgb(1,1,1)});
   page.drawText("SPEED CREDIT",{x:margin+44,y:y-15,size:12,font:bold,color:{r:0.03,g:0.53,b:0.31}});
   page.drawText("OFFICIAL FINANCIAL REPORT",{x:margin+44,y:y-29,size:7,font:bold});
   y-=58;page.drawText(table.title,{x:margin,y,size:16,font:bold});y-=20;page.drawText(table.subtitle+" | Generated "+table.generatedAt,{x:margin,y,size:8,font});y-=24;};
