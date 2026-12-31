@@ -1,27 +1,15 @@
 import { useEffect, useState } from "react"
-import { Capacitor } from "@capacitor/core"
 
 type InstallPromptEvent = Event & {
   prompt: () => Promise<void>
   userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>
 }
 
-// This is the APK asset itself, not the GitHub release page.
-const ANDROID_APK_URL =
-  "https://github.com/Cedrick01-Code/Speed-Credit/releases/download/android-latest/speed-credit.apk"
-
 export default function PWAInstallButton() {
   const [installEvent, setInstallEvent] = useState<InstallPromptEvent | null>(null)
   const [installed, setInstalled] = useState(false)
 
   useEffect(() => {
-    // A native Capacitor build is already installed; never show an APK download
-    // button inside the installed Android application.
-    if (Capacitor.isNativePlatform()) {
-      setInstalled(true)
-      return
-    }
-
     const onPrompt = (event: Event) => {
       event.preventDefault()
       setInstallEvent(event as InstallPromptEvent)
@@ -47,23 +35,8 @@ export default function PWAInstallButton() {
   if (installed) return null
 
   const install = async () => {
-    if (/Android/i.test(navigator.userAgent)) {
-      // Trigger a real file download from the user's tap. The release asset
-      // responds as an Android package attachment, so the browser download
-      // manager receives speed-credit.apk instead of showing GitHub's page.
-      const link = document.createElement("a")
-      link.href = ANDROID_APK_URL
-      link.download = "speed-credit.apk"
-      link.rel = "noopener"
-      link.style.display = "none"
-      document.body.appendChild(link)
-      link.click()
-      link.remove()
-      return
-    }
-
     if (!installEvent) {
-      window.alert("To install Speed Credit, use your browser menu and choose Install app or Add to Home Screen.")
+      window.alert(/Android/i.test(navigator.userAgent) ? "To install Speed Credit, open the Chrome menu (⋮) and tap Install app or Add to Home screen. If the option is missing, open this site in Chrome and reload it." : "To install Speed Credit, use your browser menu and choose Add to Home Screen or Install app.")
       return
     }
     await installEvent.prompt()
