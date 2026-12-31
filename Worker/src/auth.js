@@ -264,7 +264,7 @@ export async function authenticate(request, env, touch = true) {
 async function recordLoginSession(db, user, context, env, authMethod) {
   await recordSuccessfulLogin(db, user.id);
   const session = await createSession(db, env, user, context, authMethod);
-  await recordAudit(db, { userId: user.id, actorId: user.id, action: "LOGIN", entityType: "Session", entityId: session.sessionId, ipAddress: context.ipAddress, userAgent: context.userAgent });
+  await recordAudit(db, { userId: user.id, actorId: user.id, action: "LOGIN", entityType: "Session", entityId: session.sessionId, ipAddress: context.ipAddress, country: context.country, region: context.region, city: context.city, latitude: context.latitude, longitude: context.longitude, timezone: context.timezone, deviceInfo: context.deviceInfo, userAgent: context.userAgent, metadata: { locationSource: "device_gps", district: context.region, sector: context.city } });
   return session;
 }
 async function notifySecurityAdmins(db, user) {
@@ -345,6 +345,8 @@ async function routeAuth(request, env, path) {
     }
     await saveVerifiedLocation(db, user.id, verifiedLocation);
     Object.assign(user, verifiedLocation, { lastLocationVerifiedAt: nowIso() });
+    // Audit location comes from the device GPS fix, not approximate IP geolocation.
+    Object.assign(context, { latitude: verifiedLocation.lat, longitude: verifiedLocation.lng, city: verifiedLocation.sector || null, region: verifiedLocation.district || null, country: "RW" });
     const session = await recordLoginSession(db, user, context, env);
     return success({ token: session.token, refreshToken: session.refreshToken, user: publicUser(user) });
   }
