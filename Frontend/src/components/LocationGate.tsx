@@ -64,6 +64,24 @@ export default function LocationGate({ children }: { children: React.ReactNode }
       }
 
       if (id !== requestId.current) return
+      if (!district || !sector) {
+        try {
+          const area = await api.get<{ district?: string; sector?: string }>("/api/v1/location/resolve", { lat, lng })
+          district = district || area.district || ""
+          sector = sector || area.sector || ""
+        } catch {
+          // Keep the verified GPS fix; administrative lookup can retry on the next sign-in.
+        }
+      }
+      if (!district || !sector) {
+        try {
+          const area = await api.get<{ district?: string; sector?: string }>("/api/v1/location/resolve", { lat, lng })
+          district = district || area.district || ""
+          sector = sector || area.sector || ""
+        } catch {
+          // Keep the verified GPS fix; administrative lookup can retry on the next sign-in.
+        }
+      }
       setLocation({ lat, lng, district, sector })
       setState("ready")
       setMessage("")
