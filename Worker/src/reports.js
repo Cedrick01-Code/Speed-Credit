@@ -78,12 +78,17 @@ function fitText(text,font,size,width){
  while(value.length>1&&font.widthOfTextAtSize(value+"…",size)>width)value=value.slice(0,-1);
  return value+"…";
 }
-export async function toPdf(table){
+export async function toPdf(table,{reportUrl=null,qrPng=null}={}){
  const pdf=await PDFDocument.create(),font=await pdf.embedFont(StandardFonts.Helvetica),bold=await pdf.embedFont(StandardFonts.HelveticaBold);
  const pageSize=[842,595],margin=28,usable=pageSize[0]-margin*2,columns=table.columns;
  const widths=columns.map(()=>usable/columns.length);
  const pages=[];let page,y;
- const addPage=()=>{page=pdf.addPage(pageSize);pages.push(page);y=pageSize[1]-margin;page.drawText(table.title,{x:margin,y,size:16,font:bold});y-=20;page.drawText(table.subtitle+" | Generated "+table.generatedAt,{x:margin,y,size:8,font});y-=24;};
+ const addPage=()=>{page=pdf.addPage(pageSize);pages.push(page);y=pageSize[1]-margin;
+  page.drawRectangle({x:margin,y:y-42,width:34,height:34,color:{r:0.03,g:0.53,b:0.31}});
+  page.drawText("SC",{x:margin+4,y:y-30,size:14,font:bold,color:{r:1,g:1,b:1}});
+  page.drawText("SPEED CREDIT",{x:margin+44,y:y-15,size:12,font:bold,color:{r:0.03,g:0.53,b:0.31}});
+  page.drawText("OFFICIAL FINANCIAL REPORT",{x:margin+44,y:y-29,size:7,font:bold});
+  y-=58;page.drawText(table.title,{x:margin,y,size:16,font:bold});y-=20;page.drawText(table.subtitle+" | Generated "+table.generatedAt,{x:margin,y,size:8,font});y-=24;};
  addPage();
  const rowHeight=18,fontSize=columns.length>11?5.5:columns.length>8?6.5:7.5;
  const drawRow=(values,header=false)=>{
@@ -101,11 +106,25 @@ export async function toPdf(table){
  for(const row of table.rows)drawRow(columns.map(c=>row[c.key]));
  const summary=table.summary??[];
  if(summary.length){y-=10;if(y<margin+70)addPage();page.drawText("Summary",{x:margin,y,size:11,font:bold});y-=18;for(const item of summary){page.drawText(pdfSafe(item.label+": "+(typeof item.value==="number"?new Intl.NumberFormat("en-RW").format(item.value):String(item.value))),{x:margin,y,size:8,font});y-=12;}}
- pages.forEach((p,i)=>p.drawText(`Page ${i+1} of ${pages.length}`,{x:pageSize[0]-margin-65,y:16,size:7,font}));
+ if(qrPng){try{const qr=await pdf.embedPng(qrPng);const target=pages[pages.length-1];target.drawImage(qr,{x:pageSize[0]-margin-78,y:margin+12,width:66,height:66});target.drawText("SCAN TO VERIFY REPORT",{x:pageSize[0]-margin-118,y:margin+2,size:6,font:bold});}catch{}}
+ pages.forEach((p,i)=>{p.drawText("SPEED CREDIT · CONFIDENTIAL",{x:margin,y:16,size:7,font:bold,color:{r:0.03,g:0.53,b:0.31}});p.drawText(`Page ${i+1} of ${pages.length}`,{x:pageSize[0]-margin-65,y:16,size:7,font});});
+ if(reportUrl){const last=pages[pages.length-1];last.drawText("Online verification: "+reportUrl,{x:margin,y:28,size:6,font});}
  return await pdf.save();
+}
+function escapeHtml(value){return String(value??"").replace(/[&<>"']/g,(c)=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+async function publicReport(request,env,token){
+ if(request.method!=="GET"||!/^[a-f0-9]{64}$/.test(token))throw new ReportError(404,"Report not found or expired.");
+ const row=await env.DB.prepare("SELECT payloadJson,expiresAt FROM PublicReport WHERE token=?").bind(token).first();
+ if(!row||Date.parse(row.expiresAt)<=Date.now())throw new ReportError(404,"Report not found or expired.");
+ const data=JSON.parse(row.payloadJson),headers={"content-type":"text/html; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff","content-security-policy":"default-src 'none'; style-src 'unsafe-inline'"};
+ const bodyRows=data.rows.map(row=>"<tr>"+data.columns.map(col=>"<td>"+escapeHtml(row[col.key]??"—")+"</td>").join("")+"</tr>").join("");
+ const summary=data.summary.map(item=>"<li><b>"+escapeHtml(item.label)+":</b> "+escapeHtml(item.value)+"</li>").join("");
+ return new Response("<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'><title>"+escapeHtml(data.title)+" · Speed Credit</title><style>body{font:15px system-ui;background:#f3f6f4;color:#17251e;margin:0;padding:22px}.wrap{max-width:1100px;margin:auto;background:white;border:1px solid #dce7df;border-radius:16px;padding:24px;overflow:auto}.brand{color:#07864f;font-weight:800;letter-spacing:.08em}.tag{font-size:12px;color:#66756b}table{border-collapse:collapse;width:100%;margin-top:24px;font-size:13px}td,th{padding:9px;border-bottom:1px solid #e3eae5;text-align:left;white-space:nowrap}th{background:#edf5ef}li{margin:7px 0}.notice{margin-top:20px;color:#69766d;font-size:12px}</style></head><body><main class='wrap'><div class='brand'>SC · SPEED CREDIT</div><p class='tag'>VERIFIED ONLINE REPORT · "+escapeHtml(data.reportReference)+"</p><h1>"+escapeHtml(data.title)+"</h1><p>"+escapeHtml(data.subtitle)+" · Generated "+escapeHtml(data.generatedAt)+"</p><ul>"+summary+"</ul><table><thead><tr>"+data.columns.map(col=>"<th>"+escapeHtml(col.label)+"</th>").join("")+"</tr></thead><tbody>"+bodyRows+"</tbody></table><p class='notice'>This is a read-only online copy. The QR link expires automatically. Verify the report reference with Speed Credit if you suspect tampering.</p></main></body></html>",{headers});
 }
 export async function handleReportsRequest(request,env,path){
  try{
+  const publicMatch=path.match(/^\/public\/([a-f0-9]{64})$/);
+  if(publicMatch)return await publicReport(request,env,publicMatch[1]);
   const auth=await requireRoles(request,env,["LOAN_ADMIN"]),db=env.DB;
   if(env.API_RATE_LIMITER){const {success}=await env.API_RATE_LIMITER.limit({key:"user:"+auth.user.id});if(!success)throw new ReportError(429,"Too many requests. Please slow down.");}
   const match=path.match(/^\/([^/]+)(\/export)?$/);
@@ -114,8 +133,16 @@ export async function handleReportsRequest(request,env,path){
   const params=new URL(request.url).searchParams,range=rangeOf(params),table=await buildTable(db,dataset,range);
   if(!match[2])return json(table);
   const format=(params.get("format")??"pdf").toLowerCase();if(format!=="pdf")throw new ReportError(400,"Reports are available as permission-restricted PDF files.");
-  await recordAudit(db,{actorId:auth.user.id,action:"REPORT_EXPORTED",category:"REPORT",entityType:"Report",entityId:dataset+":"+format,ipAddress:auth.context.ipAddress,userAgent:auth.context.userAgent,metadata:{from:range.from.toISOString(),to:range.to.toISOString(),rows:table.rows.length}});
-  const bytes=await toPdf(table),filename=dataset+"-"+day(now())+".pdf";
-  return new Response(bytes,{status:200,headers:{"content-type":"application/pdf","content-disposition":`attachment; filename="${filename}"`,"cache-control":"no-store"}});
+  const token=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,"0")).join("");
+  const reportReference="SC-"+now().toISOString().slice(0,10).replace(/-/g,"")+"-"+token.slice(0,8).toUpperCase();
+  const publicUrl=new URL("/api/v1/reports/public/"+token,env.REPORT_PUBLIC_BASE_URL||env.FRONTEND_URL||new URL(request.url).origin).toString();
+  const publicPayload={...table,reportReference};
+  const createdAt=now().toISOString(),expiresAt=new Date(Date.now()+30*86400000).toISOString();
+  await db.prepare("INSERT INTO PublicReport (token,dataset,payloadJson,createdAt,expiresAt,createdBy) VALUES (?,?,?,?,?,?)").bind(token,dataset,JSON.stringify(publicPayload),createdAt,expiresAt,auth.user.id).run();
+  let qrPng=null;
+  try{const qrResponse=await fetch("https://api.qrserver.com/v1/create-qr-code/?size=240x240&format=png&data="+encodeURIComponent(publicUrl));if(qrResponse.ok)qrPng=await qrResponse.arrayBuffer();}catch{}
+  await recordAudit(db,{actorId:auth.user.id,action:"REPORT_EXPORTED",category:"REPORT",entityType:"Report",entityId:reportReference,ipAddress:auth.context.ipAddress,userAgent:auth.context.userAgent,metadata:{dataset,from:range.from.toISOString(),to:range.to.toISOString(),rows:table.rows.length,expiresAt}});
+  const bytes=await toPdf(publicPayload,{reportUrl:publicUrl,qrPng}),filename=dataset+"-"+day(now())+".pdf";
+  return new Response(bytes,{status:200,headers:{"content-type":"application/pdf","content-disposition":`attachment; filename="${filename}"`,"cache-control":"no-store","x-report-reference":reportReference,"x-report-verification-url":publicUrl}});
  }catch(error){return fail(error);}
 }
