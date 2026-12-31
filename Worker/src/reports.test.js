@@ -26,3 +26,17 @@ test("branded PDF reports can be generated without optional QR bytes", async () 
   assert.ok(bytes instanceof Uint8Array);
   assert.ok(bytes.byteLength>500);
 });
+
+test("branded PDF includes a locally generated QR verification page", async () => {
+  const bytes=await toPdf({
+    title:"Payments Report",
+    subtitle:"2026-12-01 to 2026-12-31",
+    generatedAt:"2026-12-31T12:00:00.000Z",
+    columns:[{key:"amount",label:"Amount (RWF)"}],
+    rows:[{amount:12000}],
+    summary:[{label:"Records",value:1}],
+    reportReference:"SC-20261231-QRTEST"
+  },{reportUrl:"https://api.example.test/api/v1/reports/public/"+"a".repeat(64)});
+  assert.ok(bytes instanceof Uint8Array);
+  assert.ok(bytes.byteLength>1200);
+});
