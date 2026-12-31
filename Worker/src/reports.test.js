@@ -7,3 +7,8 @@ test("report datasets require a loan-admin session", async () => {
   assert.equal(response.status,401);
   assert.equal((await response.json()).message,"Authentication required.");
 });
+
+test("public report verification rejects malformed tokens", async () => {
+  const response=await handleReportsRequest(new Request("https://api.test/api/v1/reports/public/not-a-token"),{DB:{}}, "/public/not-a-token");
+  assert.equal(response.status,404);
+});
