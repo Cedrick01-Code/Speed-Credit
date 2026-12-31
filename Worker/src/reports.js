@@ -106,7 +106,7 @@ export async function toPdf(table,{reportUrl=null,qrPng=null}={}){
  for(const row of table.rows)drawRow(columns.map(c=>row[c.key]));
  const summary=table.summary??[];
  if(summary.length){y-=10;if(y<margin+70)addPage();page.drawText("Summary",{x:margin,y,size:11,font:bold});y-=18;for(const item of summary){page.drawText(pdfSafe(item.label+": "+(typeof item.value==="number"?new Intl.NumberFormat("en-RW").format(item.value):String(item.value))),{x:margin,y,size:8,font});y-=12;}}
- if(qrPng){try{const qr=await pdf.embedPng(qrPng);const target=pages[pages.length-1];target.drawImage(qr,{x:pageSize[0]-margin-78,y:margin+12,width:66,height:66});target.drawText("SCAN TO VERIFY REPORT",{x:pageSize[0]-margin-118,y:margin+2,size:6,font:bold});}catch{}}
+ if(qrPng){try{const qr=await pdf.embedPng(qrPng);const verify=pdf.addPage(pageSize);verify.drawRectangle({x:margin,y:pageSize[1]-margin-42,width:34,height:34,color:{r:0.03,g:0.53,b:0.31}});verify.drawText("SC",{x:margin+4,y:pageSize[1]-margin-30,size:14,font:bold,color:{r:1,g:1,b:1}});verify.drawText("SPEED CREDIT · REPORT VERIFICATION",{x:margin+44,y:pageSize[1]-margin-20,size:12,font:bold,color:{r:0.03,g:0.53,b:0.31}});verify.drawText("Scan the QR code to open the online report.",{x:margin,y:pageSize[1]-margin-85,size:11,font});verify.drawImage(qr,{x:margin,y:pageSize[1]-margin-285,width:180,height:180});verify.drawText("Report reference: "+pdfSafe(table.reportReference),{x:margin,y:pageSize[1]-margin-310,size:10,font:bold});verify.drawText("Online verification link expires after 30 days.",{x:margin,y:pageSize[1]-margin-328,size:8,font});}catch{}}
  pages.forEach((p,i)=>{p.drawText("SPEED CREDIT · CONFIDENTIAL",{x:margin,y:16,size:7,font:bold,color:{r:0.03,g:0.53,b:0.31}});p.drawText(`Page ${i+1} of ${pages.length}`,{x:pageSize[0]-margin-65,y:16,size:7,font});});
  if(reportUrl){const last=pages[pages.length-1];last.drawText("Online verification: "+reportUrl,{x:margin,y:28,size:6,font});}
  return await pdf.save();
@@ -135,9 +135,10 @@ export async function handleReportsRequest(request,env,path){
   const format=(params.get("format")??"pdf").toLowerCase();if(format!=="pdf")throw new ReportError(400,"Reports are available as permission-restricted PDF files.");
   const token=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,"0")).join("");
   const reportReference="SC-"+now().toISOString().slice(0,10).replace(/-/g,"")+"-"+token.slice(0,8).toUpperCase();
-  const publicUrl=new URL("/api/v1/reports/public/"+token,env.REPORT_PUBLIC_BASE_URL||env.FRONTEND_URL||new URL(request.url).origin).toString();
+  const publicUrl=new URL("/api/v1/reports/public/"+token,new URL(request.url).origin).toString();
   const publicPayload={...table,reportReference};
   const createdAt=now().toISOString(),expiresAt=new Date(Date.now()+30*86400000).toISOString();
+  await db.prepare("DELETE FROM PublicReport WHERE expiresAt<=?").bind(createdAt).run();
   await db.prepare("INSERT INTO PublicReport (token,dataset,payloadJson,createdAt,expiresAt,createdBy) VALUES (?,?,?,?,?,?)").bind(token,dataset,JSON.stringify(publicPayload),createdAt,expiresAt,auth.user.id).run();
   let qrPng=null;
   try{const qrResponse=await fetch("https://api.qrserver.com/v1/create-qr-code/?size=240x240&format=png&data="+encodeURIComponent(publicUrl));if(qrResponse.ok)qrPng=await qrResponse.arrayBuffer();}catch{}
