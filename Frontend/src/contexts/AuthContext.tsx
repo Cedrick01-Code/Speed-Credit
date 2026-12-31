@@ -1,4 +1,5 @@
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react"\nimport { MapPin } from "lucide-react"
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react"
+import { MapPin } from "lucide-react"
 import type { ApiUser, UserRole } from "../types"
 import type { VerifiedLocation } from "../components/LocationGate"
 import LiveLocationTracker from "../components/LiveLocationTracker"
@@ -28,7 +29,8 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null)
 
-const ACTIVITY_KEY = "sc.lastActivity"\nconst LOCATION_CONSENT_KEY = "sc.liveLocationConsent.v1"
+const ACTIVITY_KEY = "sc.lastActivity"
+const LOCATION_CONSENT_KEY = "sc.liveLocationConsent.v1"
 
 function LocationConsentPrompt({ user }: { user: ApiUser | null }) {
   const [visible, setVisible] = useState(false)
@@ -272,7 +274,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }}
     >
       {children}
-      <LiveLocationTracker enabled={Boolean(user)} />\n      <LocationConsentPrompt user={user} />
+      <LiveLocationTracker enabled={Boolean(user)} />
+      <LocationConsentPrompt user={user} />
     </AuthContext.Provider>
   )
 }
