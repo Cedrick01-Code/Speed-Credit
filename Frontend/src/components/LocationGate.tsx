@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, createContext, useContext } f
 import { Link } from "react-router"
 import { Capacitor } from "@capacitor/core"
 import { Geolocation } from "@capacitor/geolocation"
-import { AlertTriangle, Crosshair, MapPin, ShieldCheck, RefreshCw } from "lucide-react"
+import { AlertTriangle, MapPin, ShieldCheck, RefreshCw } from "lucide-react"
 import { api } from "../services/api"
 
 export type VerifiedLocation = { lat: number; lng: number; accuracy: number; district: string; sector: string }
@@ -173,7 +173,7 @@ export default function LocationGate({ children }: { children: React.ReactNode }
           <div className="mx-auto mb-5 grid h-14 w-14 place-items-center rounded-2xl bg-emerald-500/10 text-emerald-400"><ShieldCheck size={27} /></div>
           <p className="mb-2 text-xs uppercase tracking-[0.2em] text-emerald-400">Speed Credit · Privacy choice</p>
           <h1 className="mb-3 text-2xl font-semibold">Share live location?</h1>
-          <p className="mb-6 text-sm leading-6 text-slate-400">If you allow, Speed Credit will share your live GPS position while you are signed in. Security Admin and authorized sector administrators can use it to locate you on a map. Loan Admins cannot view your live GPS. Sharing stops when you sign out.</p>
+          <p className="mb-6 text-sm leading-6 text-slate-400">If you allow, Speed Credit will share your live GPS position while you are signed in. Security Admin can use it to locate you on a map. Loan Admins cannot view your live GPS. Loan Admins cannot view your live GPS. Sharing stops when you sign out.</p>
           <button onClick={() => { localStorage.setItem(LIVE_CONSENT_KEY, "granted"); setShareConsent("granted") }} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3 font-semibold text-white hover:bg-emerald-400">Allow live location</button>
           <button onClick={() => { localStorage.setItem(LIVE_CONSENT_KEY, "declined"); setShareConsent("declined") }} className="mt-4 text-sm text-slate-400 hover:text-slate-200">Continue without sharing</button>
         </section>
