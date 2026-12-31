@@ -18,11 +18,13 @@ function getComponent(components: Array<{ long_name: string; types: string[] }>,
   return ""
 }
 
-const native = Capacitor.isNativePlatform()\nconst LIVE_CONSENT_KEY = "sc.liveLocationConsent.v1"
+const native = Capacitor.isNativePlatform()
+const LIVE_CONSENT_KEY = "sc.liveLocationConsent.v1"
 
 export default function LocationGate({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<GateState>("checking")
-  const [location, setLocation] = useState<VerifiedLocation | null>(null)\n  const [shareConsent, setShareConsent] = useState<"unknown" | "granted" | "declined">(() => { const value = localStorage.getItem(LIVE_CONSENT_KEY); return value === "granted" ? "granted" : value === "declined" ? "declined" : "unknown" })
+  const [location, setLocation] = useState<VerifiedLocation | null>(null)
+  const [shareConsent, setShareConsent] = useState<"unknown" | "granted" | "declined">(() => { const value = localStorage.getItem(LIVE_CONSENT_KEY); return value === "granted" ? "granted" : value === "declined" ? "declined" : "unknown" })
   const [message, setMessage] = useState("Checking location access…")
   const requestId = useRef(0)
 
