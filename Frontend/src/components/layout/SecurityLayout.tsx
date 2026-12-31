@@ -18,7 +18,6 @@ import {
 import { useAuth } from "../../contexts/AuthContext"
 import { formatCountdown, useIdleCountdown } from "../../utils/idleWarning"
 import SupportChat from "../SupportChat"
-import LiveLocationTracker from "../LiveLocationTracker"
 
 /** Every surface is a sub-path of /Maverickbugs handled by SecurityDashboard. */
 const navItems = [
@@ -141,8 +140,6 @@ export default function SecurityLayout() {
       <main className="mx-auto min-w-0 max-w-6xl px-3 py-5 sm:px-6 sm:py-8">
         <Outlet />
       </main>
-      <SupportChat />
-      <LiveLocationTracker enabled={user.role === "SECURITY_ADMIN"} />
-    </div>
+      <SupportChat />    </div>
   )
 }
