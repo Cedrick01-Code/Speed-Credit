@@ -70,14 +70,7 @@ async function clientPaymentRoute(request,env,path){
   if(env.API_RATE_LIMITER){const {success}=await env.API_RATE_LIMITER.limit({key:`user:${auth.user.id}`});if(!success)throw new PaymentError(429,"Too many requests. Please slow down.");}
   if(auth.user.role!=="CLIENT")throw new PaymentError(403,"Client portal only.");
   if(request.method==="POST"&&path==="/payment-evidence"){
-    const form=await request.formData(),file=form.get("evidence");
-    if(!file||typeof file.arrayBuffer!=="function")throw new PaymentError(400,"Evidence file is required.");
-    const policy=await getSecurityPolicy(db),mimeType=file.type;
-    if(!policy.allowedUploadMimeTypes.includes(mimeType))throw new PaymentError(400,"This evidence file type is not allowed.");
-    const maxBytes=Math.min(Number(env.MAX_UPLOAD_BYTES??5242880),policy.maxUploadSizeMb*1024*1024);
-    if(file.size<=0||file.size>maxBytes)throw new PaymentError(413,"Evidence file exceeds the permitted size.");
-    const bytes=new Uint8Array(await file.arrayBuffer());
-    if(!hasAllowedFileSignature(bytes,mimeType))throw new PaymentError(400,"The uploaded file content does not match an allowed evidence type.");
+    const form=await request.formData();
     const loanId=text(form.get("loanId"),"Loan ID",1,100),scheduleId=text(form.get("scheduleId"),"Installment ID",1,100);
     const amount=amountOf(form.get("amount")),paymentDate=new Date(text(form.get("paymentDate"),"Payment date",8,60));
     if(!Number.isFinite(paymentDate.getTime()))throw new PaymentError(400,"Payment date is invalid.");
@@ -86,61 +79,45 @@ async function clientPaymentRoute(request,env,path){
     const carrier=form.get("carrier")?text(form.get("carrier"),"Carrier",1,100):null;
     const reference=form.get("reference")?text(form.get("reference"),"Reference",1,120):null;
     const notes=form.get("notes")?text(form.get("notes"),"Notes",1,1000):null;
-    const payload={fingerprint:await paymentEvidenceFingerprint({loanId,scheduleId,amount,paymentDate:paymentDate.toISOString(),method,carrier,reference,notes,fileName:file.name||"evidence",mimeType,bytes})};
+    const payload={fingerprint:await paymentEvidenceFingerprint({loanId,scheduleId,amount,paymentDate:paymentDate.toISOString(),method,carrier,reference,notes,fileName:"",mimeType:"",bytes:new Uint8Array()})};
     const key=request.headers.get("Idempotency-Key")||`${auth.user.id}:${uid()}`;
     const claim=await claimIdempotency(db,{key,userId:auth.user.id,scope:"payment-evidence",payload});
     if(claim.cached)return json(claim.cached,201);
-    let uploaded=null,committed=false;
     try{
       const schedule=await db.prepare(`SELECT s.*,l.clientId,l.loanNumber FROM LoanSchedule s JOIN Loan l ON l.id=s.loanId WHERE s.id=? AND s.loanId=? AND l.clientId=?`).bind(scheduleId,loanId,auth.user.id).first();
       if(!schedule)throw new PaymentError(403,"That installment does not belong to you.");
-      if(!["DUE","OVERDUE","UPCOMING","PARTIALLY_PAID","PAYMENT_UNDER_REVIEW"].includes(schedule.status))throw new PaymentError(400,"This installment is not open for payment evidence.");
+      if(!["DUE","OVERDUE","UPCOMING","PARTIALLY_PAID","PAYMENT_UNDER_REVIEW"].includes(schedule.status))throw new PaymentError(400,"This installment is not open for payment.");
       const pending=await db.prepare("SELECT COALESCE(SUM(amount),0) AS reserved FROM PaymentSubmission WHERE scheduleId=? AND status IN ('PENDING_REVIEW','RESUBMITTED')").bind(scheduleId).first();
       const available=BigInt(schedule.remainingBalance)-BigInt(pending?.reserved??0);
-      if(amount>available)throw new PaymentError(400,`Amount exceeds the RWF ${Number(available>0n?available:0n).toLocaleString()} currently available for evidence on this installment.`);
-      uploaded=await uploadCloudinaryFile(env,{ownerId:auth.user.id,fileName:file.name||"evidence",mimeType,bytes});
-      const fileId=uid(),submissionId=uid(),timestamp=nowIso(),storageKey=uploaded.key;
-      const evidenceUrl=`/api/v1/client/payment-evidence/file/${storageKey}`;
-      const submission={
-        id:submissionId,loanId,scheduleId,clientId:auth.user.id,amount:Number(amount),paymentDate:paymentDate.toISOString(),method,carrier,
-        reference,evidenceUrl,evidenceFileName:file.name||"evidence",evidenceMimeType:mimeType,notes,status:"PENDING_REVIEW",createdAt:timestamp,updatedAt:timestamp,
-      };
+      if(amount>available)throw new PaymentError(400,`Amount exceeds the RWF ${Number(available>0n?available:0n).toLocaleString()} currently available for this installment.`);
+      const submissionId=uid(),timestamp=nowIso();
+      const submission={id:submissionId,loanId,scheduleId,clientId:auth.user.id,amount:Number(amount),paymentDate:paymentDate.toISOString(),method,carrier,reference,evidenceUrl:null,evidenceFileName:null,evidenceMimeType:null,notes,status:"PENDING_REVIEW",createdAt:timestamp,updatedAt:timestamp};
       const statements=[
         db.prepare(`INSERT INTO PaymentSubmission (id,loanId,scheduleId,clientId,amount,paymentDate,method,carrier,reference,evidenceUrl,evidenceFileName,evidenceMimeType,notes,status,createdAt,updatedAt)
-          SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?, 'PENDING_REVIEW',?,? WHERE EXISTS (
+          SELECT ?,?,?,?,?,?,?,?, ?,NULL,NULL,NULL,?,'PENDING_REVIEW',?,? WHERE EXISTS (
             SELECT 1 FROM LoanSchedule s JOIN Loan l ON l.id=s.loanId
             WHERE s.id=? AND s.loanId=? AND l.clientId=? AND s.status IN ('DUE','OVERDUE','UPCOMING','PARTIALLY_PAID','PAYMENT_UNDER_REVIEW')
             AND ? <= (s.remainingBalance - COALESCE((SELECT SUM(p.amount) FROM PaymentSubmission p WHERE p.scheduleId=s.id AND p.status IN ('PENDING_REVIEW','RESUBMITTED')),0))
           )`)
-          .bind(submissionId,loanId,scheduleId,auth.user.id,amount.toString(),paymentDate.toISOString(),method,carrier,reference,evidenceUrl,file.name||"evidence",mimeType,notes,timestamp,timestamp,scheduleId,loanId,auth.user.id,Number(amount)),
-        db.prepare("INSERT INTO FileRecord (id,ownerId,fileName,storageKey,mimeType,sizeBytes,createdAt) SELECT ?,?,?,?,?,?,? WHERE changes()=1")
-          .bind(fileId,auth.user.id,file.name||"evidence",storageKey,mimeType,file.size,timestamp),
-        ...(paymentDate.getTime()<=Date.parse(schedule.dueDate)?[db.prepare("UPDATE LoanSchedule SET status='PAYMENT_UNDER_REVIEW',updatedAt=? WHERE id=? AND status IN ('DUE','OVERDUE','UPCOMING','PARTIALLY_PAID') AND EXISTS (SELECT 1 FROM PaymentSubmission WHERE id=?)").bind(timestamp,scheduleId,submissionId)]:[]),
-        db.prepare("UPDATE IdempotencyKey SET responseJson=?,completedAt=? WHERE id=? AND EXISTS (SELECT 1 FROM PaymentSubmission WHERE id=?)")
-          .bind(JSON.stringify(submission),timestamp,claim.id,submissionId),
+          .bind(submissionId,loanId,scheduleId,auth.user.id,amount.toString(),paymentDate.toISOString(),method,carrier,reference,notes,timestamp,timestamp,scheduleId,loanId,auth.user.id,Number(amount)),
+        db.prepare("UPDATE IdempotencyKey SET responseJson=?,completedAt=? WHERE id=?")
+          .bind(JSON.stringify(submission),timestamp,claim.id),
       ];
       const results=await db.batch(statements);
-      if(Number(results?.[0]?.meta?.changes??0)!==1)throw new PaymentError(409,"The installment balance changed. Refresh the installment and submit again.");
-      committed=true;
-      // The payment row and idempotency response are already committed. Notification
-      // and audit are secondary effects and must never turn a successful submission
-      // into a client-visible 500 (which can cause duplicate payment attempts).
+      if(Number(results?.[0]?.meta?.changes??0)!==1)throw new PaymentError(409,"The installment balance changed. Refresh and submit again.");
       try {
-        await notifyRole(db,"LOAN_ADMIN","Payment evidence submitted",`${auth.user.email??auth.user.phone} submitted RWF ${Number(amount).toLocaleString()} for ${schedule.loanNumber} installment #${schedule.installmentNumber}.`,"PAYMENT_DUE",loanId,"PaymentSubmission",submissionId);
+        await notifyRole(db,"LOAN_ADMIN","Payment submitted",`${auth.user.email??auth.user.phone} submitted RWF ${Number(amount).toLocaleString()} for ${schedule.loanNumber} installment #${schedule.installmentNumber}.`,"PAYMENT_DUE",loanId,"PaymentSubmission",submissionId);
       } catch (sideEffectError) {
-        console.error("Payment evidence notification failed after commit", { submissionId, error: String(sideEffectError?.message ?? sideEffectError) });
+        console.error("Payment notification failed after commit", { submissionId, error: String(sideEffectError?.message ?? sideEffectError) });
       }
       try {
-        await recordAudit(db,{userId:auth.user.id,actorId:auth.user.id,action:"PAYMENT_EVIDENCE_SUBMITTED",entityType:"PaymentSubmission",entityId:submissionId,ipAddress:auth.context.ipAddress,userAgent:auth.context.userAgent,metadata:{amount:String(amount),scheduleId}});
+        await recordAudit(db,{userId:auth.user.id,actorId:auth.user.id,action:"PAYMENT_DETAILS_SUBMITTED",entityType:"PaymentSubmission",entityId:submissionId,ipAddress:auth.context.ipAddress,userAgent:auth.context.userAgent,metadata:{amount:String(amount),scheduleId}});
       } catch (sideEffectError) {
-        console.error("Payment evidence audit failed after commit", { submissionId, error: String(sideEffectError?.message ?? sideEffectError) });
+        console.error("Payment audit failed after commit", { submissionId, error: String(sideEffectError?.message ?? sideEffectError) });
       }
       return json(submission,201);
     }catch(error){
-      if(!committed){
-        if(uploaded)await compensateFailedEvidenceUpload(db,env,{uploaded,ownerId:auth.user.id,fileName:file.name||"evidence",mimeType,sizeBytes:file.size});
-        await releaseClaim(db,claim.id);
-      }
+      await releaseClaim(db,claim.id);
       throw error;
     }
   }
