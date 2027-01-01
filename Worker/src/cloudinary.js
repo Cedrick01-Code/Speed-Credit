@@ -46,6 +46,10 @@ export async function uploadCloudinaryFile(env, { ownerId, fileName, mimeType, b
   const id = crypto.randomUUID();
   const publicId = `speed-credit/${ownerId}/${id}${resourceType === "raw" ? ".pdf" : ""}`;
   const timestamp = Math.floor(Date.now() / 1000);
+  // Cloudinary's Upload API requires a request signature. Basic auth alone
+  // is not a substitute for the signed upload parameters.
+  const signed = { overwrite: "false", public_id: publicId, timestamp, type: "authenticated" };
+  const signature = await signedParams(signed, secret);
   const form = new FormData();
   form.append("file", new Blob([bytes], { type: mimeType }), fileName);
   form.append("api_key", key);
@@ -53,9 +57,9 @@ export async function uploadCloudinaryFile(env, { ownerId, fileName, mimeType, b
   form.append("public_id", publicId);
   form.append("type", "authenticated");
   form.append("overwrite", "false");
-  const auth = btoa(`${key}:${secret}`);
+  form.append("signature", signature);
   const response = await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(cloud)}/${resourceType}/upload`, {
-    method: "POST", headers: { authorization: `Basic ${auth}` }, body: form,
+    method: "POST", body: form,
   });
   const result = await response.json().catch(() => ({}));
   if (!response.ok || !result.public_id) throw new Error("Cloudinary upload failed: " + (result.error?.message ?? response.status));
