@@ -19,7 +19,7 @@ const guideLinks = [
   { label: "Account Guide", to: "/account-guide", icon: BookOpen },
 ]
 
-function GuideHeader() {
+export default function GuideHeader() {
   const [open, setOpen] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
   const { user, logout } = useAuth()
