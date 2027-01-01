@@ -23,7 +23,7 @@ const navItems = [
   { label: "My Loans", to: "/client/loans", icon: CreditCard },
   { label: "Apply Loan", to: "/client/apply", icon: PlusCircle },
   { label: "Schedule", to: "/client/schedule", icon: CalendarDays },
-  { label: "Payment Evidence", to: "/client/payment-evidence", icon: FileText },
+  { label: "Submit Payment", to: "/client/payment-evidence", icon: FileText },
   { label: "Payment History", to: "/client/payments", icon: History },
   { label: "Notifications", to: "/client/notifications", icon: Bell },
   { label: "Profile", to: "/client/profile", icon: User },
