@@ -244,10 +244,10 @@ export default function ClientPaymentEvidence() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
         <div>
           <h1 className="font-display text-xl md:text-2xl text-slate-100 mb-1">
-            Payment Evidence
+            Submit Payment
           </h1>
           <p className="text-slate-500 text-xs md:text-sm">
-            Submit payment evidence for administrator verification
+            Record a payment for administrator review
           </p>
         </div>
       </div>
@@ -306,7 +306,7 @@ export default function ClientPaymentEvidence() {
               <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4">
                 <p className="font-semibold text-amber-200">Your loan is approved and awaiting disbursement.</p>
                 <p className="mt-1 text-sm leading-relaxed text-slate-300">
-                  Payment evidence opens after the loan team records the funds as released. Your schedule and first payment date are already set below.
+                  Your repayment schedule and first payment date are shown below.
                 </p>
               </div>
               {approvedAwaitingDisbursement.map((loan) => (
@@ -395,7 +395,7 @@ export default function ClientPaymentEvidence() {
                   !selectedSchedule && (
                     <p className="mt-1.5 text-xs text-amber-300 flex items-center gap-1">
                       <AlertCircle size={10} /> That installment is no longer
-                      open for evidence — select another one.
+                      open for payment — select another one.
                     </p>
                   )}
                 {installments.error && (
@@ -434,7 +434,7 @@ export default function ClientPaymentEvidence() {
                 </div>
                 {selectedSchedule.hasPendingSubmission && (
                   <p className="mt-3 text-xs text-amber-300 flex items-center gap-1.5">
-                    <AlertCircle size={11} /> {formatRWF(selectedSchedule.pendingAmount)} is reserved in other evidence awaiting review. You can submit another payment for the remaining available balance.
+                    <AlertCircle size={11} /> {formatRWF(selectedSchedule.pendingAmount)} is reserved in other payments awaiting review. You can submit another payment for the remaining available balance.
                   </p>
                 )}
               </div>
@@ -599,8 +599,8 @@ export default function ClientPaymentEvidence() {
             <FileText size={20} className="text-slate-600 mx-auto mb-2" />
             <p className="text-slate-400 text-sm">
               {selectedLoanId
-                ? "No payment evidence submitted for this loan yet."
-                : "No payment evidence submissions yet."}
+                ? "No payments submitted for this loan yet."
+                : "No payment submissions yet."}
             </p>
           </div>
         ) : (
@@ -672,7 +672,7 @@ export default function ClientPaymentEvidence() {
               <table className="w-full text-sm min-w-[800px]">
                 <thead>
                   <tr className="border-b border-[#1e2d45]">
-                    {["Payment Date", "Loan", "Installment", "Amount", "Method", "Reference", "Status", "Evidence", "Rejection"].map((h) => (
+                    {["Payment Date", "Loan", "Installment", "Amount", "Method", "Reference", "Status", "Rejection"].map((h) => (
                       <th key={h} className="text-left px-4 py-3 text-xs text-slate-500 uppercase tracking-wider font-medium whitespace-nowrap">
                         {h}
                       </th>
@@ -692,18 +692,6 @@ export default function ClientPaymentEvidence() {
                       <td className="px-4 py-3 text-slate-400">{methodLabel[sub.method] ?? sub.method}{sub.carrier ? ` · ${sub.carrier}` : ""}</td>
                       <td className="px-4 py-3 font-mono text-xs text-slate-400">{sub.reference ?? "—"}</td>
                       <td className="px-4 py-3"><PaymentSubmissionStatusBadge status={sub.status} /></td>
-                      <td className="px-4 py-3">
-                        {sub.evidenceUrl ? (
-                          <button
-                            onClick={() => void openEvidence(sub)}
-                            className="text-emerald-400 hover:text-emerald-300 text-sm underline"
-                          >
-                            View Evidence
-                          </button>
-                        ) : (
-                          <span className="text-slate-600 text-xs">No file</span>
-                        )}
-                      </td>
                       <td className="px-4 py-3">
                         {sub.status === "REJECTED" ? (
                           <div className="flex flex-col gap-1">
