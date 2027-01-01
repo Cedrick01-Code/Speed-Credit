@@ -492,40 +492,125 @@ router.post('/repayments/adjust', wrap(async (req, res) => {
   const actor = currentUser(req)
   const parsed = z.object({
     loanId: z.string().min(1),
-    amount: z.number(),
-    reason: z.string().min(3),
+    amount: z.number().positive(),
+    reason: z.string().trim().min(3),
     type: z.enum(['ADJUSTMENT', 'REVERSAL']).default('ADJUSTMENT'),
   }).parse(req.body)
 
   const loan = await prisma.loan.findUnique({ where: { id: parsed.loanId } })
   if (!loan) throw new ApiError(404, 'Loan not found.')
+  const amount = toFrancs(parsed.amount)
+  if (amount <= 0n) throw new ApiError(400, 'Enter an amount greater than zero.')
+  if (parsed.type === 'REVERSAL' && amount > loan.totalPaid) {
+    throw new ApiError(400, 'A reversal cannot exceed the amount actually repaid on this loan.')
+  }
 
-  const transaction = await prisma.$transaction(async (tx) => {
-    const amount = toFrancs(parsed.amount)
-    const created = await tx.loanTransaction.create({
-      data: {
-        loanId: loan.id,
-        type: parsed.type,
-        amount,
-        reason: parsed.reason,
-        reference: `ADJ-${Date.now()}`,
-        createdBy: actor.sub,
-      },
-    })
-    await tx.loan.update({
-      where: { id: loan.id },
-      data: {
-        outstandingBalance: parsed.type === 'REVERSAL' ? { increment: amount } : { decrement: amount },
-        totalPaid: parsed.type === 'REVERSAL' ? { decrement: amount } : { increment: amount },
-      },
-    })
+  const reference = `ADJ-${new Date().toISOString()}`
+  const result = await prisma.$transaction(async (tx) => {
+    let created
+    if (parsed.type === 'REVERSAL') {
+      // Restore the most recently paid installments first. This makes the
+      // schedule, outstanding balance and repayment history agree again.
+      const schedules = await tx.loanSchedule.findMany({
+        where: { loanId: loan.id, amountPaid: { gt: 0n } },
+        orderBy: { installmentNumber: 'desc' },
+      })
+      let left = amount
+      const reversals = []
+      for (const schedule of schedules) {
+        if (left <= 0n) break
+        const reversed = left < schedule.amountPaid ? left : schedule.amountPaid
+        const newPaid = schedule.amountPaid - reversed
+        const newRemaining = schedule.remainingBalance + reversed
+        const now = new Date()
+        const status = newRemaining === 0n
+          ? 'PAID'
+          : newPaid > 0n
+            ? 'PARTIALLY_PAID'
+            : schedule.dueDate < now
+              ? 'OVERDUE'
+              : schedule.dueDate > now
+                ? 'UPCOMING'
+                : 'DUE'
+        await tx.loanSchedule.update({
+          where: { id: schedule.id },
+          data: {
+            amountPaid: newPaid,
+            remainingBalance: newRemaining,
+            status,
+            paidAt: status === 'PAID' ? schedule.paidAt : null,
+          },
+        })
+        reversals.push(await tx.loanTransaction.create({
+          data: {
+            loanId: loan.id,
+            scheduleId: schedule.id,
+            type: 'REVERSAL',
+            amount: reversed,
+            reason: parsed.reason,
+            reference,
+            createdBy: actor.sub,
+          },
+        }))
+        left -= reversed
+      }
+      if (left > 0n) throw new ApiError(400, 'The requested reversal exceeds the remaining allocated repayments.')
+      await tx.loan.update({
+        where: { id: loan.id },
+        data: {
+          outstandingBalance: { increment: amount },
+          totalPaid: { decrement: amount },
+          ...(loan.status === 'COMPLETED' ? { status: 'ACTIVE' } : {}),
+        },
+      })
+      created = reversals[0]
+    } else {
+      created = await tx.loanTransaction.create({
+        data: {
+          loanId: loan.id,
+          type: 'ADJUSTMENT',
+          amount,
+          reason: parsed.reason,
+          reference,
+          createdBy: actor.sub,
+        },
+      })
+      await tx.loan.update({
+        where: { id: loan.id },
+        data: {
+          outstandingBalance: { decrement: amount },
+          totalPaid: { increment: amount },
+        },
+      })
+    }
     return created
   })
 
+  if (parsed.type === 'REVERSAL') {
+    await notify({
+      userId: loan.clientId,
+      title: 'Loan payment reversed',
+      message: `A payment reversal of RWF ${Number(amount).toLocaleString()} was recorded for loan ${loan.loanNumber}. Reason: ${parsed.reason}. Your loan balance and affected installments have been restored. Please review your updated repayment schedule or contact SpeedCredit if you believe this is incorrect.`,
+      type: 'PAYMENT_REVERSED',
+      loanId: loan.id,
+      entityType: 'LoanTransaction',
+      entityId: result.id,
+      push: true,
+    })
+  }
+
   await prisma.auditLog.create({
-    data: { userId: loan.clientId, actorId: actor.sub, action: 'LEDGER_ADJUSTMENT', entityType: 'Loan', entityId: loan.id, ipAddress: req.ip, metadata: { amount: String(transaction.amount), reason: parsed.reason } },
+    data: {
+      userId: loan.clientId,
+      actorId: actor.sub,
+      action: parsed.type === 'REVERSAL' ? 'PAYMENT_REVERSED' : 'LEDGER_ADJUSTMENT',
+      entityType: 'Loan',
+      entityId: loan.id,
+      ipAddress: req.ip,
+      metadata: { amount: String(amount), reason: parsed.reason, reference },
+    },
   })
-  ok(res, transaction, 201)
+  ok(res, { ...result, amount, reference }, 201)
 }))
 
 router.get('/messages', wrap(async (_req, res) => {
