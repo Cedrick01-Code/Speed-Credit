@@ -47,7 +47,7 @@ export default function AccountGuide() {
     <div className="min-h-screen bg-[#0b1120] text-slate-200">
       <GuideHeader />
       <main className="px-4 py-6 sm:px-6 sm:py-8">
-      <article className="mx-auto max-w-3xl space-y-5 rounded-2xl border border-[#1e2d45] bg-[#111827] p-5 sm:p-8">
+      <article className="mx-auto max-w-4xl space-y-5 rounded-2xl border border-[#1e2d45] bg-[#111827] p-5 sm:p-8">
         <Link to="/login" className="inline-flex items-center gap-2 text-sm text-emerald-400 hover:text-emerald-300">
           <ArrowLeft size={16} /> Back to sign in
         </Link>
