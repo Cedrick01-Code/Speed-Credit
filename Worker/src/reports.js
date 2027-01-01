@@ -76,7 +76,7 @@ async function buildTable(db,dataset,range){
  return {title:spec.title,subtitle:dataset==="customers"?"All registered customers as of "+day(now()):day(range.from)+" to "+day(range.to),generatedAt:now().toISOString(),columns:spec.columns.map(([key,label])=>({key,label})),rows,summary};
 }
 function pdfSafe(value){ return String(value??"-").normalize("NFC").replace(/[\r\n\t]+/g," "); }
-const FONT_URL="https://raw.githubusercontent.com/google/fonts/main/ofl/notosans/NotoSans%5Bwdth%2Cwght%5D.ttf";
+const FONT_URL="https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl/notosans/NotoSans%5Bwdth%2Cwght%5D.ttf";
 let fontBytesPromise;
 async function loadUnicodeFont(){ if(!fontBytesPromise)fontBytesPromise=(async()=>{ const response=await fetch(FONT_URL,{cf:{cacheTtl:86400}}); if(!response.ok)throw new Error("Unable to load embedded Unicode report font ("+response.status+")."); return new Uint8Array(await response.arrayBuffer()); })(); return fontBytesPromise; }
 function fitText(value,font,size,width){
