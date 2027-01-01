@@ -29,10 +29,10 @@ type PaymentRow = ApiPaymentSubmission & {
 }
 
 export default function ClientPayments() {
-  const evidence = useApiData<PaymentRow[]>("/api/v1/client/payment-evidence")
+  const paymentsQuery = useApiData<PaymentRow[]>("/api/v1/client/payment-evidence")
   const [query, setQuery] = useState("")
 
-  if (evidence.loading && !evidence.data) {
+  if (paymentsQuery.loading && !paymentsQuery.data) {
     return (
       <div className="flex items-center gap-3 text-slate-400 text-sm py-16 justify-center">
         <Loader2 size={16} className="animate-spin" /> Loading your payments…
@@ -40,7 +40,7 @@ export default function ClientPayments() {
     )
   }
 
-  if (evidence.error) {
+  if (paymentsQuery.error) {
     return (
       <div className="bg-[#111827] border border-red-500/30 rounded-2xl p-6 flex items-start gap-3">
         <AlertCircle size={18} className="text-red-400 flex-shrink-0 mt-0.5" />
@@ -50,7 +50,7 @@ export default function ClientPayments() {
           </p>
           <p className="text-slate-500 text-sm mt-1">{evidence.error}</p>
           <button
-            onClick={() => void evidence.reload()}
+            onClick={() => void paymentsQuery.reload()}
             className="mt-3 text-xs text-emerald-400 hover:text-emerald-300 transition-colors"
           >
             Try again
@@ -146,8 +146,7 @@ export default function ClientPayments() {
           </div>
           {payments.some((p) => p.status === "REJECTED" && p.rejectionReason) && (
             <div className="px-4 py-3 border-t border-[#1e2d45] text-xs text-slate-500">
-              Rejected submissions show their reason in Payment Evidence, where
-              they can be resubmitted.
+              Rejected submissions show their reason in the payment submission details.
             </div>
           )}
         </div>
