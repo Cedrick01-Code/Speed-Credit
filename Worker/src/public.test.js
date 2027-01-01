@@ -47,7 +47,7 @@ test("personal loan context calculates the customer's remaining time and install
     if(sql.includes("FROM PaymentSubmission"))return {results:[{scheduleId:"s2",pendingAmount:5000}]};
     if(sql.includes("FROM LoanApplication"))return {results:[]};
     return {results:[]};
-  }};}}};
+  }};}}}};
   const {loadPersonalLoanContext}=await import("./public.js");
   const context=await loadPersonalLoanContext(db,{id:"client-1",fullName:"Test Client"},new Date("2027-01-01T12:00:00Z"));
   assert.equal(context.loans[0].calculatedScheduleBalance,80000);
