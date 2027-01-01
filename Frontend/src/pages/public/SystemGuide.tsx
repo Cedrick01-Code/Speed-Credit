@@ -1,6 +1,7 @@
 import type { ReactNode } from "react"
 import { Link } from "react-router"
-import { ArrowLeft, BookOpen, ShieldCheck, CreditCard, ClipboardList, LifeBuoy, AlertTriangle } from "lucide-react"
+import { BookOpen, ShieldCheck, CreditCard, ClipboardList, LifeBuoy, AlertTriangle } from "lucide-react"
+import GuideHeader from "../../components/layout/GuideHeader"
 
 function GuideSection({
   icon: Icon,
@@ -32,12 +33,10 @@ function Steps({ items }: { items: string[] }) {
 
 export default function SystemGuide() {
   return (
-    <main className="min-h-screen bg-[#0b1120] px-4 py-8 text-slate-200 sm:px-6 sm:py-10">
+    <div className="min-h-screen bg-[#0b1120] text-slate-200">
+      <GuideHeader />
+      <main className="px-4 py-6 sm:px-6 sm:py-8">
       <article className="mx-auto max-w-3xl space-y-5 rounded-2xl border border-[#1e2d45] bg-[#111827] p-5 sm:p-8">
-        <Link to="/" className="inline-flex items-center gap-2 text-sm text-emerald-400 hover:text-emerald-300">
-          <ArrowLeft size={16} /> Home
-        </Link>
-
         <header className="border-b border-[#1e2d45] pb-5">
           <BookOpen className="mb-3 text-emerald-400" size={25} />
           <h1 className="font-display text-2xl text-white sm:text-3xl">Speed Credit system guide</h1>
@@ -98,13 +97,8 @@ export default function SystemGuide() {
           </p>
         </GuideSection>
 
-        <footer className="border-t border-[#1e2d45] pt-5">
-          <p className="text-sm text-slate-400">New to Speed Credit?</p>
-          <Link to="/signup" className="mt-3 inline-flex items-center rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-400">
-            Create an account
-          </Link>
-        </footer>
       </article>
-    </main>
+      </main>
+    </div>
   )
 }
