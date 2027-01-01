@@ -78,3 +78,17 @@ test("preflight responds without touching D1", async () => {
   assert.equal(response.status, 204);
   assert.match(response.headers.get("access-control-allow-headers"), /X-PWA-Queued-At/);
 });
+
+
+test("health reports Cloudflare Workers AI binding independently of API readiness", async () => {
+  const env = {
+    DB: { prepare: () => ({ first: async () => ({ ok: 1 }) }) },
+    JWT_ACCESS_SECRET: "x".repeat(40),
+    AI: { run: async () => ({ response: "ok" }) },
+  };
+  const response = await handleRequest(request("/health"), env);
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.workersAI, "configured");
+  assert.equal(body.apiReady, true);
+});
