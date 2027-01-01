@@ -6,6 +6,7 @@ import SecurityLayout from "./components/layout/SecurityLayout"
 
 import HomePage from "./pages/public/HomePage"
 import SystemGuide from "./pages/public/SystemGuide"
+import AccountGuide from "./pages/public/AccountGuide"
 import LoginPage from "./pages/auth/LoginPage"
 import SignupPage from "./pages/auth/SignupPage"
 
@@ -40,6 +41,7 @@ import SecurityDashboard from "./pages/security/SecurityDashboard"
 export const router = createBrowserRouter([
   { path: "/", Component: HomePage },
   { path: "/guide", Component: SystemGuide },
+  { path: "/account-guide", Component: AccountGuide },
   { path: "/login", Component: LoginPage },
   { path: "/signup", Component: SignupPage },
   { path: "/forgot-password", Component: LoginPage },
