@@ -301,7 +301,10 @@ router.get('/loans', wrap(async (req, res) => {
   const loans = await prisma.loan.findMany({
     where: { clientId: actor.sub },
     orderBy: { createdAt: 'desc' },
-    include: { schedules: { orderBy: { installmentNumber: 'asc' } } },
+    include: {
+      schedules: { orderBy: { installmentNumber: 'asc' } },
+      transactions: { orderBy: { createdAt: 'desc' } },
+    },
   })
   ok(res, loans)
 }))
