@@ -3,6 +3,7 @@ import { formatRWF, formatDate } from "../../utils/format"
 import { PaymentSubmissionStatusBadge } from "../../components/ui/Badge"
 import type {
   ApiPaymentSubmission,
+  ApiLoanWithSchedules,
   PaymentMethod,
   RepaymentStatus,
 } from "../../types"
@@ -30,6 +31,7 @@ type PaymentRow = ApiPaymentSubmission & {
 
 export default function ClientPayments() {
   const paymentsQuery = useApiData<PaymentRow[]>("/api/v1/client/payment-evidence")
+  const loansQuery = useApiData<ApiLoanWithSchedules[]>("/api/v1/client/loans")
   const [query, setQuery] = useState("")
 
   if (paymentsQuery.loading && !paymentsQuery.data) {
@@ -48,7 +50,7 @@ export default function ClientPayments() {
           <p className="text-slate-200 font-medium text-sm">
             Could not load your payments
           </p>
-          <p className="text-slate-500 text-sm mt-1">{evidence.error}</p>
+          <p className="text-slate-500 text-sm mt-1">{paymentsQuery.error}</p>
           <button
             onClick={() => void paymentsQuery.reload()}
             className="mt-3 text-xs text-emerald-400 hover:text-emerald-300 transition-colors"
@@ -60,7 +62,13 @@ export default function ClientPayments() {
     )
   }
 
-  const payments = (evidence.data ?? []).filter((p) => `${p.loan.loanNumber} ${p.reference ?? ""} ${p.method} ${p.status} ${p.schedule.installmentNumber}`.toLowerCase().includes(query.toLowerCase()))
+  const payments = (paymentsQuery.data ?? []).filter((p) => `${p.loan.loanNumber} ${p.reference ?? ""} ${p.method} ${p.status} ${p.schedule.installmentNumber}`.toLowerCase().includes(query.toLowerCase()))
+
+  const reversals = (loansQuery.data ?? []).flatMap((loan) =>
+    (loan.transactions ?? [])
+      .filter((transaction) => transaction.type === "REVERSAL")
+      .map((transaction) => ({ ...transaction, loanNumber: loan.loanNumber })),
+  )
 
   return (
     <div className="space-y-6">
@@ -150,6 +158,38 @@ export default function ClientPayments() {
             </div>
           )}
         </div>
+      )}
+
+      {reversals.length > 0 && (
+        <section className="space-y-3">
+          <div>
+            <h2 className="font-display text-xl text-slate-100">Loan account adjustments</h2>
+            <p className="text-slate-500 text-sm">Reversals and corrections that changed your outstanding loan balance.</p>
+          </div>
+          <div className="overflow-x-auto rounded-2xl border border-[#1e2d45] bg-[#111827]">
+            <table className="w-full min-w-[700px] text-sm">
+              <thead>
+                <tr className="border-b border-[#1e2d45]">
+                  {["Date", "Loan", "Type", "Amount", "Reference", "Reason"].map((heading) => (
+                    <th key={heading} className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-slate-500">{heading}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {[...reversals].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((entry) => (
+                  <tr key={entry.id} className="border-b border-[#1e2d45] last:border-0">
+                    <td className="px-4 py-3 whitespace-nowrap text-slate-300">{formatDate(entry.createdAt)}</td>
+                    <td className="px-4 py-3 font-mono text-xs text-slate-400">{entry.loanNumber}</td>
+                    <td className="px-4 py-3 font-semibold text-red-400">REVERSAL</td>
+                    <td className="px-4 py-3 font-mono font-semibold text-red-300">{formatRWF(entry.amount)}</td>
+                    <td className="px-4 py-3 font-mono text-xs text-slate-400">{entry.reference ?? "—"}</td>
+                    <td className="px-4 py-3 text-slate-300">{entry.reason ?? "Payment reversed"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
       )}
     </div>
   )
