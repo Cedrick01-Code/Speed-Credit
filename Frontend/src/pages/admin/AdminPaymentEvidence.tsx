@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import { formatRWF, formatDate } from "../../utils/format"
 import { PaymentSubmissionStatusBadge, RepaymentStatusBadge } from "../../components/ui/Badge"
 import { ToastContainer, type ToastType } from "../../components/ui/Toast"
 import { useApiData, useAction } from "../../hooks/useApi"
-import { ApiError, api, fetchBlob } from "../../services/api"
+import { api } from "../../services/api"
 import type {
   ApiLoan,
   ApiPaymentAllocation,
@@ -13,21 +13,18 @@ import type {
 } from "../../types"
 import {
   Search,
-  Eye,
   CheckCircle2,
   XCircle,
   Loader2,
   AlertCircle,
   FileText,
-  Download,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   RefreshCw,
-  ExternalLink,
 } from "lucide-react"
 
-/** GET /api/v1/admin/payment-evidence row: submission + loan/client/schedule edges. */
+/** Payment review row with loan, client and installment details. */
 type EvidenceRow = ApiPaymentSubmission & {
   loan: { loanNumber: string }
   client: { fullName: string | null; email: string | null; phone: string | null }
@@ -50,141 +47,6 @@ const methodLabel: Record<string, string> = {
 }
 
 const PAGE_SIZES = [10, 20, 50, 100]
-
-function adminEvidenceUrl(url: string): string {
-  const key = url.split("/").filter(Boolean).at(-1)
-  return key ? `/api/v1/admin/payment-evidence/file/${encodeURIComponent(key)}` : url
-}
-
-/**
- * Evidence files live behind an authenticated route, so they are pulled as a
- * blob and shown through an object URL that is revoked on unmount.
- */
-function EvidenceFile({
-  url,
-  fileName,
-  mimeType,
-}: {
-  url: string
-  fileName?: string | null
-  mimeType?: string | null
-}) {
-  const [state, setState] = useState<{
-    status: "loading" | "ready" | "error"
-    blobUrl?: string
-    type?: string
-    error?: string
-    blocked?: boolean
-  }>({ status: "loading" })
-
-  useEffect(() => {
-    let cancelled = false
-    let objectUrl: string | null = null
-    setState({ status: "loading" })
-
-    fetchBlob(url)
-      .then((blob) => {
-        if (cancelled) return
-        objectUrl = URL.createObjectURL(blob)
-        setState({ status: "ready", blobUrl: objectUrl, type: blob.type || mimeType || "" })
-      })
-      .catch((error: unknown) => {
-        if (cancelled) return
-        const blocked = error instanceof ApiError && (error.status === 403 || error.status === 404)
-        setState({
-          status: "error",
-          blocked,
-          error: error instanceof ApiError ? error.message : "The evidence file could not be loaded.",
-        })
-      })
-
-    return () => {
-      cancelled = true
-      if (objectUrl) URL.revokeObjectURL(objectUrl)
-    }
-  }, [url, mimeType])
-
-  if (state.status === "loading") {
-    return (
-      <div className="flex items-center gap-2 text-sm text-slate-500">
-        <Loader2 size={15} className="animate-spin" />
-        Loading evidence...
-      </div>
-    )
-  }
-
-  if (state.status === "error") {
-    return (
-      <div className="p-3 md:p-4 bg-red-500/10 border border-red-500/30 rounded-xl text-sm text-red-400 space-y-1">
-        <p className="flex items-center gap-2 font-medium">
-          <AlertCircle size={15} /> {state.error}
-        </p>
-        {state.blocked && (
-          <p className="text-xs text-red-300/80">
-            Evidence files are only served to the borrower who uploaded them, so this receipt cannot be
-            opened from an admin session yet.
-          </p>
-        )}
-      </div>
-    )
-  }
-
-  const isImage = (state.type ?? "").startsWith("image/")
-  const isPdf = (state.type ?? "").includes("pdf") || /\.pdf$/i.test(fileName ?? "")
-  const name = fileName ?? "payment-evidence"
-
-  return (
-    <div className="space-y-3">
-      {isImage && state.blobUrl && (
-        <a
-          href={state.blobUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="block rounded-xl border border-[#1e2d45] overflow-hidden bg-[#0d1626]"
-        >
-          <img src={state.blobUrl} alt={`Payment evidence: ${name}`} className="w-full max-h-96 object-contain" />
-        </a>
-      )}
-      {isPdf && state.blobUrl && (
-        <iframe
-          title={`Payment evidence: ${name}`}
-          src={state.blobUrl}
-          className="w-full h-80 rounded-xl border border-[#1e2d45] bg-white"
-        />
-      )}
-      {!isImage && !isPdf && state.blobUrl && (
-        <p className="text-sm text-slate-400">
-          This evidence file is not a previewable image or PDF. Download it to review it.
-        </p>
-      )}
-      <div className="flex flex-wrap items-center gap-3">
-        {state.blobUrl && (
-          <a
-            href={state.blobUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center justify-center gap-2 px-3 md:px-4 py-2 bg-emerald-500/10 border border-emerald-500/30 rounded-lg text-emerald-400 hover:bg-emerald-500/20 transition-colors text-sm"
-          >
-            <ExternalLink size={14} /> Open
-          </a>
-        )}
-        {state.blobUrl && (
-          <a
-            href={state.blobUrl}
-            download={name}
-            className="flex items-center justify-center gap-2 px-3 md:px-4 py-2 bg-blue-500/10 border border-blue-500/30 rounded-lg text-blue-400 hover:bg-blue-500/20 transition-colors text-sm"
-          >
-            <Download size={14} /> Download
-          </a>
-        )}
-        <span className="text-xs md:text-sm text-slate-400 self-center truncate max-w-[240px]">
-          {name}
-          {mimeType ? ` (${mimeType})` : ""}
-        </span>
-      </div>
-    </div>
-  )
-}
 
 export default function AdminPaymentEvidence() {
   const [searchTerm, setSearchTerm] = useState("")
