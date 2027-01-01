@@ -277,7 +277,7 @@ export default function AdminPaymentEvidence() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4 md:mb-8">
         <div>
           <h1 className="font-display text-2xl md:text-3xl text-slate-100 mb-1">
-            Payment Evidence Review
+            Payment Review
           </h1>
           <p className="text-slate-500 text-sm">Review and verify client payment submissions</p>
         </div>
@@ -733,22 +733,6 @@ export default function AdminPaymentEvidence() {
                 </div>
               )}
 
-              {/* Evidence */}
-              <div className="bg-[#0d1626] border border-[#1e2d45] rounded-xl p-3 md:p-4 space-y-3">
-                <h3 className="text-slate-200 font-semibold flex items-center gap-2 text-sm md:text-base">
-                  <FileText size={15} className="text-blue-400" /> Evidence file
-                </h3>
-                {selected.evidenceUrl ? (
-                  <EvidenceFile
-                    url={adminEvidenceUrl(selected.evidenceUrl)}
-                    fileName={selected.evidenceFileName}
-                    mimeType={selected.evidenceMimeType}
-                  />
-                ) : (
-                  <p className="text-sm text-slate-500">No evidence file was attached to this submission.</p>
-                )}
-              </div>
-
               {/* Rejection Reason */}
               {selected.rejectionReason && (
                 <div className="bg-red-500/10 border border-red-500/30 rounded-xl p-3 md:p-4">
@@ -801,7 +785,7 @@ export default function AdminPaymentEvidence() {
                       value={rejectReason}
                       onChange={(e) => setRejectReason(e.target.value)}
                       rows={2}
-                      placeholder="Why is this evidence not acceptable?"
+                      placeholder="Explain why this payment cannot be approved."
                       className="w-full bg-[#0d1626] border border-[#1e2d45] rounded-xl px-4 py-2.5 text-sm text-slate-200 placeholder-slate-600 focus:outline-none focus:border-emerald-500/50 transition-colors"
                     />
                     {rejectReason.trim().length > 0 && rejectReason.trim().length < 3 && (
