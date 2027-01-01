@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react"
+import { useRef, useState } from "react"
 import { useApiData, useAction } from "../../hooks/useApi"
-import { fetchBlob, mutate } from "../../services/api"
+import { mutate } from "../../services/api"
 import { formatRWF, formatDate } from "../../utils/format"
 import type {
   ApiEligibleInstallment,
@@ -15,7 +15,7 @@ import {
 } from "../../components/ui/Badge"
 import RepaymentCountdown from "../../components/ui/RepaymentCountdown"
 import {
-  FileText, AlertCircle, CheckCircle, Save, Loader2, ChevronDown, Eye, RotateCcw, XCircle,
+  FileText, AlertCircle, CheckCircle, Save, Loader2, ChevronDown, RotateCcw, XCircle,
 } from "lucide-react"
 
 const methodLabel: Record<PaymentMethod, string> = {
@@ -26,7 +26,7 @@ const methodLabel: Record<PaymentMethod, string> = {
 }
 
 
-/** GET /client/payment-evidence joins the loan number and the installment row. */
+/** Payment submissions joined to loan and installment details. */
 type EvidenceRow = ApiPaymentSubmission & {
   method: PaymentMethod
   loan: { loanNumber: string }
@@ -53,13 +53,6 @@ type EvidenceInput = {
  * Evidence files are auth-gated, so they are streamed with fetchBlob and shown
  * through an object URL - a plain <img src> would just get a 401.
  */
-type EvidenceViewer = {
-  id: string
-  url: string
-  mimeType: string
-  fileName: string
-}
-
 export default function ClientPaymentEvidence() {
   const loans = useApiData<ApiLoanWithSchedules[]>("/api/v1/client/loans")
   const submissions = useApiData<EvidenceRow[]>(
@@ -91,20 +84,8 @@ export default function ClientPaymentEvidence() {
   // One idempotency key per submission attempt: a retry of the same payload is
   // replayed by the server instead of posting the payment twice.
   const attemptRef = useRef<{ key: string; signature: string } | null>(null)
-  const blobUrlsRef = useRef<string[]>([])
   const formRef = useRef<HTMLDivElement | null>(null)
 
-  const [viewer, setViewer] = useState<EvidenceViewer | null>(null)
-  const [viewerLoading, setViewerLoading] = useState(false)
-  const [viewerError, setViewerError] = useState<string | null>(null)
-
-  useEffect(
-    () => () => {
-      blobUrlsRef.current.forEach((url) => URL.revokeObjectURL(url))
-      blobUrlsRef.current = []
-    },
-    [],
-  )
 
   const submit = useAction<EvidenceInput, { queued: boolean; submission: ApiPaymentSubmission | null }>(
     async (input) => {
@@ -174,38 +155,6 @@ export default function ClientPaymentEvidence() {
     void installments.reload()
     void submissions.reload()
     void loans.reload()
-  }
-
-  const openEvidence = async (row: EvidenceRow) => {
-    if (!row.evidenceUrl) return
-    setViewerLoading(true)
-    setViewerError(null)
-    try {
-      const blob = await fetchBlob(row.evidenceUrl)
-      const url = URL.createObjectURL(blob)
-      blobUrlsRef.current.push(url)
-      setViewer({
-        id: row.id,
-        url,
-        mimeType: row.evidenceMimeType ?? blob.type,
-        fileName: row.evidenceFileName ?? "payment-evidence",
-      })
-    } catch (cause) {
-      setViewerError(
-        cause instanceof Error ? cause.message : "Could not open this file.",
-      )
-    } finally {
-      setViewerLoading(false)
-    }
-  }
-
-  const closeEvidence = () => {
-    if (viewer) {
-      URL.revokeObjectURL(viewer.url)
-      blobUrlsRef.current = blobUrlsRef.current.filter((u) => u !== viewer.url)
-    }
-    setViewer(null)
-    setViewerError(null)
   }
 
   const resubmit = (row: EvidenceRow) => {
@@ -282,7 +231,7 @@ export default function ClientPaymentEvidence() {
             <CheckCircle size={18} className="flex-shrink-0 mt-0.5" />
             <div>
               <p className="font-medium text-sm">
-                {queuedOffline ? "Evidence saved on this device" : "Evidence submitted successfully!"}
+                {queuedOffline ? "Payment saved on this device" : "Payment submitted successfully!"}
               </p>
               <p className="text-xs md:text-sm text-emerald-300 mt-0.5">
                 {queuedOffline
@@ -387,7 +336,7 @@ export default function ClientPaymentEvidence() {
                   installments.data !== null &&
                   rows.length === 0 && (
                     <p className="mt-1.5 text-xs text-slate-500">
-                      No installment is open for evidence on this loan.
+                      No installment is currently open for payment.
                     </p>
                   )}
                 {selectedScheduleId &&
@@ -641,14 +590,6 @@ export default function ClientPaymentEvidence() {
                       <p className="text-slate-300 font-mono truncate">{sub.reference ?? "—"}</p>
                     </div>
                   </div>
-                  {sub.evidenceUrl && (
-                    <button
-                      onClick={() => void openEvidence(sub)}
-                      className="flex items-center gap-1 text-emerald-400 hover:text-emerald-300 text-xs underline"
-                    >
-                      <Eye size={12} /> View Evidence
-                    </button>
-                  )}
                   {sub.status === "REJECTED" && (
                     <div className="p-2 bg-red-500/10 border border-red-500/20 rounded-lg text-xs text-red-300 space-y-1.5">
                       <p className="font-medium flex items-center gap-1">
@@ -721,57 +662,6 @@ export default function ClientPaymentEvidence() {
         )}
       </div>
 
-      {viewerError && (
-        <div className="flex items-center gap-2.5 px-4 py-3 bg-red-500/10 border border-red-500/30 rounded-xl text-sm text-red-400">
-          <AlertCircle size={15} /> {viewerError}
-        </div>
-      )}
-
-      {viewer && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
-          <div className="bg-[#111827] border border-[#1e2d45] rounded-2xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col">
-            <div className="px-4 py-3 border-b border-[#1e2d45] flex items-center justify-between gap-3">
-              <p className="text-sm text-slate-200 truncate">{viewer.fileName}</p>
-              <div className="flex items-center gap-3 flex-shrink-0">
-                <a
-                  href={viewer.url}
-                  download={viewer.fileName}
-                  className="text-xs text-emerald-400 hover:text-emerald-300"
-                >
-                  Download
-                </a>
-                <button
-                  onClick={closeEvidence}
-                  className="text-slate-400 hover:text-slate-200"
-                  aria-label="Close evidence"
-                >
-                  <XCircle size={16} />
-                </button>
-              </div>
-            </div>
-            <div className="p-4 overflow-auto bg-[#0b1120]">
-              {viewer.mimeType.startsWith("image/") ? (
-                <img
-                  src={viewer.url}
-                  alt={viewer.fileName}
-                  className="max-w-full mx-auto rounded-lg"
-                />
-              ) : (
-                <p className="text-sm text-slate-400 text-center py-8">
-                  This evidence is a {viewer.mimeType} file. Use Download to open
-                  it — the browser will not preview it inline.
-                </p>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {viewerLoading && (
-        <div className="fixed bottom-4 left-4 z-50 flex items-center gap-2 px-4 py-3 bg-[#111827] border border-[#1e2d45] rounded-xl text-sm text-slate-300">
-          <Loader2 size={14} className="animate-spin" /> Opening evidence…
-        </div>
-      )}
     </div>
   )
 }
