@@ -73,43 +73,54 @@ async function buildTable(db,dataset,range){
  else summary.push({label:"Total borrowed",value:total("borrowed")},{label:"Total repaid",value:total("repaid")});
  return {title:spec.title,subtitle:day(range.from)+" to "+day(range.to),generatedAt:now().toISOString(),columns:spec.columns.map(([key,label])=>({key,label})),rows,summary};
 }
-function pdfSafe(value){return String(value??"-").normalize("NFKD").replace(/[\\u0300-\\u036f]/g,"").replace(/[^\\x20-\\x7e]/g,"?");}
-function fitText(text,font,size,width){
- let value=pdfSafe(text);if(font.widthOfTextAtSize(value,size)<=width)return value;
- while(value.length>1&&font.widthOfTextAtSize(value+"…",size)>width)value=value.slice(0,-1);
- return value+"…";
+function pdfSafe(value){
+ return String(value??"-").normalize("NFKD").replace(/[\u0300-\u036f]/g,"").replace(/[^\x20-\x7E]/g,"-");
+}
+function fitText(value,font,size,width){
+ let text=pdfSafe(value);
+ if(font.widthOfTextAtSize(text,size)<=width)return text;
+ while(text.length>1&&font.widthOfTextAtSize(text+"...",size)>width)text=text.slice(0,-1);
+ return text+"...";
 }
 export async function toPdf(table,{reportUrl=null,qrPng=null}={}){
  const pdf=await PDFDocument.create(),font=await pdf.embedFont(StandardFonts.Helvetica),bold=await pdf.embedFont(StandardFonts.HelveticaBold);
- const pageSize=[842,595],margin=28,usable=pageSize[0]-margin*2,columns=table.columns;
- const widths=columns.map(()=>usable/columns.length);
- const pages=[];let page,y;
- const addPage=()=>{page=pdf.addPage(pageSize);pages.push(page);y=pageSize[1]-margin;
-  page.drawRectangle({x:margin,y:y-42,width:34,height:34,color:rgb(0.03,0.53,0.31)});
-  page.drawText("SC",{x:margin+4,y:y-30,size:14,font:bold,color:rgb(1,1,1)});
-  page.drawText("SPEED CREDIT",{x:margin+44,y:y-15,size:12,font:bold,color:rgb(0.03,0.53,0.31)});
-  page.drawText("OFFICIAL FINANCIAL REPORT",{x:margin+44,y:y-29,size:7,font:bold});
-  y-=58;page.drawText(table.title,{x:margin,y,size:16,font:bold});y-=20;page.drawText(table.subtitle+" | Generated "+table.generatedAt,{x:margin,y,size:8,font});y-=24;};
- addPage();
- const rowHeight=18,fontSize=columns.length>11?5.5:columns.length>8?6.5:7.5;
- const drawRow=(values,header=false)=>{
-  let x=margin;
-  if(y<margin+rowHeight+28)addPage();
-  for(let i=0;i<columns.length;i++){
-   const w=widths[i];page.drawRectangle({x,y:y-rowHeight+4,width:w,height:rowHeight,borderColor:header?undefined:undefined,borderWidth:0});
-   page.drawText(fitText(values[i],header?bold:font,fontSize,w-6),{x:x+3,y:y-10,size:fontSize,font:header?bold:font});
-   x+=w;
-  }
-  page.drawLine({start:{x:margin,y:y-rowHeight+2},end:{x:margin+usable,y:y-rowHeight+2},thickness:0.3});
-  y-=rowHeight;
- };
- drawRow(columns.map(c=>c.label),true);
- for(const row of table.rows)drawRow(columns.map(c=>row[c.key]));
+ const pageSize=[842,595],margin=34,usable=pageSize[0]-margin*2,green=rgb(0.03,0.53,0.31),dark=rgb(0.10,0.16,0.13),muted=rgb(0.38,0.44,0.40),pale=rgb(0.93,0.97,0.94),line=rgb(0.84,0.89,0.85);
+ const pages=[];let page;
+ const text=(target,value,x,y,size=8,face=font,color=dark)=>target.drawText(fitText(value,face,size,usable-(x-margin)),{x,y,size,font:face,color});
+ const header=(section)=>{page=pdf.addPage(pageSize);pages.push(page);page.drawRectangle({x:0,y:pageSize[1]-7,width:pageSize[0],height:7,color:green});page.drawRectangle({x:margin,y:pageSize[1]-margin-39,width:34,height:34,color:green});page.drawText("SC",{x:margin+5,y:pageSize[1]-margin-27,size:14,font:bold,color:rgb(1,1,1)});page.drawText("SPEED CREDIT",{x:margin+46,y:pageSize[1]-margin-13,size:12,font:bold,color:green});page.drawText("OFFICIAL FINANCIAL REPORT",{x:margin+46,y:pageSize[1]-margin-27,size:7,font:bold,color:muted});page.drawLine({start:{x:margin,y:pageSize[1]-margin-49},end:{x:pageSize[0]-margin,y:pageSize[1]-margin-49},thickness:0.8,color:line});page.drawText(pdfSafe(table.title),{x:margin,y:pageSize[1]-margin-77,size:17,font:bold,color:dark});page.drawText(pdfSafe(table.subtitle+" | Generated "+table.generatedAt),{x:margin,y:pageSize[1]-margin-94,size:8,font,color:muted});if(section)page.drawText(pdfSafe(section),{x:margin,y:pageSize[1]-margin-115,size:8,font:bold,color:green});};
+ const footer=()=>{page.drawLine({start:{x:margin,y:27},end:{x:pageSize[0]-margin,y:27},thickness:0.5,color:line});page.drawText("SPEED CREDIT | CONFIDENTIAL",{x:margin,y:15,size:7,font:bold,color:green});};
+ // Executive summary page
+ header("PORTFOLIO OVERVIEW");
  const summary=table.summary??[];
- if(summary.length){y-=10;if(y<margin+70)addPage();page.drawText("Summary",{x:margin,y,size:11,font:bold});y-=18;for(const item of summary){page.drawText(pdfSafe(item.label+": "+(typeof item.value==="number"?new Intl.NumberFormat("en-RW").format(item.value):String(item.value))),{x:margin,y,size:8,font});y-=12;}}
- if(reportUrl){const qr=qrcode(0,"M");qr.addData(reportUrl);qr.make();const count=qr.getModuleCount(),verify=pdf.addPage(pageSize);pages.push(verify);verify.drawRectangle({x:margin,y:pageSize[1]-margin-42,width:34,height:34,color:rgb(0.03,0.53,0.31)});verify.drawText("SC",{x:margin+4,y:pageSize[1]-margin-30,size:14,font:bold,color:rgb(1,1,1)});verify.drawText("SPEED CREDIT · REPORT VERIFICATION",{x:margin+44,y:pageSize[1]-margin-20,size:12,font:bold,color:rgb(0.03,0.53,0.31)});verify.drawText("Scan the QR code to open the online report.",{x:margin,y:pageSize[1]-margin-85,size:11,font});const qrSize=190,quiet=4,module=qrSize/(count+quiet*2),qrX=margin,qrY=pageSize[1]-margin-300;verify.drawRectangle({x:qrX,y:qrY,width:qrSize,height:qrSize,color:rgb(1,1,1)});for(let row=0;row<count;row++)for(let col=0;col<count;col++)if(qr.isDark(row,col))verify.drawRectangle({x:qrX+(col+quiet)*module,y:qrY+qrSize-(row+quiet+1)*module,width:module,height:module,color:rgb(0,0,0)});verify.drawText("Report reference: "+pdfSafe(table.reportReference),{x:margin,y:qrY-18,size:10,font:bold});verify.drawText("Anyone with this QR code or link can view this report until it expires in 30 days.",{x:margin,y:qrY-36,size:8,font});}
- pages.forEach((p,i)=>{p.drawText("SPEED CREDIT · CONFIDENTIAL",{x:margin,y:16,size:7,font:bold,color:rgb(0.03,0.53,0.31)});p.drawText(`Page ${i+1} of ${pages.length}`,{x:pageSize[0]-margin-65,y:16,size:7,font});});
- if(reportUrl){const last=pages[pages.length-1];last.drawText("Online verification: "+reportUrl,{x:margin,y:28,size:6,font});}
+ const cardGap=12,cardW=(usable-cardGap)/2,cardH=48,cardTop=pageSize[1]-margin-145;
+ summary.forEach((item,index)=>{const col=index%2,row=Math.floor(index/2),x=margin+col*(cardW+cardGap),y=cardTop-row*(cardH+10);page.drawRectangle({x,y:y-cardH,width:cardW,height:cardH,color:pale,borderColor:line,borderWidth:0.6});page.drawText(pdfSafe(item.label),{x:x+12,y:y-17,size:8,font:bold,color:muted});const value=typeof item.value==="number"?new Intl.NumberFormat("en-RW",{maximumFractionDigits:0}).format(item.value):String(item.value);page.drawText(fitText(value,bold,14,cardW-24),{x:x+12,y:y-37,size:14,font:bold,color:green});});
+ const overviewY=cardTop-Math.ceil(summary.length/2)*(cardH+10)-20;
+ page.drawText("REPORT DETAILS",{x:margin,y:overviewY,size:9,font:bold,color:green});
+ page.drawText("Records included: "+String(table.rows.length),{x:margin,y:overviewY-20,size:9,font,color:dark});
+ page.drawText("The detailed schedules are separated into readable column groups on the following pages.",{x:margin,y:overviewY-38,size:8,font,color:muted});
+ footer();
+ // Detail pages: split wide datasets into groups of at most five columns.
+ const groupSize=5,rowCapacity=18,columns=table.columns??[];
+ for(let first=0;first<columns.length;first+=groupSize){
+  const group=columns.slice(first,first+groupSize),groupNumber=Math.floor(first/groupSize)+1,groupCount=Math.ceil(columns.length/groupSize);
+  const chunks=Math.max(1,Math.ceil(table.rows.length/rowCapacity));
+  for(let chunk=0;chunk<chunks;chunk++){
+   header("DETAILS | COLUMN GROUP "+groupNumber+" OF "+groupCount+" | RECORDS "+(table.rows.length?chunk*rowCapacity+1:0)+"-"+Math.min((chunk+1)*rowCapacity,table.rows.length));
+   const top=pageSize[1]-margin-137,rowH=19,colW=usable/group.length;
+   page.drawRectangle({x:margin,y:top-rowH,width:usable,height:rowH,color:green});
+   group.forEach((col,i)=>page.drawText(fitText(col.label,bold,8,colW-14),{x:margin+i*colW+7,y:top-13,size:8,font:bold,color:rgb(1,1,1)}));
+   const rows=table.rows.slice(chunk*rowCapacity,(chunk+1)*rowCapacity);
+   rows.forEach((row,index)=>{const y=top-(index+1)*rowH;if(index%2===0)page.drawRectangle({x:margin,y:y-rowH+1,width:usable,height:rowH,color:pale});group.forEach((col,i)=>{const raw=row[col.key]??"-";const value=typeof raw==="number"?new Intl.NumberFormat("en-RW",{maximumFractionDigits:0}).format(raw):String(raw);page.drawText(fitText(value,font,7.5,colW-14),{x:margin+i*colW+7,y:y-12,size:7.5,font,color:dark});});page.drawLine({start:{x:margin,y:y-rowH+1},end:{x:margin+usable,y:y-rowH+1},thickness:0.35,color:line});});
+   footer();
+  }
+ }
+ if(reportUrl){
+  const qr=qrcode(0,"M");qr.addData(reportUrl);qr.make();const count=qr.getModuleCount(),verify=pdf.addPage(pageSize);pages.push(verify);
+  verify.drawRectangle({x:0,y:pageSize[1]-7,width:pageSize[0],height:7,color:green});verify.drawRectangle({x:margin,y:pageSize[1]-margin-39,width:34,height:34,color:green});verify.drawText("SC",{x:margin+5,y:pageSize[1]-margin-27,size:14,font:bold,color:rgb(1,1,1)});verify.drawText("SPEED CREDIT | REPORT VERIFICATION",{x:margin+46,y:pageSize[1]-margin-20,size:12,font:bold,color:green});verify.drawText("Scan the QR code to open the online report.",{x:margin,y:pageSize[1]-margin-83,size:11,font,color:dark});
+  const qrSize=190,quiet=4,module=qrSize/(count+quiet*2),qrX=margin,qrY=pageSize[1]-margin-315;verify.drawRectangle({x:qrX,y:qrY,width:qrSize,height:qrSize,color:rgb(1,1,1)});for(let row=0;row<count;row++)for(let col=0;col<count;col++)if(qr.isDark(row,col))verify.drawRectangle({x:qrX+(col+quiet)*module,y:qrY+qrSize-(row+quiet+1)*module,width:module,height:module,color:rgb(0,0,0)});
+  verify.drawText("Report reference: "+pdfSafe(table.reportReference),{x:margin,y:qrY-22,size:10,font:bold,color:dark});verify.drawText("This secure report link expires 30 days after generation.",{x:margin,y:qrY-41,size:8,font,color:muted});verify.drawText("Online verification: "+pdfSafe(reportUrl),{x:margin,y:qrY-59,size:7,font,color:muted});footer();
+ }
+ pages.forEach((p,index)=>p.drawText("Page "+(index+1)+" of "+pages.length,{x:pageSize[0]-margin-70,y:15,size:7,font,color:muted}));
  return await pdf.save();
 }
 function escapeHtml(value){return String(value??"").replace(/[&<>"']/g,(c)=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
