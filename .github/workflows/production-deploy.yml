@@ -86,4 +86,5 @@ jobs:
           response="$(curl --silent --show-error --fail --max-time 20 https://speed-credit-api.ahub-api.workers.dev/health)"
           echo "$response" | jq .
           echo "$response" | jq -e '.apiReady == true' >/dev/null
+          echo "$response" | jq -e '.workersAI == "configured"' >/dev/null
           echo "Cloudflare Worker is healthy. Render handles frontend deployment independently." >> "$GITHUB_STEP_SUMMARY"
