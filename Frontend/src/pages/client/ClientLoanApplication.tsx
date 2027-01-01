@@ -49,10 +49,10 @@ export default function ClientLoanApplication() {
     phone: user?.phone ?? "",
     email: user?.email ?? "",
     address: "",
-    amount: "500000",
+    amount: "0",
     repaymentPeriod: "3",
     paymentFrequency: "MONTHLY" as PaymentFrequency,
-    purpose: "Business expansion",
+    purpose: "",
   })
   const [result, setResult] = useState<ApplicationResponse | null>(null)
   const [formError, setFormError] = useState("")
@@ -247,6 +247,7 @@ export default function ClientLoanApplication() {
               autoComplete="name"
               value={form.fullName}
               onChange={setField("fullName")}
+              placeholder="Enter your full name"
               className="w-full rounded-xl border border-[#1e2d45] bg-[#0d1626] px-4 py-2.5 text-sm text-slate-200 outline-none focus:border-emerald-500/50"
             />
           </div>
@@ -262,6 +263,7 @@ export default function ClientLoanApplication() {
               maxLength={16}
               value={form.nationalId}
               onChange={setField("nationalId")}
+              placeholder="Enter your national ID"
               className="w-full rounded-xl border border-[#1e2d45] bg-[#0d1626] px-4 py-2.5 text-sm text-slate-200 outline-none focus:border-emerald-500/50"
             />
           </div>
@@ -274,6 +276,7 @@ export default function ClientLoanApplication() {
               autoComplete="tel"
               value={form.phone}
               onChange={setField("phone")}
+              placeholder="Enter your phone number"
               className="w-full rounded-xl border border-[#1e2d45] bg-[#0d1626] px-4 py-2.5 text-sm text-slate-200 outline-none focus:border-emerald-500/50"
             />
             <p className="mt-1.5 text-xs text-slate-600">
@@ -289,6 +292,7 @@ export default function ClientLoanApplication() {
               autoComplete="email"
               value={form.email}
               onChange={setField("email")}
+              placeholder="Enter your email address"
               className="w-full rounded-xl border border-[#1e2d45] bg-[#0d1626] px-4 py-2.5 text-sm text-slate-200 outline-none focus:border-emerald-500/50"
             />
             <p className="mt-1.5 text-xs text-slate-600">
@@ -302,6 +306,7 @@ export default function ClientLoanApplication() {
             <input
               value={form.address}
               onChange={setField("address")}
+              placeholder="Enter your address"
               className="w-full rounded-xl border border-[#1e2d45] bg-[#0d1626] px-4 py-2.5 text-sm text-slate-200 outline-none focus:border-emerald-500/50"
             />
           </div>
@@ -315,6 +320,7 @@ export default function ClientLoanApplication() {
               required
               value={form.amount ? Number(form.amount).toLocaleString("en-RW") : ""}
               onChange={(event) => setForm((previous) => ({ ...previous, amount: event.target.value.replace(/\D/g, "") }))}
+              placeholder="Enter requested amount"
               className="w-full rounded-xl border border-[#1e2d45] bg-[#0d1626] px-4 py-2.5 text-sm text-slate-200 outline-none focus:border-emerald-500/50"
             />
           </div>
@@ -355,6 +361,7 @@ export default function ClientLoanApplication() {
             <textarea
               value={form.purpose}
               onChange={setField("purpose")}
+              placeholder="Describe the purpose of the loan, such as business expansion."
               rows={4}
               className="w-full resize-none rounded-xl border border-[#1e2d45] bg-[#0d1626] px-4 py-2.5 text-sm text-slate-200 outline-none focus:border-emerald-500/50"
             />
