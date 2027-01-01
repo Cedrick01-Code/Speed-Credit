@@ -1,8 +1,6 @@
 import type { ReactNode } from "react"
-import { Link } from "react-router"
 import GuideHeader from "../../components/layout/GuideHeader"
 import {
-  ArrowLeft,
   Bell,
   CreditCard,
   ClipboardList,
@@ -48,10 +46,6 @@ export default function AccountGuide() {
       <GuideHeader />
       <main className="px-4 py-6 sm:px-6 sm:py-8">
       <article className="mx-auto max-w-4xl space-y-5 rounded-2xl border border-[#1e2d45] bg-[#111827] p-5 sm:p-8">
-        <Link to="/login" className="inline-flex items-center gap-2 text-sm text-emerald-400 hover:text-emerald-300">
-          <ArrowLeft size={16} /> Back to sign in
-        </Link>
-
         <header className="border-b border-[#1e2d45] pb-5">
           <LayoutDashboard className="mb-3 text-emerald-400" size={25} />
           <h1 className="font-display text-2xl text-white sm:text-3xl">Your Speed Credit account guide</h1>
@@ -131,9 +125,6 @@ export default function AccountGuide() {
         </GuideSection>
 
         <footer className="flex flex-col gap-3 border-t border-[#1e2d45] pt-5 sm:flex-row">
-          <Link to="/login" className="inline-flex min-h-11 items-center justify-center rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-400">
-            Sign in to your account
-          </Link>
           <Link to="/" className="inline-flex min-h-11 items-center justify-center rounded-lg border border-[#334155] px-4 py-2.5 text-sm text-slate-200 hover:bg-white/5">
             Back to home
           </Link>
