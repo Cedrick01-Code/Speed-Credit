@@ -1,5 +1,4 @@
 import type { ReactNode } from "react"
-import { Link } from "react-router"
 import { BookOpen, ShieldCheck, CreditCard, ClipboardList, LifeBuoy, AlertTriangle } from "lucide-react"
 import GuideHeader from "../../components/layout/GuideHeader"
 
@@ -36,7 +35,7 @@ export default function SystemGuide() {
     <div className="min-h-screen bg-[#0b1120] text-slate-200">
       <GuideHeader />
       <main className="px-4 py-6 sm:px-6 sm:py-8">
-      <article className="mx-auto max-w-3xl space-y-5 rounded-2xl border border-[#1e2d45] bg-[#111827] p-5 sm:p-8">
+      <article className="mx-auto max-w-4xl space-y-5 rounded-2xl border border-[#1e2d45] bg-[#111827] p-5 sm:p-8">
         <header className="border-b border-[#1e2d45] pb-5">
           <BookOpen className="mb-3 text-emerald-400" size={25} />
           <h1 className="font-display text-2xl text-white sm:text-3xl">Speed Credit system guide</h1>
