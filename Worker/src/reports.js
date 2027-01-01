@@ -1,4 +1,4 @@
-import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+import { PDFDocument, rgb } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 import qrcode from "qrcode-generator";
 import { requireRoles } from "./auth.js";
@@ -72,18 +72,19 @@ async function buildTable(db,dataset,range){
  if(dataset==="portfolio")summary.push({label:"Total loaned",value:total("principal")},{label:"Total repaid",value:total("paid")},{label:"Total outstanding",value:total("outstanding")},{label:"Total penalties",value:total("penalties")});
  else if(dataset==="payments")summary.push({label:"Total movement",value:total("amount")});
  else if(dataset==="overdue")summary.push({label:"Total outstanding",value:total("outstanding")},{label:"Total penalties",value:total("penalty")});
- else summary.push({label:"Total borrowed",value:total("borrowed")},{label:"Total repaid",value:total("repaid")});
- return {title:spec.title,subtitle:day(range.from)+" to "+day(range.to),generatedAt:now().toISOString(),columns:spec.columns.map(([key,label])=>({key,label})),rows,summary};
+ else summary.push({label:"Total loans",value:total("loans")},{label:"Total borrowed",value:total("borrowed")},{label:"Total repaid",value:total("repaid")},{label:"Total outstanding",value:total("outstanding")});
+ return {title:spec.title,subtitle:dataset==="customers"?"All registered customers as of "+day(now()):day(range.from)+" to "+day(range.to),generatedAt:now().toISOString(),columns:spec.columns.map(([key,label])=>({key,label})),rows,summary};
 }
 function pdfSafe(value){ return String(value??"-").normalize("NFC").replace(/[\r\n\t]+/g," "); }
 const FONT_URL="https://raw.githubusercontent.com/google/fonts/main/ofl/notosans/NotoSans%5Bwdth%2Cwght%5D.ttf";
 let fontBytesPromise;
 async function loadUnicodeFont(){ if(!fontBytesPromise)fontBytesPromise=(async()=>{ const response=await fetch(FONT_URL,{cf:{cacheTtl:86400}}); if(!response.ok)throw new Error("Unable to load embedded Unicode report font ("+response.status+")."); return new Uint8Array(await response.arrayBuffer()); })(); return fontBytesPromise; }
 function fitText(value,font,size,width){
- let text=pdfSafe(value);
+ let chars=Array.from(pdfSafe(value));
+ let text=chars.join("");
  if(font.widthOfTextAtSize(text,size)<=width)return text;
- while(text.length>1&&font.widthOfTextAtSize(text+"...",size)>width)text=text.slice(0,-1);
- return text+"...";
+ while(chars.length>1&&font.widthOfTextAtSize(chars.join("")+"...",size)>width)chars.pop();
+ return chars.join("")+"...";
 }
 export async function toPdf(table,{reportUrl=null,qrPng=null}={}){
  const pdf=await PDFDocument.create(); pdf.registerFontkit(fontkit); const fontBytes=await loadUnicodeFont(); const font=await pdf.embedFont(fontBytes,{subset:true}),bold=font;
