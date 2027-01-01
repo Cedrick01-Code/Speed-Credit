@@ -27,6 +27,17 @@ async function chat(request,env){
  const data=await body(request),message=str(data.message,"Message",1,1500),history=Array.isArray(data.history)?data.history.slice(-8):[];
  if(history.some(x=>!x||!["user","model","assistant"].includes(x.role)||typeof x.text!=="string"||x.text.length>1500))throw new PublicError(400,"Chat history is invalid.");
  const system="You are Speed Credit Assistant. Give concise, accurate help about loan applications, approval steps, repayment schedules, partial and full payments, payment evidence, notifications and account settings. Never claim guaranteed approval, request passwords or one-time verification codes, reveal private account data, or invent a user's account status. Direct account-specific status questions to the authenticated portal or loan administrator.";
+ if(env.AI){
+  try{
+   const model=env.WORKERS_AI_MODEL||"@cf/google/gemma-4-26b-a4b-it";
+   const response=await env.AI.run(model,{
+    messages:[{role:"system",content:system},...history.map(item=>({role:item.role==="model"?"assistant":item.role,content:item.text})),{role:"user",content:message}],
+    temperature:0.25,max_tokens:600
+   });
+   const reply=(typeof response?.response==="string"?response.response:response?.choices?.[0]?.message?.content)?.trim();
+   if(reply)return ok({reply,source:"cloudflare-workers-ai"});
+  }catch{/* Continue to the configured legacy providers if Workers AI is temporarily unavailable. */}
+ }
  const nvidiaKey=env.NVIDIA_API_TOKEN||env.NVIDIA_API_KEY;
  if(nvidiaKey){
   try{
