@@ -15,17 +15,7 @@ import {
 } from "../../components/ui/Badge"
 import RepaymentCountdown from "../../components/ui/RepaymentCountdown"
 import {
-  Upload,
-  File,
-  FileText,
-  AlertCircle,
-  CheckCircle,
-  XCircle,
-  Save,
-  Loader2,
-  ChevronDown,
-  Eye,
-  RotateCcw,
+  FileText, AlertCircle, CheckCircle, Save, Loader2, ChevronDown, Eye, RotateCcw,
 } from "lucide-react"
 
 const methodLabel: Record<PaymentMethod, string> = {
@@ -35,8 +25,6 @@ const methodLabel: Record<PaymentMethod, string> = {
   OTHER: "Other",
 }
 
-const ALLOWED_MIME_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp", "application/pdf"]
-const MAX_FILE_SIZE = 5 * 1024 * 1024 // matches the server's default MAX_UPLOAD_BYTES
 
 /** GET /client/payment-evidence joins the loan number and the installment row. */
 type EvidenceRow = ApiPaymentSubmission & {
@@ -59,7 +47,6 @@ type EvidenceInput = {
   reference: string
   carrier: string
   notes: string
-  file: File
 }
 
 /**
@@ -89,9 +76,7 @@ export default function ClientPaymentEvidence() {
   const [carrier, setCarrier] = useState("")
   const [paymentMode, setPaymentMode] = useState<"FULL" | "AMOUNT">("FULL")
   const [notes, setNotes] = useState<string>("")
-  const [evidenceFile, setEvidenceFile] = useState<File | null>(null)
-  const [evidencePreview, setEvidencePreview] = useState<string | null>(null)
-  const [fileError, setFileError] = useState<string>("")
+  const [formError, setFormError] = useState<string>("")
   const [submitDone, setSubmitDone] = useState(false)
   const [queuedOffline, setQueuedOffline] = useState(false)
 
@@ -128,30 +113,14 @@ export default function ClientPaymentEvidence() {
       const reference = input.reference.trim()
       const carrier = input.carrier.trim()
       const notes = input.notes.trim()
-      const fileName = input.file.name || "evidence"
-      const fileBytes = await input.file.arrayBuffer()
-      const fileDigest = Array.from(
-        new Uint8Array(await crypto.subtle.digest("SHA-256", fileBytes)),
-        (byte) => byte.toString(16).padStart(2, "0"),
-      ).join("")
       const signature = JSON.stringify({
-        loanId: input.loanId,
-        scheduleId: input.scheduleId,
-        amount: normalizedAmount,
-        paymentDate,
-        method: input.method,
-        carrier: carrier || null,
-        reference: reference || null,
-        notes: notes || null,
-        fileName,
-        mimeType: input.file.type,
-        fileSize: input.file.size,
-        fileDigest,
+        loanId: input.loanId, scheduleId: input.scheduleId, amount: normalizedAmount,
+        paymentDate, method: input.method, carrier: carrier || null,
+        reference: reference || null, notes: notes || null,
       })
       if (!attemptRef.current || attemptRef.current.signature !== signature) {
         attemptRef.current = { key: crypto.randomUUID(), signature }
       }
-
       const formData = new FormData()
       formData.append("loanId", input.loanId)
       formData.append("scheduleId", input.scheduleId)
@@ -161,69 +130,24 @@ export default function ClientPaymentEvidence() {
       if (reference) formData.append("reference", reference)
       if (carrier) formData.append("carrier", carrier)
       if (notes) formData.append("notes", notes)
-      formData.append("evidence", input.file, fileName)
-
-      // Offline, this write (file included) is parked in IndexedDB with the same
-      // idempotency key, so reconnecting sends it exactly once.
       const result = await mutate<ApiPaymentSubmission>(
         "/api/v1/client/payment-evidence",
-        {
-          method: "POST",
-          form: formData,
-          idempotencyKey: attemptRef.current.key,
-          scope: "payment-evidence",
-        },
+        { method: "POST", form: formData, idempotencyKey: attemptRef.current.key, scope: "payment-evidence" },
       )
-
       return result.status === "queued"
         ? { queued: true, submission: null }
         : { queued: false, submission: result.data }
     },
   )
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    setFileError("")
-    if (evidencePreview) {
-      URL.revokeObjectURL(evidencePreview)
-      blobUrlsRef.current = blobUrlsRef.current.filter(
-        (url) => url !== evidencePreview,
-      )
-    }
-    setEvidenceFile(null)
-    setEvidencePreview(null)
-
-    if (!file) return
-
-    if (!ALLOWED_MIME_TYPES.includes(file.type)) {
-      setFileError("Only JPG, PNG, GIF, WebP, and PDF files are allowed.")
-      return
-    }
-
-    if (file.size > MAX_FILE_SIZE) {
-      setFileError("File size must be less than 5MB.")
-      return
-    }
-
-    setEvidenceFile(file)
-    if (file.type.startsWith("image/")) {
-      const url = URL.createObjectURL(file)
-      blobUrlsRef.current.push(url)
-      setEvidencePreview(url)
-    } else {
-      setEvidencePreview("pdf")
-    }
-  }
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setSubmitDone(false)
-    setFileError("")
+    setFormError("")
 
-    if (!selectedLoanId || !selectedScheduleId) { setFileError("Choose a loan and installment."); return }
-    if (!paymentDate || Number.isNaN(Date.parse(paymentDate))) { setFileError("Choose a valid payment date."); return }
-    if (!evidenceFile) { setFileError("Upload payment evidence before submitting."); return }
-    if (!Number.isFinite(Number(amount)) || Number(amount) <= 0 || Number(amount) > Number(selectedSchedule?.availableAmount ?? 0)) { setFileError("Enter an amount above zero and no greater than the remaining installment balance."); return }
+    if (!selectedLoanId || !selectedScheduleId) { setFormError("Choose a loan and installment."); return }
+    if (!paymentDate || Number.isNaN(Date.parse(paymentDate))) { setFormError("Choose a valid payment date."); return }
+    if (!Number.isFinite(Number(amount)) || Number(amount) <= 0 || Number(amount) > Number(selectedSchedule?.availableAmount ?? 0)) { setFormError("Enter an amount above zero and no greater than the remaining installment balance."); return }
 
     const result = await submit.execute({
       loanId: selectedLoanId,
@@ -234,7 +158,6 @@ export default function ClientPaymentEvidence() {
       reference: reference.trim(),
       carrier: carrier.trim(),
       notes,
-      file: evidenceFile,
     })
 
     if (!result) return
@@ -247,14 +170,6 @@ export default function ClientPaymentEvidence() {
     setReference("")
     setCarrier("")
     setNotes("")
-    setEvidenceFile(null)
-    if (evidencePreview && evidencePreview !== "pdf") {
-      URL.revokeObjectURL(evidencePreview)
-      blobUrlsRef.current = blobUrlsRef.current.filter(
-        (url) => url !== evidencePreview,
-      )
-    }
-    setEvidencePreview(null)
     setSelectedScheduleId("")
     void installments.reload()
     void submissions.reload()
@@ -365,7 +280,7 @@ export default function ClientPaymentEvidence() {
       <div ref={formRef} className="bg-[#111827] border border-[#1e2d45] rounded-2xl p-4 md:p-5">
         <h2 className="text-slate-200 font-semibold mb-4 flex items-center gap-2 text-sm md:text-base">
           <FileText size={16} className="text-emerald-400" />
-          Submit New Payment Evidence
+          Submit Payment Details
         </h2>
 
         {submitDone && (
@@ -627,79 +542,11 @@ export default function ClientPaymentEvidence() {
               </div>
             )}
 
-            {/* File Upload */}
-            <div>
-              <label className="block text-xs md:text-sm text-slate-400 mb-1">
-                Payment Evidence <span className="text-red-400">*</span>
-              </label>
-              <div className="relative">
-                <input
-                  type="file"
-                  id="evidence-file"
-                  accept=".jpg,.jpeg,.png,.gif,.webp,.pdf"
-                  onChange={handleFileChange}
-                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                  required
-                />
-                <label
-                  htmlFor="evidence-file"
-                  className={`flex flex-col items-center justify-center gap-2 md:gap-3 p-4 md:p-6 border-2 border-dashed rounded-xl transition-all cursor-pointer ${
-                    evidenceFile
-                      ? "border-emerald-500/50 bg-emerald-500/5"
-                      : "border-[#1e2d45] hover:border-emerald-500/50 hover:bg-white/5"
-                  }`}
-                >
-                  {evidencePreview ? (
-                    evidencePreview === "pdf" ? (
-                      <div className="flex flex-col items-center gap-2 text-emerald-400 text-center">
-                        <File size={28} />
-                        <span className="font-medium text-sm md:text-base">PDF Document</span>
-                        <span className="text-xs text-slate-400 truncate max-w-[250px]">{evidenceFile?.name}</span>
-                        <span className="text-xs text-slate-500">{evidenceFile && formatFileSize(evidenceFile.size)}</span>
-                      </div>
-                    ) : (
-                      <div className="relative max-w-full">
-                        <img
-                          src={evidencePreview}
-                          alt="Evidence preview"
-                          className="max-h-[150px] md:max-h-[200px] max-w-full rounded-lg mx-auto"
-                        />
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.preventDefault()
-                            setEvidenceFile(null)
-                            if (evidencePreview !== "pdf") {
-                              URL.revokeObjectURL(evidencePreview)
-                              blobUrlsRef.current = blobUrlsRef.current.filter(
-                                (url) => url !== evidencePreview,
-                              )
-                            }
-                            setEvidencePreview(null)
-                          }}
-                          className="absolute top-1 right-1 p-1.5 bg-red-500/90 text-white rounded-full hover:bg-red-500 transition-colors shadow-lg"
-                          aria-label="Remove file"
-                        >
-                          <XCircle size={12} />
-                        </button>
-                      </div>
-                    )
-                  ) : (
-                    <div className="flex flex-col items-center gap-2 text-slate-500 text-center">
-                      <Upload size={28} />
-                      <span className="text-sm md:text-base">Click or drag to upload evidence</span>
-                      <span className="text-xs">JPG, PNG, or PDF (max 5MB)</span>
-                    </div>
-                  )}
-                </label>
-              </div>
-              {fileError && (
-                <p className="mt-1.5 text-xs text-red-400 flex items-center gap-1">
-                  <AlertCircle size={10} />
-                  {fileError}
-                </p>
-              )}
-            </div>
+            {formError && (
+              <p className="text-xs text-red-400 flex items-center gap-1">
+                <AlertCircle size={12} /> {formError}
+              </p>
+            )}
 
             {/* Notes */}
             <div>
@@ -719,11 +566,11 @@ export default function ClientPaymentEvidence() {
             <div className="pt-2 md:pt-4 border-t border-[#1e2d45]">
               <button
                 type="submit"
-                disabled={submit.pending || amountInvalid || !evidenceFile}
+                disabled={submit.pending || amountInvalid}
                 className="w-full sm:w-auto flex items-center justify-center gap-2 px-5 md:px-6 py-3 bg-emerald-500 hover:bg-emerald-400 text-white text-sm md:text-base rounded-xl transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {submit.pending ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
-                {submit.pending ? "Submitting..." : "Submit Evidence"}
+                {submit.pending ? "Submitting..." : "Submit Payment"}
               </button>
             </div>
           </form>
