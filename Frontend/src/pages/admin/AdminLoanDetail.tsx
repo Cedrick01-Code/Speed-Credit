@@ -492,12 +492,12 @@ export default function AdminLoanDetail() {
             to="/admin/payment-evidence"
             className="text-xs text-emerald-400 hover:text-emerald-300 transition-colors whitespace-nowrap"
           >
-            Review evidence →
+            Review payment →
           </Link>
         </div>
         {payments.length === 0 ? (
           <div className="py-10 text-center text-sm text-slate-500">
-            The client has not submitted any payment evidence for this loan.
+            The client has not submitted any payments for this loan.
           </div>
         ) : (
           <div className="overflow-x-auto">
