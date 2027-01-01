@@ -410,7 +410,7 @@ export default function ClientPaymentEvidence() {
             {selectedSchedule && (
               <div className="bg-[#0d1626] border border-[#1e2d45] rounded-xl p-3 md:p-4">
                 <h3 className="text-xs md:text-sm font-semibold text-slate-300 mb-3 flex items-center gap-1.5">
-                  <File size={12} /> Installment Details
+                  <FileText size={12} /> Installment Details
                 </h3>
                 <div className="grid grid-cols-2 gap-3 md:gap-4 text-xs md:text-sm">
                   <div className="p-2 bg-[#0b1120] rounded-lg">
