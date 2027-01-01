@@ -15,7 +15,6 @@ const guideLinks = [
   { label: "Profile", to: "/client/profile", icon: User },
   { label: "Security", to: "/client/security", icon: Shield },
   { label: "Assistant", to: "/client/assistant", icon: MessageCircle },
-  { label: "System Guide", to: "/guide", icon: BookOpen },
   { label: "Account Guide", to: "/account-guide", icon: BookOpen },
 ]
 
