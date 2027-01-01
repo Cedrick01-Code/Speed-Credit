@@ -1,4 +1,4 @@
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useApiData, useAction } from "../../hooks/useApi"
 import { mutate } from "../../services/api"
 import { formatRWF, formatDate } from "../../utils/format"
@@ -50,9 +50,7 @@ type EvidenceInput = {
 }
 
 /**
- * Evidence files are auth-gated, so they are streamed with fetchBlob and shown
- * through an object URL - a plain <img src> would just get a 401.
- */
+  */
 export default function ClientPaymentEvidence() {
   const loans = useApiData<ApiLoanWithSchedules[]>("/api/v1/client/loans")
   const submissions = useApiData<EvidenceRow[]>(
