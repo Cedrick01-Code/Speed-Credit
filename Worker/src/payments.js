@@ -122,8 +122,19 @@ async function clientPaymentRoute(request,env,path){
       const results=await db.batch(statements);
       if(Number(results?.[0]?.meta?.changes??0)!==1)throw new PaymentError(409,"The installment balance changed. Refresh the installment and submit again.");
       committed=true;
-      await notifyRole(db,"LOAN_ADMIN","Payment evidence submitted",`${auth.user.email??auth.user.phone} submitted RWF ${Number(amount).toLocaleString()} for ${schedule.loanNumber} installment #${schedule.installmentNumber}.`,"PAYMENT_DUE",loanId,"PaymentSubmission",submissionId);
-      await recordAudit(db,{userId:auth.user.id,actorId:auth.user.id,action:"PAYMENT_EVIDENCE_SUBMITTED",entityType:"PaymentSubmission",entityId:submissionId,ipAddress:auth.context.ipAddress,userAgent:auth.context.userAgent,metadata:{amount:String(amount),scheduleId}});
+      // The payment row and idempotency response are already committed. Notification
+      // and audit are secondary effects and must never turn a successful submission
+      // into a client-visible 500 (which can cause duplicate payment attempts).
+      try {
+        await notifyRole(db,"LOAN_ADMIN","Payment evidence submitted",`${auth.user.email??auth.user.phone} submitted RWF ${Number(amount).toLocaleString()} for ${schedule.loanNumber} installment #${schedule.installmentNumber}.`,"PAYMENT_DUE",loanId,"PaymentSubmission",submissionId);
+      } catch (sideEffectError) {
+        console.error("Payment evidence notification failed after commit", { submissionId, error: String(sideEffectError?.message ?? sideEffectError) });
+      }
+      try {
+        await recordAudit(db,{userId:auth.user.id,actorId:auth.user.id,action:"PAYMENT_EVIDENCE_SUBMITTED",entityType:"PaymentSubmission",entityId:submissionId,ipAddress:auth.context.ipAddress,userAgent:auth.context.userAgent,metadata:{amount:String(amount),scheduleId}});
+      } catch (sideEffectError) {
+        console.error("Payment evidence audit failed after commit", { submissionId, error: String(sideEffectError?.message ?? sideEffectError) });
+      }
       return json(submission,201);
     }catch(error){
       if(!committed){
