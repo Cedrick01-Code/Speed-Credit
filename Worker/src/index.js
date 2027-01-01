@@ -56,6 +56,7 @@ export async function handleRequest(request, env = {}) {
   if (url.pathname === "/health" && request.method === "GET") {
     const databaseConnected = await checkDatabase(env.DB);
     const cloudinaryConfigured = Boolean(env.CLOUDINARY_CLOUD_NAME && env.CLOUDINARY_API_KEY && env.CLOUDINARY_API_SECRET);
+    const workersAIConfigured = Boolean(env.AI && typeof env.AI.run === "function");
     const jwtConfigured = typeof env.JWT_ACCESS_SECRET === "string" && env.JWT_ACCESS_SECRET.length >= 32;
     const apiReady = databaseConnected && jwtConfigured;
     const emailConfigured = Boolean(env.EMAIL_API_URL && env.EMAIL_API_KEY && env.EMAIL_FROM);
@@ -68,6 +69,7 @@ export async function handleRequest(request, env = {}) {
       database: databaseConnected ? "connected" : "unavailable",
       authentication: jwtConfigured ? "configured" : "not_configured",
       cloudinary: cloudinaryConfigured ? "configured" : "not_configured",
+      workersAI: workersAIConfigured ? "configured" : "not_configured",
       email: emailConfigured ? "configured" : "not_configured",
       whatsapp: whatsappConfigured ? "configured" : "not_configured",
       browserPush: browserPushConfigured ? "configured" : "not_configured",

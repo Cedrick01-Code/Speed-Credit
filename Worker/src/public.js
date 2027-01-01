@@ -1,4 +1,5 @@
 import { queueNotificationDeliveries } from "./delivery.js";
+import { authenticate } from "./auth.js";
 
 const uid=()=>crypto.randomUUID(),now=()=>new Date().toISOString();
 class PublicError extends Error{constructor(status,message){super(message);this.status=status;}}
@@ -6,6 +7,47 @@ const ok=(data,status=200)=>new Response(JSON.stringify({status:"success",data})
 const fail=(e)=>{const status=Number.isInteger(e?.status)?e.status:500;return new Response(JSON.stringify({status:"error",message:status===500?"Service unavailable.":e.message}),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});};
 async function body(request){try{return await request.json();}catch{throw new PublicError(400,"Invalid JSON body.");}}
 function str(v,name,min,max){if(typeof v!=="string"||v.trim().length<min||v.length>max)throw new PublicError(400,name+" is invalid.");return v.trim();}
+
+function daysUntil(date, today = new Date()) {
+ const due = new Date(date); if (!Number.isFinite(due.getTime())) return null;
+ const a=Date.UTC(today.getUTCFullYear(),today.getUTCMonth(),today.getUTCDate());
+ const b=Date.UTC(due.getUTCFullYear(),due.getUTCMonth(),due.getUTCDate());
+ return Math.ceil((b-a)/86400000);
+}
+const money = value => Math.round(Number(value ?? 0));
+export async function loadPersonalLoanContext(db,user,today=new Date()) {
+ const loansResult=await db.prepare("SELECT id,loanNumber,status,principalAmount,totalInterest,totalPenalties,totalPaid,outstandingBalance,paymentFrequency,repaymentPeriod,startDate,createdAt FROM Loan WHERE clientId=? ORDER BY createdAt DESC").bind(user.id).all();
+ const loans=[];
+ for(const loan of loansResult.results??[]) {
+  const [scheduleResult,pendingResult]=await Promise.all([
+   db.prepare("SELECT id,installmentNumber,dueDate,amountDue,amountPaid,remainingBalance,penaltyAmount,status FROM LoanSchedule WHERE loanId=? ORDER BY installmentNumber").bind(loan.id).all(),
+   db.prepare("SELECT scheduleId,SUM(amount) AS pendingAmount FROM PaymentSubmission WHERE loanId=? AND clientId=? AND status IN ('PENDING_REVIEW','RESUBMITTED') GROUP BY scheduleId").bind(loan.id,user.id).all()
+  ]);
+  const pending=new Map((pendingResult.results??[]).map(row=>[row.scheduleId,money(row.pendingAmount)]));
+  const schedule=(scheduleResult.results??[]).map(row=>({installmentNumber:Number(row.installmentNumber),dueDate:row.dueDate,amountDue:money(row.amountDue),amountPaid:money(row.amountPaid),remainingBalance:money(row.remainingBalance),pendingAmount:pending.get(row.id)??0,amountStillToSubmit:Math.max(0,money(row.remainingBalance)-(pending.get(row.id)??0)),penaltyAmount:money(row.penaltyAmount),status:row.status,daysUntilDue:daysUntil(row.dueDate,today)}));
+  const unpaid=schedule.filter(row=>row.remainingBalance>0);
+  const next=unpaid.slice().sort((a,b)=>new Date(a.dueDate)-new Date(b.dueDate))[0]??null;
+  const finalDue=unpaid.length?unpaid.reduce((latest,row)=>new Date(row.dueDate)>new Date(latest)?row.dueDate:latest,unpaid[0].dueDate):null;
+  const remaining=schedule.reduce((sum,row)=>sum+row.remainingBalance,0);
+  loans.push({loanNumber:loan.loanNumber,status:loan.status,principalAmount:money(loan.principalAmount),totalInterest:money(loan.totalInterest),totalPenalties:money(loan.totalPenalties),totalPaid:money(loan.totalPaid),outstandingBalance:money(loan.outstandingBalance),calculatedScheduleBalance:remaining,paymentFrequency:loan.paymentFrequency,repaymentPeriod:Number(loan.repaymentPeriod),startDate:loan.startDate,nextInstallment:next,unpaidInstallments:unpaid.length,finalDueDate:finalDue,daysUntilFinalDue:finalDue?daysUntil(finalDue,today):0,overdueInstallments:unpaid.filter(row=>row.daysUntilDue<0).length,scheduledInstallments:schedule});
+ }
+ const applications=await db.prepare("SELECT reference,status,principalAmount,repaymentPeriod,paymentFrequency,createdAt FROM LoanApplication WHERE clientId=? ORDER BY createdAt DESC LIMIT 5").bind(user.id).all();
+ return {customerName:user.fullName??"there",loans,recentApplications:applications.results??[],asOf:today.toISOString().slice(0,10),currency:"RWF"};
+}
+function localPersonalLoanReply(question,context) {
+ if(!context?.loans?.length)return null;
+ if(!/loan|repay|repayment|installment|balance|remaining|due|pay|time|left|schedule|owe|overdue/i.test(question))return null;
+ const fmt=n=>"RWF "+money(n).toLocaleString("en-US");
+ const lines=context.loans.map(loan=>{
+  if(!loan.unpaidInstallments)return "Loan "+loan.loanNumber+": "+loan.status+"; no unpaid scheduled installments remain.";
+  const next=loan.nextInstallment;
+  const timing=next.daysUntilDue<0?Math.abs(next.daysUntilDue)+" day(s) overdue":"due in "+next.daysUntilDue+" day(s)";
+  const final=loan.daysUntilFinalDue<0?Math.abs(loan.daysUntilFinalDue)+" day(s) past the final due date":loan.daysUntilFinalDue+" day(s) until the final scheduled due date";
+  return "Loan "+loan.loanNumber+" ("+loan.status+"): "+fmt(loan.calculatedScheduleBalance)+" remains across "+loan.unpaidInstallments+" unpaid installment(s). Next installment #"+next.installmentNumber+" is "+fmt(next.remainingBalance)+" and is "+timing+" ("+next.dueDate+"). "+final+"; frequency "+loan.paymentFrequency+".";
+ });
+ return "Your latest repayment picture as of "+context.asOf+":\n"+lines.join("\n")+"\n\nPay the next due installment first, submit payment evidence, and allow time for the loan team to approve it. Pending evidence is not counted as an approved repayment. Use the actual listed dates and amounts; ask the loan team before relying on a changed schedule.";
+}
+
 function localSupportReply(question){
  const text=question.toLowerCase();
  if(/status|approved|application|apply|loan request/.test(text))return "To apply, sign in or create an account, complete verification, and submit the loan amount, purpose, and repayment period. The loan team reviews each application; submission does not guarantee approval. For a specific application status, check My Loans or contact the loan team.";
@@ -26,7 +68,27 @@ async function notifyLoanAdmins(db,title,message){
 async function chat(request,env){
  const data=await body(request),message=str(data.message,"Message",1,1500),history=Array.isArray(data.history)?data.history.slice(-8):[];
  if(history.some(x=>!x||!["user","model","assistant"].includes(x.role)||typeof x.text!=="string"||x.text.length>1500))throw new PublicError(400,"Chat history is invalid.");
- const system="You are Speed Credit Assistant. Give concise, accurate help about loan applications, approval steps, repayment schedules, partial and full payments, payment evidence, notifications and account settings. Never claim guaranteed approval, request passwords or one-time verification codes, reveal private account data, or invent a user's account status. Direct account-specific status questions to the authenticated portal or loan administrator.";
+
+ let personalContext=null;
+ if(request.headers.get("authorization")){
+  const auth=await authenticate(request,env);
+  if(auth.user.role!=="CLIENT")throw new PublicError(403,"Personal loan guidance is available from a client account.");
+  personalContext=await loadPersonalLoanContext(env.DB,auth.user);
+ }
+ const system="You are Speed Credit Assistant, a personal loan repayment guide. Use only supplied authenticated customer data for account-specific answers. State the as-of date, loan number, outstanding scheduled balance, next installment amount and due date, unpaid installment count, and days until or past the final scheduled due date when relevant. Calendar days are used. Distinguish pending payment evidence from approved payments. Help customers plan using actual installment amounts and dates. Never invent revised contracts, interest, penalties, fees, approvals or payment status. Never request passwords or one-time codes, expose another customer's data, approve/change loans, or guarantee approval. If no personal loan data exists, direct the customer to My Loans. This guidance does not change the official repayment schedule.";
+ const privateData=personalContext?"\n\nPRIVATE CUSTOMER LOAN DATA (authenticated account only):\n"+JSON.stringify(personalContext):"";
+ const messages=[{role:"system",content:system+privateData},...history.map(item=>({role:item.role==="model"?"assistant":item.role,content:item.text})),{role:"user",content:message}];
+ if(env.AI){
+  try{
+   const model=env.WORKERS_AI_MODEL||"@cf/google/gemma-4-26b-a4b-it";
+   const response=await env.AI.run(model,{
+    messages,
+    temperature:0.25,max_tokens:600
+   });
+   const reply=(typeof response?.response==="string"?response.response:response?.choices?.[0]?.message?.content)?.trim();
+   if(reply)return ok({reply,source:"cloudflare-workers-ai"});
+  }catch{/* Continue to the configured legacy providers if Workers AI is temporarily unavailable. */}
+ }
  const nvidiaKey=env.NVIDIA_API_TOKEN||env.NVIDIA_API_KEY;
  if(nvidiaKey){
   try{
@@ -44,7 +106,7 @@ async function chat(request,env){
   try{
    const model=env.GEMINI_MODEL||"gemini-2.5-flash-lite";
    const response=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY)}`,{method:"POST",headers:{"content-type":"application/json"},signal:AbortSignal.timeout(12000),body:JSON.stringify({
-    systemInstruction:{parts:[{text:system}]},
+    systemInstruction:{parts:[{text:system+privateData}]},
     contents:[...history,{role:"user",text:message}].map(item=>({role:item.role==="model"?"model":"user",parts:[{text:item.text}]})),
     generationConfig:{temperature:0.3,maxOutputTokens:500}
    })});
@@ -53,7 +115,7 @@ async function chat(request,env){
    if(response.ok&&reply)return ok({reply,source:"gemini"});
   }catch{/* Fall back to deterministic help text. */}
  }
- return ok({reply:localSupportReply(message),source:"local-help"});
+ return ok({reply:localPersonalLoanReply(message,personalContext)??localSupportReply(message),source:personalContext?"personal-loan-help":"local-help"});
 }
 const GUIDE=`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Speed Credit guide</title><style>body{font:16px/1.6 system-ui;max-width:820px;margin:3rem auto;padding:0 1rem;color:#1e293b}h1,h2{color:#0f766e}li{margin:.4rem 0}</style></head><body><h1>Speed Credit system guide</h1><p>This guide explains the customer-facing loan and payment process.</p><h2>Applying</h2><ol><li>Create and verify your account using your contact details.</li><li>Submit a loan application with the requested identity, amount, purpose, and repayment period.</li><li>The loan team reviews the application. Submission does not guarantee approval.</li><li>If approved, the administrator records the loan terms and start date. Your repayment schedule shows the due dates and amounts.</li></ol><h2>Making payments</h2><ol><li>Open Payment Evidence and select an eligible installment.</li><li>Choose the full available balance or enter a partial amount.</li><li>Select the payment channel, optionally add a reference, and attach proof of payment.</li><li>You may submit more than one proof for an installment. Pending submissions reserve their amounts; the installment updates after approval.</li></ol><h2>Account and support</h2><p>Payment History shows submitted evidence and its review status. Notifications show account updates. Use Forgot Password to request a recovery code through a registered contact. Never share your password or verification code.</p><p>For a question about a specific account, sign in or contact the loan team.</p></body></html>`;
 function base64Bytes(value) {

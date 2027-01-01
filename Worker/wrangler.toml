@@ -12,9 +12,13 @@ database_name = "speed-credit-sql"
 database_id = "66680adb-cea6-4bf0-aee7-e8e4240221d4"
 migrations_dir = "migrations"
 
+[ai]
+binding = "AI"
+
 [vars]
 FRONTEND_URL = "https://speed-credit.onrender.com"
 DEFAULT_AFTER_DAYS = "90"
+WORKERS_AI_MODEL = "@cf/google/gemma-4-26b-a4b-it"
 NVIDIA_MODEL = "meta/llama-3.3-70b-instruct"
 VAPID_PUBLIC_KEY = "BCPIp3QUnm1_oS_HFLOVK1LleE_r3ra389w_DQSZ31X8co9qfOR0Bam3rzNkyuH_JtnWxYgLsfroxexU9uoGPoE"
 VAPID_SUBJECT = "https://speed-credit.onrender.com"
