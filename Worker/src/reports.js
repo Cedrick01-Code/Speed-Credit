@@ -87,7 +87,7 @@ function fitText(value,font,size,width){
  return chars.join("")+"...";
 }
 export async function toPdf(table,{reportUrl=null,qrPng=null}={}){
- const pdf=await PDFDocument.create(); pdf.registerFontkit(fontkit); const fontBytes=await loadUnicodeFont(); const font=await pdf.embedFont(fontBytes,{subset:true}),bold=font;
+ const pdf=await PDFDocument.create(); pdf.registerFontkit(fontkit); const fontBytes=await loadUnicodeFont(); const font=await pdf.embedFont(fontBytes,{subset:false}),bold=font;
  const pageSize=[842,595],margin=34,usable=pageSize[0]-margin*2,green=rgb(0.03,0.53,0.31),dark=rgb(0.10,0.16,0.13),muted=rgb(0.38,0.44,0.40),pale=rgb(0.93,0.97,0.94),line=rgb(0.84,0.89,0.85);
  const pages=[];let page;
  const text=(target,value,x,y,size=8,face=font,color=dark)=>target.drawText(fitText(value,face,size,usable-(x-margin)),{x,y,size,font:face,color});
