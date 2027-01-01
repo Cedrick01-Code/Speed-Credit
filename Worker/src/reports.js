@@ -12,7 +12,7 @@ const DATASETS={
 const uid=()=>crypto.randomUUID(),now=()=>new Date();
 class ReportError extends Error{constructor(status,message){super(message);this.status=status;}}
 const json=(data,status=200)=>new Response(JSON.stringify({status:"success",data}),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
-const fail=(e)=>{const status=Number.isInteger(e?.status)?e.status:500;return new Response(JSON.stringify({status:"error",message:status===500?"Report generation failed.":e.message}),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});};
+const fail=(e,requestId,stage)=>{const status=Number.isInteger(e?.status)?e.status:500;console.error(JSON.stringify({event:"report_export_failed",requestId,stage,status,errorName:e?.name??"Error",errorMessage:String(e?.message??e).slice(0,1000),stack:typeof e?.stack==="string"?e.stack.slice(0,5000):undefined}));return new Response(JSON.stringify({status:"error",message:status===500?"Report generation failed.":e.message,requestId}),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","x-request-id":requestId}});};
 function rangeOf(params){
  const current=now(),preset=params.get("preset"),from=params.get("from"),to=params.get("to");
  if(from&&to){const a=new Date(from),b=new Date(to);if(!Number.isFinite(a.getTime())||!Number.isFinite(b.getTime())||a>b)throw new ReportError(400,"Report date range is invalid.");return {from:a,to:b};}
@@ -134,26 +134,42 @@ async function publicReport(request,env,token){
  return new Response("<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'><title>"+escapeHtml(data.title)+" · Speed Credit</title><style>body{font:15px system-ui;background:#f3f6f4;color:#17251e;margin:0;padding:22px}.wrap{max-width:1100px;margin:auto;background:white;border:1px solid #dce7df;border-radius:16px;padding:24px;overflow:auto}.brand{color:#07864f;font-weight:800;letter-spacing:.08em}.tag{font-size:12px;color:#66756b}table{border-collapse:collapse;width:100%;margin-top:24px;font-size:13px}td,th{padding:9px;border-bottom:1px solid #e3eae5;text-align:left;white-space:nowrap}th{background:#edf5ef}li{margin:7px 0}.notice{margin-top:20px;color:#69766d;font-size:12px}</style></head><body><main class='wrap'><div class='brand'>SC · SPEED CREDIT</div><p class='tag'>VERIFIED ONLINE REPORT · "+escapeHtml(data.reportReference)+"</p><h1>"+escapeHtml(data.title)+"</h1><p>"+escapeHtml(data.subtitle)+" · Generated "+escapeHtml(data.generatedAt)+"</p><ul>"+summary+"</ul><table><thead><tr>"+data.columns.map(col=>"<th>"+escapeHtml(col.label)+"</th>").join("")+"</tr></thead><tbody>"+bodyRows+"</tbody></table><p class='notice'>This is a read-only online copy. Anyone with this QR code or link can view the report until it expires in 30 days. Verify the report reference with Speed Credit if you suspect tampering.</p></main></body></html>",{headers});
 }
 export async function handleReportsRequest(request,env,path){
+ const requestId=crypto.randomUUID();
+ let stage="route";
  try{
   const publicMatch=path.match(/^\/public\/([^/]+)$/);
   if(publicMatch)return await publicReport(request,env,publicMatch[1]);
+  stage="authentication";
   const auth=await requireRoles(request,env,["LOAN_ADMIN"]),db=env.DB;
-  if(env.API_RATE_LIMITER){const {success}=await env.API_RATE_LIMITER.limit({key:"user:"+auth.user.id});if(!success)throw new ReportError(429,"Too many requests. Please slow down.");}
+  if(env.API_RATE_LIMITER){stage="rate_limit";const {success}=await env.API_RATE_LIMITER.limit({key:"user:"+auth.user.id});if(!success)throw new ReportError(429,"Too many requests. Please slow down.");}
+  stage="validate_request";
   const match=path.match(/^\/([^/]+)(\/export)?$/);
   if(!match)throw new ReportError(404,"Report endpoint not found.");
   const dataset=match[1];if(!Object.hasOwn(DATASETS,dataset))throw new ReportError(404,"Unknown report dataset.");
-  const params=new URL(request.url).searchParams,range=rangeOf(params),table=await buildTable(db,dataset,range);
+  const params=new URL(request.url).searchParams,range=rangeOf(params);
+  stage="build_report_data";
+  const table=await buildTable(db,dataset,range);
   if(!match[2])return json(table);
   const format=(params.get("format")??"pdf").toLowerCase();if(format!=="pdf")throw new ReportError(400,"Reports are available as permission-restricted PDF files.");
   const token=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,"0")).join("");
   const reportReference="SC-"+now().toISOString().slice(0,10).replace(/-/g,"")+"-"+token.slice(0,8).toUpperCase();
   const publicUrl=new URL("/api/v1/reports/public/"+token,new URL(request.url).origin).toString();
   const publicPayload={...table,reportReference};
+  stage="render_pdf";
+  const bytes=await toPdf(publicPayload,{reportUrl:publicUrl});
+  if(!(bytes instanceof Uint8Array)||bytes.byteLength<500)throw new Error("PDF renderer returned an empty or invalid document.");
   const createdAt=now().toISOString(),expiresAt=new Date(Date.now()+30*86400000).toISOString();
+  stage="store_public_report";
   await db.prepare("DELETE FROM PublicReport WHERE expiresAt<=?").bind(createdAt).run();
   await db.prepare("INSERT INTO PublicReport (token,dataset,payloadJson,createdAt,expiresAt,createdBy) VALUES (?,?,?,?,?,?)").bind(token,dataset,JSON.stringify(publicPayload),createdAt,expiresAt,auth.user.id).run();
-  await recordAudit(db,{actorId:auth.user.id,action:"REPORT_EXPORTED",category:"REPORT",entityType:"Report",entityId:reportReference,ipAddress:auth.context.ipAddress,userAgent:auth.context.userAgent,metadata:{dataset,from:range.from.toISOString(),to:range.to.toISOString(),rows:table.rows.length,expiresAt}});
-  const bytes=await toPdf(publicPayload,{reportUrl:publicUrl}),filename=dataset+"-"+day(now())+".pdf";
-  return new Response(bytes,{status:200,headers:{"content-type":"application/pdf","content-disposition":`attachment; filename="${filename}"`,"cache-control":"no-store","x-report-reference":reportReference,"x-report-verification-url":publicUrl}});
- }catch(error){return fail(error);}
+  stage="write_audit";
+  try{
+   await recordAudit(db,{actorId:auth.user.id,action:"REPORT_EXPORTED",category:"REPORT",entityType:"Report",entityId:reportReference,ipAddress:auth.context.ipAddress,userAgent:auth.context.userAgent,metadata:{dataset,from:range.from.toISOString(),to:range.to.toISOString(),rows:table.rows.length,expiresAt,requestId}});
+  }catch(auditError){
+   console.error(JSON.stringify({event:"report_export_audit_failed",requestId,reportReference,errorName:auditError?.name??"Error",errorMessage:String(auditError?.message??auditError).slice(0,1000),stack:typeof auditError?.stack==="string"?auditError.stack.slice(0,3000):undefined}));
+  }
+  const filename=dataset+"-"+day(now())+".pdf";
+  console.log(JSON.stringify({event:"report_export_succeeded",requestId,reportReference,dataset,rowCount:table.rows.length,pdfBytes:bytes.byteLength}));
+  return new Response(bytes,{status:200,headers:{"content-type":"application/pdf","content-disposition":"attachment; filename=\""+filename+"\"","cache-control":"no-store","x-report-reference":reportReference,"x-report-verification-url":publicUrl,"x-request-id":requestId}});
+ }catch(error){return fail(error,requestId,stage);}
 }
