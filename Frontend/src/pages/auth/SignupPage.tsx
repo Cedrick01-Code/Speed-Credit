@@ -154,7 +154,7 @@ export default function SignupPage() {
                     key: "fullName",
                     label: "Full Name",
                     type: "text",
-                    placeholder: "Jean Claude Habimana",
+                    placeholder: "Enter your full name",
                   },
                   {
                     key: "email",
