@@ -15,7 +15,7 @@ import {
 } from "../../components/ui/Badge"
 import RepaymentCountdown from "../../components/ui/RepaymentCountdown"
 import {
-  FileText, AlertCircle, CheckCircle, Save, Loader2, ChevronDown, Eye, RotateCcw,
+  FileText, AlertCircle, CheckCircle, Save, Loader2, ChevronDown, Eye, RotateCcw, XCircle,
 } from "lucide-react"
 
 const methodLabel: Record<PaymentMethod, string> = {
@@ -215,12 +215,6 @@ export default function ClientPaymentEvidence() {
     setSelectedScheduleId(row.scheduleId)
     setSubmitDone(false)
     formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
-  }
-
-  const formatFileSize = (bytes: number) => {
-    if (bytes < 1024) return `${bytes} B`
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
   }
 
   const payableLoans = (loans.data ?? []).filter((l) =>
