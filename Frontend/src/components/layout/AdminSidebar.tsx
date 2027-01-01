@@ -24,7 +24,7 @@ const navItems = [
   { label: "Clients", to: "/admin/clients", icon: Users },
   { label: "Loans", to: "/admin/loans", icon: CreditCard },
   { label: "Repayments", to: "/admin/repayments", icon: Receipt },
-  { label: "Payment Evidence", to: "/admin/payment-evidence", icon: FileText },
+  { label: "Payment Reviews", to: "/admin/payment-evidence", icon: FileText },
   { label: "Overdue", to: "/admin/overdue", icon: AlertTriangle },
   { label: "Reports", to: "/admin/reports", icon: BarChart3 },
   { label: "Notifications", to: "/admin/notifications", icon: Bell },
