@@ -69,7 +69,7 @@ type Step = "credentials" | "mfa" | "sent" | "done"
 type Portal = "client" | "loan-admin" | "security-admin"
 
 function surfaceOf(pathname: string): Surface {
-  if (pathname.endsWith("/client/forgot-password")) return "forgot"
+  if (pathname.endsWith("/forgot-password")) return "forgot"
   if (pathname.endsWith("/reset-password")) return "reset"
   if (pathname.endsWith("/verify") || pathname.endsWith("/verify-email")) return "verify"
   return "login"
@@ -415,10 +415,10 @@ export default function LoginPage() {
                     <Link
                       to={
                         portal === "security-admin"
-                          ? "/Loanadmin/forgot-password"
+                          ? "/Maverickbugs/forgot-password"
                           : portal === "loan-admin"
-                            ? "/forgot-password?portal=admin"
-                            : "/forgot-password"
+                            ? "/Loanadmin/forgot-password"
+                            : "/client/forgot-password"
                       }
                       className="text-xs text-emerald-500 hover:text-emerald-400 transition-colors"
                     >
