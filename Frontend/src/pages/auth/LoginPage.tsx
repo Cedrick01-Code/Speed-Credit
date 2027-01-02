@@ -733,29 +733,6 @@ export default function LoginPage() {
             )}
           </div>
 
-          {surface === "login" && step === "credentials" && portal === "client" && (
-            <div className="mt-5 space-y-3 text-center text-sm text-slate-500">
-              <p>
-                Don&apos;t have an account?{" "}
-                <Link
-                  to="/guide"
-                  className="text-emerald-400 hover:text-emerald-300 transition-colors font-medium"
-                >
-                  Guide me
-                </Link>
-                {" "}to learn how to get started.
-              </p>
-              <p>
-                Already have an account?{" "}
-                <Link
-                  to="/account-guide"
-                  className="text-emerald-400 hover:text-emerald-300 transition-colors font-medium"
-                >
-                  View the account user guide
-                </Link>
-              </p>
-            </div>
-          )}
 
 
           {(surface === "forgot" ||
