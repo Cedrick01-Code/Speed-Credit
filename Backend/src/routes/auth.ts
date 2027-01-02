@@ -41,7 +41,7 @@ const registerSchema = z
   })
   .refine((d) => d.email || d.phone, { message: 'Email or phone is required.' })
 
-const loginSchema = z.object({ identifier: identifierSchema, password: z.string().min(1), portal: z.enum(['client', 'loan-admin', 'security-admin']) })
+const loginSchema = z.object({ identifier: identifierSchema, password: z.string().min(1) })
 
 function isEmail(value: string): boolean {
   return value.includes('@')
@@ -187,7 +187,6 @@ router.post(
   wrap(async (req, res) => {
     const target = z.string().min(3).parse(req.body?.target)
     const code = z.string().min(4).max(10).parse(req.body?.code)
-    const portal = z.enum(['client', 'loan-admin', 'security-admin']).parse(req.body?.portal)
 
     const record = await consumeCode({ target, purpose: 'SIGNUP_VERIFICATION', code })
     if (!record.userId) throw new ApiError(400, 'This code is not linked to an account.')
@@ -242,12 +241,6 @@ router.post(
         metadata: { attempts: failed },
       })
       throw new ApiError(401, 'Invalid credentials.')
-    }
-
-    const expectedRole = parsed.portal === 'client' ? 'CLIENT' : parsed.portal === 'loan-admin' ? 'LOAN_ADMIN' : 'SECURITY_ADMIN'
-    if (user.role !== expectedRole) {
-      await recordSecurityEvent({ userId: user.id, eventType: 'LOGIN_PORTAL_DENIED', severity: 'MEDIUM', req, metadata: { requestedPortal: parsed.portal, actualRole: user.role } })
-      throw new ApiError(403, 'This account must sign in through its assigned portal.')
     }
 
     if (user.status === 'PENDING') throw new ApiError(403, 'Verify your account before signing in.')
@@ -317,8 +310,6 @@ router.post(
 
     const user = await prisma.user.findUnique({ where: { id: challenge.sub } })
     if (!user) throw new ApiError(401, 'Account no longer exists.')
-    const expectedRole = portal === 'client' ? 'CLIENT' : portal === 'loan-admin' ? 'LOAN_ADMIN' : 'SECURITY_ADMIN'
-    if (user.role !== expectedRole) throw new ApiError(403, 'This account must sign in through its assigned portal.')
     if (user.status !== 'ACTIVE') throw new ApiError(403, `Account is ${user.status.toLowerCase()}.`)
 
     await consumeCode({
