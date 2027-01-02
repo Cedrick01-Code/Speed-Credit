@@ -28,7 +28,7 @@ export default function ClientLayout() {
       </div>
     )
 
-  if (!user) return <Navigate to="/login" replace />
+  if (!user) return <Navigate to="/client/login" replace />
   if (user.role !== "CLIENT")
     return (
       <Navigate
