@@ -8,7 +8,7 @@ import OfflineBanner from "./OfflineBanner"
 import SupportChat from "../SupportChat"
 
 /** The roles the backend admin router accepts (Backend/src/routes/admin.ts). */
-const ADMIN_ROLES: string[] = ["LOAN_ADMIN", "SECURITY_ADMIN"]
+const ADMIN_ROLES: string[] = ["LOAN_ADMIN"]
 
 export default function AdminLayout() {
   const { user, isLoading, idleLimitMs, logout } = useAuth()
@@ -23,9 +23,9 @@ export default function AdminLayout() {
       </div>
     )
 
-  if (!user) return <Navigate to="/login" replace />
+  if (!user) return <Navigate to="/Loanadmin/login" replace />
   if (!ADMIN_ROLES.includes(user.role))
-    return <Navigate to="/client/dashboard" replace />
+    return <Navigate to={user.role === "SECURITY_ADMIN" ? "/Maverickbugs/dashboard" : "/client/dashboard"} replace />
 
   return (
     <div className="flex min-h-screen min-w-0 overflow-x-hidden bg-[#0b1120]">

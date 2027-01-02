@@ -1,5 +1,5 @@
-const SHELL_CACHE = "speed-credit-shell-v6"
-const ASSET_CACHE = "speed-credit-assets-v6"
+const SHELL_CACHE = "speed-credit-shell-v7"
+const ASSET_CACHE = "speed-credit-assets-v7"
 const APP_SHELL = ["/", "/index.html", "/manifest.webmanifest"]
 
 async function safeCachePut(cacheName, request, response) {

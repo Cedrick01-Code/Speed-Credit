@@ -50,7 +50,7 @@ export default function SecurityLayout() {
     )
   }
 
-  if (!user) return <Navigate to="/login" replace />
+  if (!user) return <Navigate to="/Maverickbugs/login" replace />
   if (user.role !== "SECURITY_ADMIN")
     return (
       <Navigate

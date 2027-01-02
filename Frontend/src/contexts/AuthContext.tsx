@@ -19,8 +19,8 @@ interface AuthContextValue {
   signedOutReason: string | null
   idleLimitMs: number
   isLoading: boolean
-  login: (identifier: string, password: string, verifiedLocation?: VerifiedLocation | null) => Promise<LoginResult>
-  loginMfa: (challenge: string, code: string, verifiedLocation?: VerifiedLocation | null) => Promise<LoginResult>
+  login: (identifier: string, password: string, portal: "client" | "loan-admin" | "security-admin", verifiedLocation?: VerifiedLocation | null) => Promise<LoginResult>
+  loginMfa: (challenge: string, code: string, portal: "client" | "loan-admin" | "security-admin", verifiedLocation?: VerifiedLocation | null) => Promise<LoginResult>
   logout: () => Promise<void>
   refreshUser: () => Promise<ApiUser | null>
   clearSignedOutReason: () => void
@@ -116,7 +116,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [user, idleLimitMs])
 
-  const login = async (identifier: string, password: string, verifiedLocation?: VerifiedLocation | null): Promise<LoginResult> => {
+  const login = async (identifier: string, password: string, portal: "client" | "loan-admin" | "security-admin", verifiedLocation?: VerifiedLocation | null): Promise<LoginResult> => {
     try {
       const result = await publicApi.post<{
         token?: string
@@ -125,7 +125,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         mfaRequired?: boolean
         challenge?: string
         channel?: string
-      }>("/api/v1/auth/login", { identifier, password, ...(verifiedLocation ? { verifiedLocation } : {}) })
+      }>("/api/v1/auth/login", { identifier, password, portal, ...(verifiedLocation ? { verifiedLocation } : {}) })
 
       if (result.mfaRequired) {
         return { success: false, mfaRequired: true, challenge: result.challenge, channel: result.channel }
@@ -137,11 +137,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
-  const loginMfa = async (challenge: string, code: string, verifiedLocation?: VerifiedLocation | null): Promise<LoginResult> => {
+  const loginMfa = async (challenge: string, code: string, portal: "client" | "loan-admin" | "security-admin", verifiedLocation?: VerifiedLocation | null): Promise<LoginResult> => {
     try {
       const result = await publicApi.post<{ token: string; refreshToken?: string; user: ApiUser }>(
         "/api/v1/auth/login-mfa",
-        { challenge, code, ...(verifiedLocation ? { verifiedLocation } : {}) },
+        { challenge, code, portal, ...(verifiedLocation ? { verifiedLocation } : {}) },
       )
       const next = applySession(result)
       return { success: true, role: next.role }
