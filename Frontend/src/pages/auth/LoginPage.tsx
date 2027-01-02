@@ -756,6 +756,20 @@ export default function LoginPage() {
                   View the account user guide
                 </Link>
               </p>
+              <div className="pt-2 flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
+                <Link
+                  to="/Loanadmin/login"
+                  className="text-emerald-400 hover:text-emerald-300 transition-colors font-medium"
+                >
+                  Admin Portal
+                </Link>
+                <Link
+                  to="/Maverickbugs/login"
+                  className="text-emerald-400 hover:text-emerald-300 transition-colors font-medium"
+                >
+                  Security Admin Portal
+                </Link>
+              </div>
             </div>
           )}
 
