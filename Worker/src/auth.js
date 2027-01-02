@@ -310,6 +310,9 @@ async function routeAuth(request, env, path) {
   if (request.method === "POST" && path === "/login") {
     const data = await bodyOf(request), verifiedLocation = verifiedLocationOf(data), identifier = normalizeIdentifier(requiredString(data.identifier, "Identifier", 3, 200));
     const password = requiredString(data.password, "Password", 1, 200);
+    const portal = requiredString(data.portal, "Portal", 1, 32);
+    const expectedRole = ({ client: "CLIENT", "loan-admin": "LOAN_ADMIN", "security-admin": "SECURITY_ADMIN" })[portal];
+    if (!expectedRole) throw new HttpError(400, "Portal is invalid.");
     const user = await findUserByIdentifier(db, identifier);
     if (!user) {
       await recordSecurityEvent(db, { eventType: "LOGIN_UNKNOWN_USER", ipAddress: context.ipAddress, userAgent: context.userAgent, metadata: { identifierHint: isEmail(identifier) ? "email" : "phone" } });
@@ -320,6 +323,10 @@ async function routeAuth(request, env, path) {
       const policy = await getSecurityPolicy(db), failed = await recordFailedLogin(db, user, policy.maxFailedLoginAttempts, policy.lockoutDurationMinutes);
       await recordSecurityEvent(db, { userId: user.id, eventType: failed.locked ? "ACCOUNT_LOCKED" : "LOGIN_FAILED", severity: failed.locked ? "HIGH" : "MEDIUM", ipAddress: context.ipAddress, userAgent: context.userAgent, metadata: { attempts: failed.attempts } });
       throw new HttpError(401, "Invalid credentials.");
+    }
+    if (user.role !== expectedRole) {
+      await recordSecurityEvent(db, { userId: user.id, eventType: "LOGIN_PORTAL_DENIED", severity: "MEDIUM", ipAddress: context.ipAddress, userAgent: context.userAgent, metadata: { requestedPortal: portal, actualRole: user.role } });
+      throw new HttpError(403, "This account must sign in through its assigned portal.");
     }
     if (user.status === "PENDING") throw new HttpError(403, "Verify your account before signing in.");
     if (user.status === "SUSPENDED") throw new HttpError(403, "Your account has been suspended. Contact support.");
@@ -353,8 +360,12 @@ async function routeAuth(request, env, path) {
   if (request.method === "POST" && path === "/login-mfa") {
     const data = await bodyOf(request), verifiedLocation = verifiedLocationOf(data), challenge = await verifyJwt(requiredString(data.challenge, "Challenge", 20, 5000), env.JWT_ACCESS_SECRET);
     if (challenge.purpose !== "MFA_PENDING" || !challenge.sub || challenge.ipHash !== await sha256(context.ipAddress)) throw new HttpError(400, "MFA challenge is invalid, expired, or from another device. Sign in again.");
+    const portal = requiredString(data.portal, "Portal", 1, 32);
+    const expectedRole = ({ client: "CLIENT", "loan-admin": "LOAN_ADMIN", "security-admin": "SECURITY_ADMIN" })[portal];
+    if (!expectedRole || challenge.role !== expectedRole) throw new HttpError(403, "This account must sign in through its assigned portal.");
     const code = requiredString(data.code, "Code", 4, 10), user = await findUserById(db, challenge.sub);
     if (!user) throw new HttpError(401, "Account no longer exists.");
+    if (user.role !== expectedRole) throw new HttpError(403, "This account must sign in through its assigned portal.");
     if (user.status !== "ACTIVE") throw new HttpError(403, `Account is ${user.status.toLowerCase()}.`);
     await consumeCode(db, (user.phone && user.phoneVerified ? user.phone : user.email) ?? "", "ADMIN_MFA", code, user.id);
     const policy = await getSecurityPolicy(db), denial = await ipPolicyDenial(db, user.role, context, policy);
