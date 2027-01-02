@@ -69,16 +69,15 @@ type Step = "credentials" | "mfa" | "sent" | "done"
 type Portal = "client" | "loan-admin" | "security-admin"
 
 function surfaceOf(pathname: string): Surface {
-  if (pathname.endsWith("/forgot-password")) return "forgot"
+  if (pathname.endsWith("/client/forgot-password")) return "forgot"
   if (pathname.endsWith("/reset-password")) return "reset"
   if (pathname.endsWith("/verify") || pathname.endsWith("/verify-email")) return "verify"
   return "login"
 }
 
-function portalOf(pathname: string, search = ""): Portal {
+function portalOf(pathname: string): Portal {
   if (pathname.startsWith("/Maverickbugs")) return "security-admin"
   if (pathname.startsWith("/Loanadmin")) return "loan-admin"
-  if (new URLSearchParams(search).get("portal") === "admin") return "loan-admin"
   return "client"
 }
 
@@ -127,7 +126,7 @@ function Spinner() {
 export default function LoginPage() {
   const location = useLocation()
   const surface = surfaceOf(location.pathname)
-  const portal = portalOf(location.pathname, location.search)
+  const portal = portalOf(location.pathname)
   const { user, login, loginMfa, signedOutReason, clearSignedOutReason } =
     useAuth()
 
@@ -173,7 +172,7 @@ export default function LoginPage() {
       setError(cause instanceof Error ? cause.message : "Location is required to sign in.")
       return
     }
-    const result = await login(identifier.trim(), password, verifiedLocation)
+    const result = await login(identifier.trim(), password, portal, verifiedLocation)
     setPending(false)
     if (result.success) return
     if (result.mfaRequired && result.challenge) {
@@ -207,7 +206,7 @@ export default function LoginPage() {
       setError(cause instanceof Error ? cause.message : "Location is required to verify sign-in.")
       return
     }
-    const result = await loginMfa(challenge, code, verifiedLocation)
+    const result = await loginMfa(challenge, code, portal, verifiedLocation)
     setPending(false)
     if (result.success) return
     setError(result.error ?? "Verification failed.")
@@ -416,7 +415,7 @@ export default function LoginPage() {
                     <Link
                       to={
                         portal === "security-admin"
-                          ? "/forgot-password?portal=admin"
+                          ? "/Loanadmin/forgot-password"
                           : portal === "loan-admin"
                             ? "/forgot-password?portal=admin"
                             : "/forgot-password"
@@ -758,33 +757,6 @@ export default function LoginPage() {
             </div>
           )}
 
-          {surface === "login" && (
-            <div className="mt-6 p-4 bg-[#111827] border border-[#1e2d45] rounded-xl">
-              <p className="text-xs text-slate-600 font-mono mb-2 uppercase tracking-wide">
-                Portals
-              </p>
-              <div className="space-y-1.5">
-                <Link
-                  to="/Loanadmin/login"
-                  className="block text-xs text-slate-400 hover:text-emerald-400 transition-colors"
-                >
-                  Loan admin sign-in → /Loanadmin/login
-                </Link>
-                <Link
-                  to="/Maverickbugs/login"
-                  className="block text-xs text-slate-400 hover:text-red-400 transition-colors"
-                >
-                  Security admin sign-in → /Maverickbugs/login
-                </Link>
-                <Link
-                  to="/verify"
-                  className="block text-xs text-slate-400 hover:text-emerald-400 transition-colors"
-                >
-                  Enter a verification code → /verify
-                </Link>
-              </div>
-            </div>
-          )}
 
           {(surface === "forgot" ||
             surface === "reset" ||
